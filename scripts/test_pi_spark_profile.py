@@ -1,5 +1,7 @@
 """Fail-closed boundaries of the dedicated Spark worker installation."""
+from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -76,6 +78,95 @@ def test_transport_only_with_roles_and_pins_checked_before_startup(install_input
 def test_non_https_or_overbroad_endpoint_is_refused(bad):
     with pytest.raises(ValueError):
         spark.endpoint_host(bad)
+
+
+def test_info_fd_handles_fragmentation_and_exact_size_limit(monkeypatch):
+    read = os.read
+    def short_read(fd, size):
+        return read(fd, min(size, 7))
+    monkeypatch.setattr(os, 'read', short_read)
+    assert read_info(b'{"child-pid":123}'.ljust(4096)) == 123
+
+
+def read_info(data):
+    r, w = os.pipe()
+    try:
+        with os.fdopen(w, 'wb') as writer:
+            writer.write(data)
+        return spark.read_bwrap_pid(r)
+    finally:
+        os.close(r)
+
+
+@pytest.mark.parametrize(('data','reason'), [
+    (b'', 'invalid or incomplete JSON'), (b'{"child-', 'invalid or incomplete JSON'),
+    (b'{"child-pid":123} garbage', 'invalid or incomplete JSON'), (b'\xff', 'invalid or incomplete JSON'),
+    (b'{}', 'invalid child-pid'), (b'[]', 'invalid child-pid'), (b'{"child-pid":true}', 'invalid child-pid'),
+    (b'{"child-pid":0}', 'invalid child-pid'), (b'{"child-pid":-1}', 'invalid child-pid'),
+    (b'{"child-pid":"1"}', 'invalid child-pid'), (b' '*4097, 'record too large'),
+], ids=['empty','truncated','trailing','invalid-encoding','missing','array','bool','zero','negative','string','oversize'])
+def test_info_fd_refuses_invalid_records(data, reason):
+    with pytest.raises(ValueError, match='^bwrap-info: '+reason+'$'):
+        read_info(data)
+
+
+def test_info_fd_trickle_does_not_renew_deadline(monkeypatch):
+    ticks = iter([0, 0, 1, 2])
+    monkeypatch.setattr(spark.time, 'monotonic', lambda: next(ticks))
+    real_read = os.read
+    monkeypatch.setattr(os, 'read', lambda fd, n: real_read(fd, min(n, 2)))
+    r, w = os.pipe()
+    try:
+        os.write(w, b'{"child-pid":123}')
+        with pytest.raises(ValueError, match='^bwrap-info: timed out$'):
+            spark.read_bwrap_pid(r, timeout=2)
+    finally:
+        os.close(r)
+        os.close(w)
+
+
+def test_bad_keeper_record_stops_keeper_before_driver_or_pi(monkeypatch):
+    # A real, blocked child closes its info writer but does not exit by itself.
+    popen = subprocess.Popen
+    children = []
+    def bad_keeper(cmd, **kwargs):
+        assert not children and cmd[0] == spark.gate.BWRAP
+        fd, = kwargs['pass_fds']
+        p = popen([sys.executable, '-I', '-c',
+                   f'import os,sys;os.write({fd}, b"partial");os.close({fd});sys.stdin.read()'], **kwargs)
+        children.append(p)
+        return p
+    monkeypatch.setattr(subprocess, 'Popen', bad_keeper)
+    with pytest.raises(ValueError, match='^bwrap-info: invalid or incomplete JSON$'), ExitStack() as stack:
+        spark.network(stack, '192.0.2.1')
+    child, = children
+    assert child.poll() is not None
+
+
+def test_info_fd_complete_prefix_without_eof_times_out():
+    r, w = os.pipe()
+    try:
+        os.write(w, b'{"child-pid":123}')
+        with pytest.raises(ValueError, match='^bwrap-info: timed out$'):
+            spark.read_bwrap_pid(r, timeout=.05)
+    finally:
+        os.close(r)
+        os.close(w)
+
+
+@pytest.mark.parametrize('stage', ['policy','assignment'])
+def test_installed_launcher_labels_bad_json_without_content(install_inputs, stage):
+    root=install_inputs[0]
+    spark.install(*install_inputs)
+    cwd=root/'workspaces'/'worker'
+    cwd.mkdir()
+    source=root/'policy.json' if stage=='policy' else root/'grants'/'worker.json'
+    if source.exists():
+        source.chmod(0o600)
+    source.write_text('{not-public')
+    source.chmod(0o600)
+    p=subprocess.run([root/'bin/pi'],cwd=cwd,capture_output=True,text=True,timeout=3)
+    assert p.returncode==2 and not p.stdout and p.stderr.strip()==f'Pi launch refused: {stage}: invalid JSON'
 
 
 def test_resolver_is_data_not_shell(tmp_path):

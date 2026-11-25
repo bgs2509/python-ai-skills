@@ -34,7 +34,10 @@ def load_assignment(path: Path) -> tuple[str, Path, Path]:
         info = os.fstat(source.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError('Assignment must be a private regular file owned by the launcher user')
-        data = json.load(source)
+        try:
+            data = json.load(source)
+        except (ValueError, RecursionError):
+            raise ValueError('assignment: invalid JSON') from None
     if not isinstance(data, dict) or set(data) != ASSIGNMENT_KEYS:
         raise ValueError('Expected exactly role, workspace and state in the assignment')
     role = data['role']

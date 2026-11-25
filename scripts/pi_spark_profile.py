@@ -15,6 +15,7 @@ import socket
 import stat
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -149,6 +150,28 @@ def read_ready(fd):
     return os.read(fd, 4096)
 
 
+def read_bwrap_pid(fd, timeout=6):
+    # --info-fd carries one JSON document; only EOF delimits it, not a short read.
+    deadline = time.monotonic() + timeout
+    data = bytearray()
+    limit = 4096
+    while True:
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and select.select([fd], [], [], remaining)[0], 'bwrap-info: timed out')
+        part = os.read(fd, limit + 1 - len(data))
+        if not part:
+            break
+        data.extend(part)
+        require(len(data) <= limit, 'bwrap-info: record too large')
+    try:
+        record = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ValueError('bwrap-info: invalid or incomplete JSON') from None
+    pid = record.get('child-pid') if isinstance(record, dict) else None
+    require(type(pid) is int and pid > 0, 'bwrap-info: invalid child-pid')
+    return pid
+
+
 def anonymous_data(stack, data):
     fd = os.memfd_create('worker-input', os.MFD_CLOEXEC)
     stack.callback(os.close, fd)
@@ -162,17 +185,20 @@ def network(stack, ip):
     # Install the deny-by-default chain before connecting a TAP. No host firewall changes.
     rules = ('table inet worker {\n chain output { type filter hook output priority 0; policy drop;\n'
              f' ct state established,related accept\n ip daddr {ip} tcp dport 443 accept\n counter reject\n }}\n}}\n')
-    info, info_w = pipe(stack)
-    keeper = subprocess.Popen([gate.BWRAP, '--unshare-all', '--unshare-user', '--uid', '0', '--gid', '0',
-        '--cap-add', 'CAP_NET_ADMIN', '--info-fd', str(info_w), '--new-session', '--die-with-parent',
-        '--clearenv', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
-        '--symlink', 'usr/lib64', '/lib64', '--proc', '/proc', '--dev', '/dev', '--', '/bin/sh', '-ec',
-        'printf "%s" "$1" | /usr/sbin/nft -f -; echo ready; exec /usr/bin/cat >/dev/null', 'net', rules],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, pass_fds=(info_w,))
+    info, info_w = os.pipe()
+    stack.callback(os.close, info)
+    # Drop the parent's writer as soon as Popen returns, also on a spawn error.
+    with os.fdopen(info_w, 'wb', buffering=0):
+        keeper = subprocess.Popen([gate.BWRAP, '--unshare-all', '--unshare-user', '--uid', '0', '--gid', '0',
+            '--cap-add', 'CAP_NET_ADMIN', '--info-fd', str(info_w), '--new-session', '--die-with-parent',
+            '--clearenv', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
+            '--symlink', 'usr/lib64', '/lib64', '--proc', '/proc', '--dev', '/dev', '--', '/bin/sh', '-ec',
+            'printf "%s" "$1" | /usr/sbin/nft -f -; echo ready; exec /usr/bin/cat >/dev/null', 'net', rules],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, pass_fds=(info_w,))
     stack.callback(keeper.stdout.close)
     stack.callback(keeper.stdin.close)
     stack.callback(stop, keeper)
-    pid = json.loads(read_ready(info))['child-pid']
+    pid = read_bwrap_pid(info)
     require(read_ready(keeper.stdout.fileno()) == b'ready\n', 'packet filter not ready')
     ns = []
     for kind in ('user', 'net'):
@@ -194,7 +220,10 @@ def launch(root, argv):
     private_dir(root)
     for name in ('bin', 'grants', 'roles', 'workspaces'):
         private_dir(root / name)
-    policy = json.loads((root / 'policy.json').read_text())
+    try:
+        policy = json.loads((root / 'policy.json').read_text(encoding='utf-8'))
+    except (ValueError, RecursionError):
+        raise ValueError('policy: invalid JSON') from None
     grant, rev = assigned(root, Path.cwd(), role_grants=policy.get('roleGrants', False))
     require(not argv or len(argv) == 2 and argv[0] == '--session', 'unsupported worker launch arguments')
     args = SimpleNamespace(assignment=str(grant), node=policy['node'], pi_packages=policy['packages'],
@@ -279,6 +308,9 @@ if __name__ == '__main__':
         reason = str(exc) if isinstance(exc, ValueError) and str(exc) in {
             'missing worker assignment', 'worker assignment changed', 'crossed worker assignment',
             'unsupported worker launch arguments', 'no assignment for checkout',
+            'bwrap-info: timed out', 'bwrap-info: invalid or incomplete JSON',
+            'bwrap-info: record too large', 'bwrap-info: invalid child-pid',
+            'policy: invalid JSON', 'assignment: invalid JSON',
         } else type(exc).__name__
         print('Pi launch refused:', reason, file=sys.stderr)
         sys.exit(2)

@@ -21,6 +21,8 @@ Percentages below apply to individual observations, not rollout readiness or est
 | Automated regression and static checks | 100% | Transport: **27/27**; full `PI_TEST_PACKAGES=<installed Pi 1.6.0 node_modules> make test`: **864/864** (734 + 25 + 12 + 76 + 17). `ruff check` on the two changed scripts and `git diff --check` passed. |
 | Cleanup and installation integrity | 100% | **4/4** new disposable desktops parked; zero grants and active pane registrations across all four. Final proof profile: **8/8** pins match; installed transport bytes equal the source; worker and coordinator checkouts clean at their starting SHA. |
 
+Follow-up: the worker terminal checkpoint later identified a launcher `JSONDecodeError`, but did not name its source. See the [bounded Bubblewrap info record fix and fresh native verification](2026-11-25-pi-bwrap-info-fd.md). The historical failure remains a failure.
+
 ### Earlier attempts and limits
 
 - Exploratory `probe`: real native selector refusal and a separate ready Dispatch **100%**. No lost-reply claim for this probe.
