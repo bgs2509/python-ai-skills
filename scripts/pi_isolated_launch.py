@@ -116,7 +116,8 @@ def launch_command(args: argparse.Namespace) -> list[str]:
         '--ro-bind', str(packages), '/runtime/packages',
         '--bind', str(state), '/profile',
         '--ro-bind', str(instructions), '/profile/AGENTS.override.md',
-        '--bind' if role in ('worker', 'coordinator') else '--ro-bind', str(workspace), SANDBOX_WORKSPACE,
+        '--bind' if role in ('worker', 'coordinator') and not getattr(args,'confirm_only',False) else '--ro-bind',
+        str(workspace), SANDBOX_WORKSPACE,
         '--chdir', SANDBOX_WORKSPACE,
     ]
     for name in ('bin', 'lib', 'lib64', 'sbin'):
@@ -124,6 +125,10 @@ def launch_command(args: argparse.Namespace) -> list[str]:
             command.extend(('--symlink', f'usr/{name}', f'/{name}'))
     command.extend(('--', '/runtime/bin/node', '/runtime/packages/.bin/pi',
                     '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates'))
+    if getattr(args,'confirm_only',False):
+        if role != 'coordinator' or not args.rpc or not session:
+            raise ValueError('Confirmation requires an assigned coordinator session in RPC mode')
+        command.append('--no-tools')
     if args.rpc:
         command.extend(('--mode', 'rpc'))
     if args.resume:

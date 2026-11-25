@@ -39,7 +39,7 @@ def main(root, args):
                     if (not stat.S_ISDIR(control.st_mode) or control.st_uid != os.getuid()
                             or control.st_mode & 0o077):
                         raise ValueError('unsafe host control directory')
-                    files.extend(('bin/pi_orca_transport.py', 'bin/pi_revision_packet.py'))
+                    files.extend(('bin/pi_orca_transport.py', 'bin/pi_revision_packet.py', 'bin/pi_handoff_protocol.py'))
     env = {'HOME': str(root/'home'), 'PATH': f'{root}/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
            'SHELL': '/bin/bash', 'ORCA_INSTANCE_ID': root.name, 'ORCA_USER_DATA_PATH': str(root/'desktop'),
            'XDG_RUNTIME_DIR': str(root/'run'), 'XDG_CONFIG_HOME': str(root/'home/.config'),

@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add opt-in candidate final observation, paired coordinator decisions on a frozen SHA, and a read-only integration check independent of the model's confirmation syntax ([acceptance record](docs/reports/2026-11-25-pi-handoff-protocol.md)).
 - Install an opt-in host transport for pane-bound Orca dispatch and completion; stage a bounded Git bundle into two new read-only-role clones and release a separate copy only after matching native votes.
 - Add opt-in Spark role grants for a coordinator's own integration clone and read-only reviewer/tester checkouts; worker-only installations keep their existing permission boundary.
 - Install a dedicated Spark worker profile from repository sources and verify two concurrent Orca terminal dispatches with independent live revocation and a fresh surviving-worker reply.

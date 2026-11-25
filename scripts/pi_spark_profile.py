@@ -100,7 +100,8 @@ def install(root, instructions, node, packages, provider, *, role_grants=False, 
     extra = []
     if transport:
         cfg['hostTransport'] = True
-        for module, mode in [('pi_orca_transport.py', 0o500), ('pi_revision_packet.py', 0o400)]:
+        for module, mode in [('pi_orca_transport.py', 0o500), ('pi_revision_packet.py', 0o400),
+                             ('pi_handoff_protocol.py', 0o400)]:
             extra.append(('bin/'+module, (HERE/module).read_bytes(), mode))
     files = [*extra, ('start', (HERE/'start_orca_spark_profile.py').read_bytes(), 0o500),
                              ('bin/pi', Path(__file__).read_bytes(), 0o500),
@@ -199,6 +200,8 @@ def launch(root, argv):
     args = SimpleNamespace(assignment=str(grant), node=policy['node'], pi_packages=policy['packages'],
                            instructions=str(root/'instructions.md'), orca=True, resume=False,
                            rpc=not (sys.stdin.isatty() and sys.stdout.isatty()), session=argv[1] if argv else None)
+    args.confirm_only = os.environ.get('PI_HANDOFF_CONFIRM_ONLY') == '1'
+    require(not args.confirm_only or policy.get('hostTransport') is True, 'not a handoff profile')
     cmd = gate.launch_command(args)
     state = root/'roles'/Path.cwd().name
     require(not (state/'models.json').is_symlink(), 'redirected worker models file')
@@ -221,8 +224,13 @@ def launch(root, argv):
             mounts += ['--perms', '0400', '--ro-bind-data', str(fd), dest]
         cmd.insert(cmd.index('--unshare-all') + 1, '--share-net')
         pos = cmd.index('--')
+        if policy.get('hostTransport') is True:
+            mounts.extend(('--setenv','PYTHONDONTWRITEBYTECODE','1'))
         cmd[pos:pos] = mounts
         cmd.append('--no-approve')
+        if policy.get('hostTransport') is True and not args.rpc and gate.load_assignment(grant)[0] in ('worker','reviewer','tester'):
+            from pi_handoff_protocol import WORKER_RULE
+            cmd.extend(('--append-system-prompt', WORKER_RULE))
         # Close namespace handles before bwrap; bwrap consumes the bind-data FDs itself.
         enter = ['/usr/bin/nsenter', f'--user=/proc/self/fd/{ns[0]}', f'--net=/proc/self/fd/{ns[1]}',
                  '--preserve-credentials', '--no-fork', '--', '/usr/bin/python3', '-I', '-c',

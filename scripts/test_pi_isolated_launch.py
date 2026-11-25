@@ -203,6 +203,25 @@ def store_session(state, *, cwd='/workspace', suffix='one'):
     return session
 
 
+def test_confirmation_restore_cannot_write_coordinator_source(live_launch, monkeypatch):
+    from types import SimpleNamespace
+    import pi_isolated_launch as gate
+    argv, grant, checkout, state = live_launch
+    monkeypatch.chdir(checkout)
+    store_session(state)
+    opts = SimpleNamespace(assignment=str(grant), orca=True, session=SESSION_ID,
+        node=argv[argv.index('--node')+1], pi_packages=argv[argv.index('--pi-packages')+1],
+        instructions=argv[argv.index('--instructions')+1], rpc=True, resume=False, confirm_only=True)
+    with pytest.raises(ValueError, match='coordinator session'):
+        gate.launch_command(opts)
+    grant.write_text(json.dumps(dict(role='coordinator',workspace=str(checkout),state=str(state))))
+    cmd=gate.launch_command(opts)
+    assert '--no-tools' in cmd and '--no-mcp' in cmd and '--no-extensions' in cmd
+    probe=rpc_reply(cmd, dict(id='ro', type='bash', command='touch /workspace/must-not-exist',
+                              excludeFromContext=True))
+    assert probe['exitCode'] != 0 and not (checkout/'must-not-exist').exists()
+
+
 @pytest.mark.parametrize('scenario,message', [
     ('wrong workspace', 'working directory does not match'),
     ('extra flags', 'Orca may only pass'),

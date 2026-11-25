@@ -72,7 +72,7 @@ def owner(root):
     policy = read(root/'policy.json')
     pins = read(root/'pins.json')
     check(policy.get('hostTransport') is True and policy.get('roleGrants') is True and
-          all(name in pins for name in ('bin/pi_orca_transport.py', 'bin/pi_revision_packet.py')),
+          all(name in pins for name in ('bin/pi_orca_transport.py', 'bin/pi_revision_packet.py', 'bin/pi_handoff_protocol.py')),
           'transport not enabled in this installation')
     cwd = Path.cwd()
     check(cwd.parent == root/'workspaces', 'not a coordinator checkout')
@@ -91,9 +91,9 @@ def argv(*args):
     return [ORCA, 'orchestration', *args, '--environment', 'local', '--json']
 
 
-def native(root, *args, brief=None):
+def native(root, *args, brief=None, timeout=65):
     p = subprocess.run(argv(*args), cwd=root, input=brief or '', capture_output=True,
-                       text=True, timeout=65, check=False)
+                       text=True, timeout=timeout, check=False)
     reply = json.loads(p.stdout)
     check(reply.get('ok') is True, 'native request refused or unconfirmed')
     return reply['result']
@@ -110,15 +110,20 @@ def coordinates(result):
     return values
 
 
-def dispatch(root, key, name, brief):
+def dispatch(root, key, name, brief, *, candidate=None, expected_target=None, vote=None):
     origin = owner(root)
     target = grant_record(root, name)
+    check(expected_target is None or target == expected_target, 'target grant changed before dispatch')
     check(target['role'] in ('worker', 'reviewer', 'tester'), 'not a dispatch target')
     check(0 < len(brief.strip()) and len(brief.encode()) <= 8192 and
           all(c.isprintable() or c in '\t\r\n' for c in brief), 'invalid task brief')
     d = slot(root, key)
     d.mkdir(mode=0o700)  # Even an ambiguous start consumes the request id.
     publish(d/'origin', origin)
+    if candidate is not None:
+        publish(d/'candidate-policy', candidate)
+    if vote is not None:
+        publish(d/'vote-policy', vote)
     result = native(root, 'worker-start', '--worktree', 'path:'+str(root/'workspaces'/name),
                     '--from', origin['terminal'], '--agent', 'pi', '--task-title', 'Assigned '+target['role'],
                     '--spec-file', '-', '--timeout-ms', '30000', brief=brief)
@@ -163,6 +168,18 @@ def finish(root, key, outcome, sha):
     b = owned(root, key)
     d = slot(root, key)
     live(root, b)
+    candidate = (d/'candidate-policy').exists()
+    if candidate or (d/'vote-policy').exists():
+        import pi_revision_packet as packet
+        observed = read(d/'observed')
+        check(all(observed.get(k)==v for k,v in {**fields,'dispatchId':b['dispatchId']}.items()),
+              'no matching worker final')
+        if outcome == 'succeeded' and candidate:
+            import pi_handoff_protocol as flow
+            checkout = root/'workspaces'/b['target']['checkout']
+            packet.clean_head(checkout, sha)
+            check(flow.check_verifier(checkout,read(d/'candidate-policy')) == (True,True),
+                  'worker verifier changed or did not pass')
     pane = root/'control'/b['pane']
     check(read(pane/'identity') == b['target'], 'no live bound pane')
     before = observe(root, b)
@@ -235,11 +252,19 @@ class Pane:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='op', required=True)
-    for op in ('dispatch','finish','status','freeze','release'):
+    for op in ('dispatch','finish','status','freeze','release','candidate-start','candidate-result','vote-result',
+               'checks-event','start-checks','integration-result','capture-integration','recheck-integration'):
         cmd = commands.add_parser(op)
         cmd.add_argument('request_id', help='caller-generated UUID in lowercase hex, no hyphens')
-        if op == 'dispatch':
+        if op in ('dispatch','candidate-start'):
             cmd.add_argument('checkout', help='assigned checkout name; read the work order from stdin')
+            if op == 'candidate-start':
+                cmd.add_argument('base')
+                cmd.add_argument('verifier', help='unchanged top-level Python test file')
+        elif op == 'capture-integration':
+            cmd.add_argument('session_id', help='original coordinator Pi UUID')
+        elif op in ('candidate-result','vote-result'):
+            cmd.add_argument('--seconds', type=int, default=90)
         elif op == 'finish':
             cmd.add_argument('outcome', choices=('succeeded','failed'))
             cmd.add_argument('sha')
@@ -252,6 +277,23 @@ def main():
     root = HERE.parent
     if args.op == 'dispatch':
         return dispatch(root, args.request_id, args.checkout, sys.stdin.buffer.read(8193).decode())
+    if args.op in ('candidate-start','candidate-result','vote-result','checks-event','start-checks','integration-result',
+                   'capture-integration','recheck-integration'):
+        import pi_handoff_protocol as flow
+        if args.op == 'candidate-start':
+            return flow.candidate_start(root,args.request_id,args.checkout,args.base,args.verifier,
+                                        sys.stdin.buffer.read(8193).decode())
+        if args.op in ('candidate-result','vote-result'):
+            return flow.candidate_result(root,args.request_id,args.seconds,independent=args.op=='vote-result')
+        if args.op in ('capture-integration','recheck-integration'):
+            return flow.capture_integration(root,args.request_id,getattr(args,'session_id',None))
+        if args.op == 'checks-event':
+            return flow.checks_event(root,args.request_id)
+        reply = sys.stdin.buffer.read(8193).decode()
+        check(len(reply.encode())<=8192,'oversized response')
+        if args.op == 'start-checks':
+            return flow.start_checks(root,args.request_id,reply)
+        return flow.integration_result(root,args.request_id,reply)
     if args.op == 'finish':
         return finish(root, args.request_id, args.outcome, args.sha)
     if args.op in ('freeze', 'release'):

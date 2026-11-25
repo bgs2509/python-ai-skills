@@ -34,7 +34,7 @@ def deliver(control, path, blob):
         os.unlink(tmp)
 
 
-def isolated(mounts, script, *args):
+def isolated(mounts, script, *args, capture=False):
     cmd = ['/usr/bin/bwrap', '--unshare-all', '--unshare-user', '--disable-userns', '--new-session',
            '--die-with-parent', '--clearenv', '--cap-drop', 'ALL', '--setenv', 'HOME', '/tmp',
            '--setenv', 'LC_ALL', 'C', '--setenv', 'PATH', '/usr/bin', '--setenv', 'GIT_CONFIG_NOSYSTEM', '1',
@@ -42,9 +42,10 @@ def isolated(mounts, script, *args):
            '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib',
            '--symlink', 'usr/lib64', '/lib64', '--dev', '/dev', '--proc', '/proc', '--size', str(128 << 20),
            '--tmpfs', '/tmp', *mounts, '--chdir', '/tmp', '--', '/usr/bin/sh', '-eu', '-c', script, 'git', *args]
-    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=25)
     host.check(p.returncode == 0, 'offline Git check failed')
+    return p.stdout
 
 
 def clean_head(checkout, sha):
@@ -98,6 +99,8 @@ def freeze(root, worker, base, reviewer, tester):
                'will not replace an existing checkout or assignment')
     clean_head(root/'workspaces'/binding['origin']['checkout'], base)
     d = host.slot(root, worker)
+    if (d/'candidate-policy').exists():
+        host.check(host.read(d/'candidate-policy')['base']==base,'wrong candidate base')
     packet = d/'candidate.bundle'
     blob = data(root/'roles'/binding['target']['checkout']/'candidate.bundle')
     deliver(root/'control', packet, blob)
@@ -129,10 +132,16 @@ def release(root, worker, reviewer, tester):
         clean_head(root/'workspaces'/packet[role], sha)
         bindings.append(b)
     clean_head(root/'workspaces'/first['origin']['checkout'], packet['base'])
+    if (d/'candidate-policy').exists():
+        decision = host.read(d/'appointments')
+        host.check(decision == {'decision':'appoint','sha':sha,'reviewer':reviewer,'tester':tester},
+                   'missing or different paired appointments')
     blob = data(d/'candidate.bundle')
     host.check(hashlib.sha256(blob).hexdigest() == packet['digest'], 'frozen packet changed')
     for b in bindings:
         host.live(root, b)
     host.publish(d/'release-intent', {'reviewer': reviewer, 'tester': tester})
     deliver(root/'control', root/'roles'/first['origin']['checkout']/'approved.bundle', blob)
-    return {'base': packet['base'], 'sha': sha, 'digest': packet['digest']}
+    result = {'base': packet['base'], 'sha': sha, 'digest': packet['digest']}
+    host.publish(d/'released', result)
+    return result

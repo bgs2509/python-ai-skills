@@ -24,7 +24,8 @@ def setup(tmp_path, monkeypatch):
         f.write_text(json.dumps(dict(role=role, workspace=str(w), state=str(s))))
         f.chmod(0o600)
     tr.publish(root/'policy.json', {'roleGrants': True, 'hostTransport': True})
-    tr.publish(root/'pins.json', {'bin/pi_orca_transport.py': 'fixture', 'bin/pi_revision_packet.py': 'fixture'})
+    tr.publish(root/'pins.json', {'bin/pi_orca_transport.py': 'fixture', 'bin/pi_revision_packet.py': 'fixture',
+                                  'bin/pi_handoff_protocol.py':'fixture'})
     monkeypatch.setenv('ORCA_USER_DATA_PATH', str(root/'desktop'))
     monkeypatch.setenv('ORCA_TERMINAL_HANDLE', 'term_owner')
     monkeypatch.chdir(root/'workspaces/coordinator')

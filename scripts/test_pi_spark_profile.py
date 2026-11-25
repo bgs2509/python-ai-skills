@@ -47,7 +47,7 @@ def test_refused_in_place_enable_leaves_no_optional_files(install_inputs):
     assert not (root/'bin/pi_orca_transport.py').exists() and not (root/'control').exists()
 
 
-@pytest.mark.parametrize('module', ['pi_orca_transport.py', 'pi_revision_packet.py'])
+@pytest.mark.parametrize('module', ['pi_orca_transport.py', 'pi_revision_packet.py', 'pi_handoff_protocol.py'])
 def test_transport_only_with_roles_and_pins_checked_before_startup(install_inputs, module):
     root = install_inputs[0]
     with pytest.raises(ValueError, match='role grants'):
