@@ -52,6 +52,21 @@ def test_resolver_is_data_not_shell(tmp_path):
         spark.credential(spec)
 
 
+@pytest.mark.parametrize('role', ['coordinator', 'tester', 'reviewer'])
+def test_nonworker_spark_requires_explicit_role_profile(tmp_path, role):
+    cwd = tmp_path/'workspaces'/role
+    state = tmp_path/'roles'/role
+    (cwd/'.git').mkdir(parents=True)
+    state.mkdir(mode=0o700, parents=True)
+    (tmp_path/'grants').mkdir()
+    grant = tmp_path/'grants'/f'{role}.json'
+    grant.write_text(json.dumps(dict(role=role, workspace=str(cwd), state=str(state))))
+    grant.chmod(0o600)
+    with pytest.raises(ValueError):
+        spark.assigned(tmp_path, cwd)
+    assert spark.assigned(tmp_path, cwd, role_grants=True)[0] == grant
+
+
 def test_crossed_assignment_is_refused_before_provider_access(tmp_path):
     root = tmp_path / 'root'
     for name in ('workspaces/a/.git', 'workspaces/b/.git', 'roles/a', 'roles/b', 'grants'):

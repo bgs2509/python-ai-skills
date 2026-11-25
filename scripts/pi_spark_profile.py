@@ -77,7 +77,7 @@ def credential(spec):
     return matches[0]
 
 
-def install(root, instructions, node, packages, provider):
+def install(root, instructions, node, packages, provider, *, role_grants=False):
     # No grants, credentials, cloned repositories, or normal desktop settings are installed.
     root.mkdir(mode=0o700, exist_ok=True)
     private_dir(root)
@@ -94,6 +94,8 @@ def install(root, instructions, node, packages, provider):
     require(models and all(re.fullmatch(r'[\w.-]+', m['id']) for m in models), 'invalid Spark model catalog')
     cfg = dict(node=str(node.resolve(strict=True)), packages=str(packages.resolve(strict=True)),
                url=v['baseUrl'], models=models, selector='!' + shlex.join(['grep', '^' + prefix.decode(), str(keypath)]) + ' | cut -d= -f2-')
+    if role_grants:
+        cfg['roleGrants'] = True
     pins = {}
     for path, data, mode in [('start', (HERE/'start_orca_spark_profile.py').read_bytes(), 0o500),
                              ('bin/pi', Path(__file__).read_bytes(), 0o500),
@@ -105,7 +107,7 @@ def install(root, instructions, node, packages, provider):
     install_file(root/'pins.json', json.dumps(pins, sort_keys=True).encode(), 0o400)
 
 
-def assigned(root, cwd):
+def assigned(root, cwd, *, role_grants=False):
     require(cwd.parent == root / 'workspaces' and re.fullmatch(r'[A-Za-z0-9_-]+', cwd.name),
             'no assignment for checkout')
     grant = root / 'grants' / (cwd.name + '.json')
@@ -113,7 +115,8 @@ def assigned(root, cwd):
         raise ValueError('missing worker assignment')
     revision = gate.assignment_revision(grant)
     role, workspace, state = gate.load_assignment(grant)
-    require((role, workspace, state) == ('worker', cwd, root / 'roles' / cwd.name), 'crossed worker assignment')
+    require(role == 'worker' or role_grants is True, 'non-worker role disabled')
+    require((workspace, state) == (cwd, root / 'roles' / cwd.name), 'crossed worker assignment')
     return grant, revision
 
 
@@ -184,9 +187,9 @@ def launch(root, argv):
     private_dir(root)
     for name in ('bin', 'grants', 'roles', 'workspaces'):
         private_dir(root / name)
-    grant, rev = assigned(root, Path.cwd())
-    require(not argv or len(argv) == 2 and argv[0] == '--session', 'unsupported worker launch arguments')
     policy = json.loads((root / 'policy.json').read_text())
+    grant, rev = assigned(root, Path.cwd(), role_grants=policy.get('roleGrants', False))
+    require(not argv or len(argv) == 2 and argv[0] == '--session', 'unsupported worker launch arguments')
     args = SimpleNamespace(assignment=str(grant), node=policy['node'], pi_packages=policy['packages'],
                            instructions=str(root/'instructions.md'), orca=True, resume=False,
                            rpc=not (sys.stdin.isatty() and sys.stdout.isatty()), session=argv[1] if argv else None)
@@ -236,8 +239,9 @@ def main():
         parser = argparse.ArgumentParser(description='Install a grant-free private Spark worker profile')
         for name in ('root', 'instructions', 'node', 'packages', 'provider'):
             parser.add_argument('--' + name, type=Path, required=True)
+        parser.add_argument('--role-grants', action='store_true', help='Also accept explicit coordinator/reviewer/tester grants')
         args = parser.parse_args()
-        install(args.root, args.instructions, args.node, args.packages, args.provider)
+        install(args.root, args.instructions, args.node, args.packages, args.provider, role_grants=args.role_grants)
         return 0
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     return launch(HERE.parent, sys.argv[1:])

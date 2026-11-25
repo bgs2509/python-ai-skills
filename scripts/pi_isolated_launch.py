@@ -12,7 +12,7 @@ from pathlib import Path
 
 BWRAP = '/usr/bin/bwrap'
 ASSIGNMENT_KEYS = {'role', 'workspace', 'state'}
-ROLES = {'worker', 'reviewer', 'tester'}
+ROLES = {'coordinator', 'worker', 'reviewer', 'tester'}
 SESSION_ID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 SANDBOX_WORKSPACE = '/workspace'
 SESSION_SUBDIR = Path('sessions/--workspace--')  # Pi's documented encoding of /workspace.
@@ -116,7 +116,7 @@ def launch_command(args: argparse.Namespace) -> list[str]:
         '--ro-bind', str(packages), '/runtime/packages',
         '--bind', str(state), '/profile',
         '--ro-bind', str(instructions), '/profile/AGENTS.override.md',
-        '--bind' if role == 'worker' else '--ro-bind', str(workspace), SANDBOX_WORKSPACE,
+        '--bind' if role in ('worker', 'coordinator') else '--ro-bind', str(workspace), SANDBOX_WORKSPACE,
         '--chdir', SANDBOX_WORKSPACE,
     ]
     for name in ('bin', 'lib', 'lib64', 'sbin'):

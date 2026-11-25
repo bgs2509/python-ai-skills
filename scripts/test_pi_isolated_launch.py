@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -84,11 +85,19 @@ def rpc_reply(args, request, cwd=None):
         try:
             process.stdin.write(json.dumps(request) + '\n')
             process.stdin.flush()
-            assert select.select([process.stdout], [], [], 15)[0], 'Pi RPC did not respond'
-            line = process.stdout.readline()
-            assert line, process.stderr.read()
-            reply = json.loads(line)
-            assert reply.get('id') == request['id'] and reply['success'], reply
+            # A bash command can emit streaming events with the same id before its response.
+            reply, pending, deadline = None, b'', time.monotonic() + 15
+            while reply is None:
+                assert select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))[0]
+                chunk = os.read(process.stdout.fileno(), 65536)
+                assert chunk, 'Pi RPC closed without a response'
+                *lines, pending = (pending + chunk).split(b'\n')
+                for line in lines:
+                    event = json.loads(line)
+                    if event.get('type') == 'response' and event.get('id') == request['id']:
+                        reply = event
+                        break
+            assert reply['success'], reply
             process.stdin.close()
             assert process.wait(timeout=8) == 0, process.stderr.read()
             return reply['data']
@@ -98,7 +107,7 @@ def rpc_reply(args, request, cwd=None):
                 process.wait(timeout=8)
 
 
-@pytest.mark.parametrize('role,write', [('worker', True), ('reviewer', False), ('tester', False)])
+@pytest.mark.parametrize('role,write', [('worker', True), ('coordinator', True), ('reviewer', False), ('tester', False)])
 def test_live_pi_isolates_checkout_state_and_network(live_launch, role, write):
     args, manifest, workspace, state = live_launch
     data = json.loads(manifest.read_text())
@@ -130,6 +139,58 @@ def test_live_pi_isolates_checkout_state_and_network(live_launch, role, write):
     assert reply['exitCode'] == 0, reply
     assert (workspace / 'write-test').exists() is write
     assert (state / 'profile-result').is_file()
+
+
+def test_four_roles_handoff_same_revision_without_shared_git_dir(live_launch, tmp_path):
+    """Deterministic transport regression. The live model/Orca evidence is a separate test."""
+    args, original_grant, seed, _ = live_launch
+    (seed/'value').write_text('old\n')
+
+    def git(cwd, *cmd):
+        return subprocess.check_output(['git', '-C', str(cwd), *cmd], text=True,
+                                       env={**os.environ, 'GIT_CONFIG_GLOBAL': '/dev/null',
+                                            'GIT_CONFIG_NOSYSTEM': '1'}).strip()
+
+    git(seed, 'add', 'value')
+    git(seed, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'fixture: baseline')
+    base = git(seed, 'rev-parse', 'HEAD')
+    copies = {}
+    for role in ('worker', 'reviewer', 'tester', 'coordinator'):
+        checkout, state, grant = (tmp_path/f'{role}-{part}' for part in ('clone', 'state', 'grant'))
+        git(tmp_path, 'clone', '-q', '--no-local', '--template=', str(seed), str(checkout))
+        state.mkdir(mode=0o700)
+        grant.write_text(json.dumps(dict(role=role, workspace=str(checkout), state=str(state))))
+        grant.chmod(0o600)
+        copies[role] = checkout, state, grant
+
+    def command(role, shell):
+        invocation = args.copy()
+        invocation[invocation.index(str(original_grant))] = str(copies[role][2])
+        data = rpc_reply([*invocation, '--rpc'], dict(id=role, type='bash', command=shell,
+                                                      excludeFromContext=True))
+        assert data['exitCode'] == 0
+        return data['output'].strip()
+
+    candidate = command('worker', 'set -eu; echo new > value; git add value; '
+                        'git -c user.name=Fixture -c user.email=fixture@example.invalid '
+                        'commit -qm "fix: candidate"; git bundle create /profile/candidate.bundle HEAD; '
+                        'git rev-parse HEAD')
+    assert candidate != base and candidate == git(copies['worker'][0], 'rev-parse', 'HEAD')
+    bundle = copies['worker'][1]/'candidate.bundle'
+    for role in ('reviewer', 'tester'):
+        checkout = copies[role][0]
+        git(checkout, 'fetch', '-q', str(bundle), 'HEAD')
+        git(checkout, 'checkout', '-q', '--detach', candidate)
+        assert command(role, 'set -eu; test "$(cat value)" = new; '
+                       'if touch changed 2>/dev/null; then exit 1; fi; git rev-parse HEAD') == candidate
+    integration, scratch, _ = copies['coordinator']
+    assert git(integration, 'rev-parse', 'HEAD') == base
+    shutil.copyfile(bundle, scratch/'approved.bundle')
+    assert command('coordinator', 'set -eu; git fetch -q /profile/approved.bundle HEAD; '
+                   f'test "$(git rev-parse FETCH_HEAD)" = {candidate}; '
+                   'git merge -q --ff-only FETCH_HEAD; git rev-parse HEAD') == candidate
+    assert git(integration, 'status', '--porcelain') == ''
 
 
 def store_session(state, *, cwd='/workspace', suffix='one'):
