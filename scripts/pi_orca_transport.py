@@ -91,10 +91,32 @@ def argv(*args):
     return [ORCA, 'orchestration', *args, '--environment', 'local', '--json']
 
 
+class StartRefused(ValueError):
+    """Allowlisted facts from Orca's negative receipt; never store prose or task content."""
+    def __init__(self, reply, exit_code):
+        super().__init__('native worker-start did not confirm readiness')
+        fields = reply['result'] if isinstance(reply.get('result'), dict) else {}
+        error = reply['error'] if isinstance(reply.get('error'), dict) else {}
+        self.facts = {'cliExit':exit_code}
+        if error.get('code') == 'selector_not_found':
+            self.facts['code'] = 'selector_not_found'
+        if fields.get('failedStage') in ('agent_readiness','setup','terminal_create','agent_launch'):
+            self.facts['failedStage'] = fields['failedStage']
+        if fields.get('state') in ('failed','outcome_unknown'):
+            self.facts['state'] = fields['state']
+        try:
+            self.facts['coordinates'] = coordinates(fields)
+        except (KeyError, ValueError):
+            pass
+
+
 def native(root, *args, brief=None, timeout=65):
     p = subprocess.run(argv(*args), cwd=root, input=brief or '', capture_output=True,
                        text=True, timeout=timeout, check=False)
     reply = json.loads(p.stdout)
+    check(isinstance(reply, dict), 'invalid native reply')
+    if args[0]=='worker-start' and reply.get('ok') is False:
+        raise StartRefused(reply,p.returncode)
     check(reply.get('ok') is True, 'native request refused or unconfirmed')
     return reply['result']
 
@@ -108,6 +130,10 @@ def coordinates(result):
     check(all(isinstance(v, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,128}', v) for v in values.values()),
           'missing or invalid native identity')
     return values
+
+
+def start_title(key):
+    return 'Pi request '+key
 
 
 def dispatch(root, key, name, brief, *, candidate=None, expected_target=None, vote=None):
@@ -124,9 +150,14 @@ def dispatch(root, key, name, brief, *, candidate=None, expected_target=None, vo
         publish(d/'candidate-policy', candidate)
     if vote is not None:
         publish(d/'vote-policy', vote)
-    result = native(root, 'worker-start', '--worktree', 'path:'+str(root/'workspaces'/name),
-                    '--from', origin['terminal'], '--agent', 'pi', '--task-title', 'Assigned '+target['role'],
-                    '--spec-file', '-', '--timeout-ms', '30000', brief=brief)
+    publish(d/'target', target)  # Correlate a lost reply; this is not a native receipt or binding.
+    try:
+        result = native(root, 'worker-start', '--worktree', 'path:'+str(root/'workspaces'/name),
+                        '--from', origin['terminal'], '--agent', 'pi', '--task-title', start_title(key),
+                        '--spec-file', '-', '--timeout-ms', '30000', brief=brief)
+    except StartRefused as exc:
+        publish(d/'refusal',exc.facts)
+        raise
     coords = coordinates(result)
     publish(d/'native', coords)  # Survives a failed registration; never auto-start again.
     check(result.get('state') == 'ready' and result.get('mode') == 'terminal', 'not a ready terminal')
@@ -155,6 +186,46 @@ def observe(root, binding):
               if binding['taskId'] in (r.get('id'), r.get('taskId'))]
     check(len(states) == 1, 'no unique native task')
     return {'dispatchState': show.get('state'), 'taskState': states[0]}
+
+
+def inspect_start(root, key):
+    """Read the originating pane's current Run. Never create a receipt, restore rights or retry."""
+    d = slot(root,key)
+    origin = read(d/'origin')
+    target = read(d/'target')
+    def authorize():
+        check(owner(root)==origin and grant_record(root,target['checkout'])==target,
+              'not the original coordinator and target assignments')
+    authorize()
+    refusal = read(d/'refusal') if (d/'refusal').exists() else {}
+    unknown = {'startObservation':'unconfirmed', **{k:v for k,v in refusal.items() if k!='coordinates'}}
+    try:
+        inventory = native(root,'task-list','--brief','--full',timeout=10)
+        rows = inventory['tasks']
+        check(isinstance(rows,list) and len(rows)==inventory['count'] and not inventory.get('legacyReadOnly')
+              and all(isinstance(r,dict) for r in rows), 'incomplete native inventory')
+        matches = [r for r in rows if r.get('task_title')==start_title(key)]
+        check(len(matches)==1, 'no unique task in the current Run')
+        task = matches[0]
+        check(task['created_by_terminal_handle']==origin['terminal'] and task['run_id']==inventory['runId'],
+              'task correlation mismatch')
+        ids = coordinates(dict(taskId=task['id'],runId=task['run_id'],dispatchId=task['dispatch_id'],
+                               terminal=task['assignee_handle']))
+        show = native(root,'worker-show','--dispatch',ids['dispatchId'],timeout=10)
+        check(coordinates(show)==ids, 'dispatch correlation mismatch')
+        saved = read(d/'native') if (d/'native').exists() else refusal.get('coordinates')
+        if saved is None:
+            panes = list((root/'control').glob(prefix(ids['terminal'])+'*'))
+            check(len(panes)==1 and read(panes[0]/'identity')==target, 'unconfirmed target pane')
+        else:
+            check(saved==ids,'different native receipt')
+        check(show['state'] in ('ready','failed','outcome_unknown','succeeded','stopped','starting') and
+              task['status'] in ('pending','ready','dispatched','completed','failed','blocked'), 'unknown state')
+        result = {**unknown,'startObservation':'identified',**ids,'dispatchState':show['state'],'taskState':task['status']}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        result = {**unknown,'reason':'native lookup incomplete or inconsistent'}
+    authorize()
+    return result
 
 
 def owned(root, key):
@@ -252,7 +323,7 @@ class Pane:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='op', required=True)
-    for op in ('dispatch','finish','status','freeze','release','candidate-start','candidate-result','vote-result',
+    for op in ('dispatch','finish','status','inspect-start','freeze','release','candidate-start','candidate-result','vote-result',
                'checks-event','start-checks','integration-result','capture-integration','recheck-integration'):
         cmd = commands.add_parser(op)
         cmd.add_argument('request_id', help='caller-generated UUID in lowercase hex, no hyphens')
@@ -294,6 +365,8 @@ def main():
         if args.op == 'start-checks':
             return flow.start_checks(root,args.request_id,reply)
         return flow.integration_result(root,args.request_id,reply)
+    if args.op == 'inspect-start':
+        return inspect_start(root,args.request_id)
     if args.op == 'finish':
         return finish(root, args.request_id, args.outcome, args.sha)
     if args.op in ('freeze', 'release'):
