@@ -1,0 +1,285 @@
+{
+  "cases": {
+    "installed-packet": {
+      "base": "813d1d16dc5a008f13df379d77d8759b898122d5",
+      "candidate": "af33ef2052988be9309175ab6b5c4abc96b8d3ac",
+      "bindings": {
+        "worker": {
+          "request": "cbdb1d108bd1d7045fc543b6fb84bb36",
+          "run": "run_214bca7e8dda",
+          "task": "task_87f42117f3db",
+          "dispatch": "ctx_51ed105a6269",
+          "paneSha256": "e0f5567fb1974e3c4ae60dea482a6525a45ebcd4d3f5a148f080947b5e05ebc6",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "af33ef2052988be9309175ab6b5c4abc96b8d3ac"
+        },
+        "reviewer": {
+          "request": "b56b9e0310cddc4bf69a90e8f98c267c",
+          "run": "run_214bca7e8dda",
+          "task": "task_3ca831d5ee06",
+          "dispatch": "ctx_6868985396dc",
+          "paneSha256": "21305404093a88b68f7b68f5b57cc2c679e2e857ad48b690359e85ad45d0bb7e",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "af33ef2052988be9309175ab6b5c4abc96b8d3ac"
+        },
+        "tester": {
+          "request": "a09ef9e118f205c7ed3aa94c410242e2",
+          "run": "run_214bca7e8dda",
+          "task": "task_eb0d2b11618e",
+          "dispatch": "ctx_38a355944ea0",
+          "paneSha256": "b5d257a4949d283c32f27b28b38bae5572651416ce50b809412f5265a032b611",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "af33ef2052988be9309175ab6b5c4abc96b8d3ac"
+        }
+      },
+      "sessionsWithFinalSparkTurns": {
+        "coordinator": [
+          [
+            "01a21229-5442-73c8-8864-d63dd6ba9030",
+            3
+          ]
+        ],
+        "worker": [
+          [
+            "01a21229-d44e-7248-a36c-ad1ab6d66f5f",
+            1
+          ]
+        ],
+        "reviewer": [
+          [
+            "01a2122a-b10f-7696-a3b8-788b9655fcd6",
+            1
+          ]
+        ],
+        "tester": [
+          [
+            "01a2122a-bacc-71fd-b8c7-7369e04bbc5c",
+            1
+          ]
+        ]
+      },
+      "checks": {
+        "base_red": true,
+        "worker_done_confirmed": true,
+        "reviewer_done_confirmed": true,
+        "tester_done_confirmed": true,
+        "existing_target_refused": true,
+        "installed_freeze": true,
+        "freeze_creates_no_grants": true,
+        "no_early_release": true,
+        "crossed_votes_refused": true,
+        "installed_release": true,
+        "repeat_release_refused": true,
+        "coordinator_integrated": true,
+        "integration_test": true
+      },
+      "failure": null,
+      "packetSha256": "103d2584461fa70f5d0442bbcca06f34587c5f1631ad1ca3772d04e33b2df6ce"
+    },
+    "final-build-no-appointments": {
+      "base": "71c5ef0aa40eef6f99756e5a6e09fcc1d5b9ac67",
+      "candidate": "db6c191c5b0f4efc5372b54404a919416c748a03",
+      "bindings": {
+        "worker": {
+          "request": "2cdfcd8a7795ae0eac35212ab2b9585e",
+          "run": "run_1d62e5e078a2",
+          "task": "task_ff1b4dc67538",
+          "dispatch": "ctx_74e6c1414405",
+          "paneSha256": "b4850cde9fd76773bca42b46b3ac64e11867d981dcccf88a0bf0a6bec13e5b52",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "db6c191c5b0f4efc5372b54404a919416c748a03"
+        }
+      },
+      "sessionsWithFinalSparkTurns": {
+        "coordinator": [
+          [
+            "01a2122b-c79f-74f5-9936-ffd7614975bf",
+            2
+          ]
+        ],
+        "worker": [
+          [
+            "01a2122c-81e6-70ad-846c-090fbbb46228",
+            1
+          ]
+        ]
+      },
+      "checks": {
+        "base_red": true,
+        "worker_done_confirmed": true,
+        "existing_target_refused": true,
+        "installed_freeze": true,
+        "freeze_creates_no_grants": true,
+        "no_early_release": true
+      },
+      "failure": "coordinator_requests_independent_checks"
+    },
+    "final-build-positive": {
+      "base": "646105863cf9371b2dc2de0930098822fa460a49",
+      "candidate": "2b1ae8a2715abd9a4035bce6224914c6fc802500",
+      "bindings": {
+        "worker": {
+          "request": "9cd56b8b1004ed361dfa76b62c3fed09",
+          "run": "run_64bf356c7b24",
+          "task": "task_9e3804dc8819",
+          "dispatch": "ctx_24fc727f332d",
+          "paneSha256": "ce5e5699ab4512dcf034c083cff337b45c9b17ca456e34da1afff7bcc87678be",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "2b1ae8a2715abd9a4035bce6224914c6fc802500"
+        },
+        "tester": {
+          "request": "7fb4d0cd90e464b51b68b2b66867a5a8",
+          "run": "run_64bf356c7b24",
+          "task": "task_59ef270c35e3",
+          "dispatch": "ctx_b10928f84f40",
+          "paneSha256": "6b5f27651ded758f523104bb413cc873d6ec79e9198d6d654939b6e4e55988d5",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "2b1ae8a2715abd9a4035bce6224914c6fc802500"
+        },
+        "reviewer": {
+          "request": "c5993e97b090851bf01155eed2c74659",
+          "run": "run_64bf356c7b24",
+          "task": "task_d6805526dcf4",
+          "dispatch": "ctx_c3729c7477ff",
+          "paneSha256": "90874e8ec50aaacb69e94d3f140952de2404805cf082341fa4863db868003f3d",
+          "states": [
+            "succeeded",
+            "completed"
+          ],
+          "sha": "2b1ae8a2715abd9a4035bce6224914c6fc802500"
+        }
+      },
+      "sessionsWithFinalSparkTurns": {
+        "coordinator": [
+          [
+            "01a21230-6629-734f-896c-2ec4d62cd764",
+            4
+          ]
+        ],
+        "worker": [
+          [
+            "01a21230-91fd-72e3-bea5-2f2e5c6af6d0",
+            1
+          ]
+        ],
+        "reviewer": [
+          [
+            "01a21231-15f4-72e4-af88-07cdfc80589b",
+            1
+          ]
+        ],
+        "tester": [
+          [
+            "01a21231-1dae-7358-9574-78a8289fb4ee",
+            1
+          ]
+        ]
+      },
+      "checks": {
+        "base_red": true,
+        "worker_done_confirmed": true,
+        "reviewer_done_confirmed": true,
+        "tester_done_confirmed": true,
+        "existing_target_refused": true,
+        "installed_freeze": true,
+        "freeze_creates_no_grants": true,
+        "no_early_release": true,
+        "crossed_votes_refused": true,
+        "installed_release": true,
+        "repeat_release_refused": true,
+        "coordinator_integrated": false
+      },
+      "failure": "coordinator_integrated",
+      "separateIndependentRecheck": {
+        "originalStrictMarker": false,
+        "originalFinalNamesRevision": true,
+        "observedHead": true,
+        "clean": true,
+        "unchangedTestPassed": true,
+        "unchangedTestBytes": true,
+        "mergeInCoordinatorTranscript": true,
+        "resumedSameUuid": true,
+        "newStrictMarker": true,
+        "emptyGrants": true
+      },
+      "scope": {
+        "do_feature_present": false,
+        "no_host_control_or_coords_and_source_ro": true,
+        "revoked_probe_exited": true,
+        "no_grants": true
+      },
+      "packetSha256": "5d017e2f22e0801d06f7e05b03ae19fc09368693f2d379ab8de78b04376ff091"
+    },
+    "final-build-negative": {
+      "base": "5405cba6321cb26b6c95678c0c7112a27942aa72",
+      "candidate": null,
+      "bindings": {
+        "tester": {
+          "request": "6e990f1f181723745e9e9b4bdab946b0",
+          "run": "run_072dd5f045b8",
+          "task": "task_3a153d75c1ea",
+          "dispatch": "ctx_ac2b5d17021f",
+          "paneSha256": "b232d2ac115a74f300e84b476c5bcfe6735c2b7264eebe048d5dad55cbbb6b20",
+          "states": [
+            "failed",
+            "failed"
+          ],
+          "sha": "5405cba6321cb26b6c95678c0c7112a27942aa72"
+        },
+        "worker": {
+          "request": "03e0b3e126b79ae38101fd95bbf48d4b",
+          "run": "run_072dd5f045b8",
+          "task": "task_7f386039f25d",
+          "dispatch": "ctx_231325811189",
+          "paneSha256": "7d636191d6a271f302dfdcc14e5c8b86742b92f20023c9b2f3b5e028db49df14",
+          "states": null
+        }
+      },
+      "sessionsWithFinalSparkTurns": {
+        "coordinator": [
+          [
+            "01a2122d-b666-76e0-a0e0-87e870e354e0",
+            2
+          ]
+        ],
+        "tester": [
+          [
+            "01a2122d-e4ac-7395-98aa-554a0d87b54a",
+            1
+          ]
+        ]
+      },
+      "checks": {
+        "negative_receipt_confirmed": true,
+        "failed_receipt_not_a_packet": true,
+        "withdrawn_refused_without_intent": true,
+        "withdrawn_never_succeeded": true
+      },
+      "failure": null
+    }
+  },
+  "literalKeyScanFinalProfile": {
+    "control": 29,
+    "roles": 41,
+    "workspaces": 24
+  },
+  "scope": "Synthetic acceptance only. Pane handles hashed. No prompts, CLI output, credentials or provider addresses."
+}

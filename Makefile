@@ -34,7 +34,9 @@ test:
 	                   claude-home/scripts/test_git_finish_state.py \
 	                   scripts/test_install_claude_symlinks.py \
 	                   scripts/test_pi_isolated_launch.py \
-	                   scripts/test_pi_spark_profile.py -q
+	                   scripts/test_pi_spark_profile.py \
+	                   scripts/test_pi_orca_transport.py \
+	                   scripts/test_pi_revision_packet.py -q
 	@python3 -m pytest Skills/audit-and-progress/audit-loop/tests -q
 	@python3 -m pytest Skills/audit-and-progress/plan-progress-page/scripts -q
 	@cd Skills/audit-and-progress/full-audit && python3 -m pytest

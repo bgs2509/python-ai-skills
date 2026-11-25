@@ -21,15 +21,25 @@ def main(root, args):
         if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077:
             raise ValueError('private directory required')
     pins = {}
-    for name in ('pins.json', 'start', 'bin/pi', 'bin/pi_isolated_launch.py', 'policy.json', 'instructions.md'):
+    files = ['pins.json', 'start', 'bin/pi', 'bin/pi_isolated_launch.py', 'policy.json', 'instructions.md']
+    for name in files:
         with os.fdopen(os.open(root/name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
             s = os.fstat(f.fileno())
-            if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o277:
+            mode = 0o500 if name in ('start', 'bin/pi', 'bin/pi_orca_transport.py') else 0o400
+            if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != mode:
                 raise ValueError('unsafe launcher installation')
             if name == 'pins.json':
                 pins = json.load(f)
             elif pins.get(name) != hashlib.file_digest(f, 'sha256').hexdigest():
                 raise ValueError('installation pin mismatch')
+            if name == 'policy.json':
+                f.seek(0)
+                if json.load(f).get('hostTransport') is True:
+                    control = (root/'control').lstat()
+                    if (not stat.S_ISDIR(control.st_mode) or control.st_uid != os.getuid()
+                            or control.st_mode & 0o077):
+                        raise ValueError('unsafe host control directory')
+                    files.extend(('bin/pi_orca_transport.py', 'bin/pi_revision_packet.py'))
     env = {'HOME': str(root/'home'), 'PATH': f'{root}/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
            'SHELL': '/bin/bash', 'ORCA_INSTANCE_ID': root.name, 'ORCA_USER_DATA_PATH': str(root/'desktop'),
            'XDG_RUNTIME_DIR': str(root/'run'), 'XDG_CONFIG_HOME': str(root/'home/.config'),

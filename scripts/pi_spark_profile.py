@@ -77,8 +77,9 @@ def credential(spec):
     return matches[0]
 
 
-def install(root, instructions, node, packages, provider, *, role_grants=False):
+def install(root, instructions, node, packages, provider, *, role_grants=False, transport=False):
     # No grants, credentials, cloned repositories, or normal desktop settings are installed.
+    require(not transport or role_grants, 'host transport requires explicit role grants')
     root.mkdir(mode=0o700, exist_ok=True)
     private_dir(root)
     for name in ('bin', 'grants', 'roles', 'workspaces', 'home', 'desktop', 'run'):
@@ -96,27 +97,32 @@ def install(root, instructions, node, packages, provider, *, role_grants=False):
                url=v['baseUrl'], models=models, selector='!' + shlex.join(['grep', '^' + prefix.decode(), str(keypath)]) + ' | cut -d= -f2-')
     if role_grants:
         cfg['roleGrants'] = True
-    pins = {}
-    for path, data, mode in [('start', (HERE/'start_orca_spark_profile.py').read_bytes(), 0o500),
+    extra = []
+    if transport:
+        cfg['hostTransport'] = True
+        for module, mode in [('pi_orca_transport.py', 0o500), ('pi_revision_packet.py', 0o400)]:
+            extra.append(('bin/'+module, (HERE/module).read_bytes(), mode))
+    files = [*extra, ('start', (HERE/'start_orca_spark_profile.py').read_bytes(), 0o500),
                              ('bin/pi', Path(__file__).read_bytes(), 0o500),
                              ('bin/pi_isolated_launch.py', Path(gate.__file__).read_bytes(), 0o400),
                              ('instructions.md', instructions.read_bytes(), 0o400),
-                             ('policy.json', json.dumps(cfg, sort_keys=True).encode(), 0o400)]:
+                             ('policy.json', json.dumps(cfg, sort_keys=True).encode(), 0o400)]
+    pins = json.dumps({p:hashlib.sha256(b).hexdigest() for p,b,_ in files}, sort_keys=True).encode()
+    if os.path.lexists(root/'pins.json'):
+        # Check the whole intended manifest before adding any optional entry to an existing profile.
+        install_file(root/'pins.json', pins, 0o400)
+    if transport:
+        control = root/'control'
+        control.mkdir(mode=0o700, exist_ok=True)
+        private_dir(control)
+    for path, data, mode in files:
         install_file(root / path, data, mode)
-        pins[path] = hashlib.sha256(data).hexdigest()
-    install_file(root/'pins.json', json.dumps(pins, sort_keys=True).encode(), 0o400)
+    install_file(root/'pins.json', pins, 0o400)
 
 
 def assigned(root, cwd, *, role_grants=False):
-    require(cwd.parent == root / 'workspaces' and re.fullmatch(r'[A-Za-z0-9_-]+', cwd.name),
-            'no assignment for checkout')
-    grant = root / 'grants' / (cwd.name + '.json')
-    if not grant.exists():
-        raise ValueError('missing worker assignment')
-    revision = gate.assignment_revision(grant)
-    role, workspace, state = gate.load_assignment(grant)
+    grant, revision, role = gate.checkout_assignment(root, cwd)
     require(role == 'worker' or role_grants is True, 'non-worker role disabled')
-    require((workspace, state) == (cwd, root / 'roles' / cwd.name), 'crossed worker assignment')
     return grant, revision
 
 
@@ -225,12 +231,20 @@ def launch(root, argv):
         require(gate.assignment_revision(grant) == rev, 'assignment changed before launch')
         child = subprocess.Popen(enter + cmd, pass_fds=(*ns, *data_fds))
         stack.callback(stop, child)
+        pane = None
+        if (policy.get('hostTransport') is True and not args.rpc and not argv
+                and os.getenv('ORCA_TERMINAL_HANDLE') and gate.load_assignment(grant)[0] != 'coordinator'):
+            import pi_orca_transport
+            private_dir(root/'control')
+            pane = pi_orca_transport.Pane(root, rev, stack)
         while True:
             try:
                 return child.wait(timeout=.2)
             except subprocess.TimeoutExpired:
                 require(gate.assignment_revision(grant) == rev, 'worker assignment changed')
                 require(all(proc.poll() is None for proc in helpers), 'worker network helper stopped')
+                if pane is not None:
+                    pane.poll()
 
 
 def main():
@@ -240,8 +254,10 @@ def main():
         for name in ('root', 'instructions', 'node', 'packages', 'provider'):
             parser.add_argument('--' + name, type=Path, required=True)
         parser.add_argument('--role-grants', action='store_true', help='Also accept explicit coordinator/reviewer/tester grants')
+        parser.add_argument('--host-transport', action='store_true', help='Install local pane-bound dispatch and receipt commands')
         args = parser.parse_args()
-        install(args.root, args.instructions, args.node, args.packages, args.provider, role_grants=args.role_grants)
+        install(args.root, args.instructions, args.node, args.packages, args.provider,
+                role_grants=args.role_grants, transport=args.host_transport)
         return 0
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     return launch(HERE.parent, sys.argv[1:])

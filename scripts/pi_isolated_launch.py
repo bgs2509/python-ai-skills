@@ -145,6 +145,20 @@ def assignment_revision(path: Path) -> tuple[int, int, int]:
     return info.st_dev, info.st_ino, info.st_ctime_ns
 
 
+def checkout_assignment(root: Path, cwd: Path):
+    """Resolve authority only from the host grant bound to this exact checkout."""
+    if cwd.parent != root/'workspaces' or not re.fullmatch(r'[A-Za-z0-9_-]+', cwd.name):
+        raise ValueError('no assignment for checkout')
+    grant = root/'grants'/f'{cwd.name}.json'
+    if not grant.exists():
+        raise ValueError('missing worker assignment')
+    revision = assignment_revision(grant)
+    role, workspace, state = load_assignment(grant)
+    if (workspace, state) != (cwd, root/'roles'/cwd.name) or assignment_revision(grant) != revision:
+        raise ValueError('crossed worker assignment')
+    return grant, revision, role
+
+
 def run_assigned(command: list[str], path: Path, revision: tuple[int, int, int]) -> int:
     """Fence the whole Bubblewrap process when the host withdraws or replaces its grant."""
     if assignment_revision(path) != revision:

@@ -9,13 +9,19 @@ import pytest
 import pi_spark_profile as spark
 
 
-def test_installer_is_repeatable_and_does_not_grant(tmp_path):
+@pytest.fixture
+def install_inputs(tmp_path):
     root = tmp_path / 'profile'
     provider = tmp_path / 'models.json'
     provider.write_text(json.dumps({'providers': {'spark': {
         'baseUrl': 'https://spark.example/v1', 'apiKey': '!grep ^KEY= /keys | cut -d= -f2-',
         'api': 'openai-completions', 'models': [{'id': 'qwen-test'}]}}}))
-    args = (root, Path(__file__), Path(sys.executable), tmp_path, provider)
+    return root, Path(__file__), Path(sys.executable), tmp_path, provider
+
+
+def test_installer_is_repeatable_and_does_not_grant(install_inputs):
+    args = install_inputs
+    root = args[0]
     spark.install(*args)
     first = (root / 'bin/pi').stat().st_ino
     spark.install(*args)
@@ -27,6 +33,39 @@ def test_installer_is_repeatable_and_does_not_grant(tmp_path):
     entry.chmod(0o500)
     with pytest.raises(ValueError):
         spark.install(*args)
+    refused = subprocess.run([root/'start'], capture_output=True, timeout=4)
+    assert refused.returncode != 0 and b'pin mismatch' in refused.stderr
+    assert not list((root/'desktop').iterdir())
+    assert not (root/'bin/pi_orca_transport.py').exists()
+
+
+def test_refused_in_place_enable_leaves_no_optional_files(install_inputs):
+    root = install_inputs[0]
+    spark.install(*install_inputs, role_grants=True)
+    with pytest.raises(ValueError, match='differs'):
+        spark.install(*install_inputs, role_grants=True, transport=True)
+    assert not (root/'bin/pi_orca_transport.py').exists() and not (root/'control').exists()
+
+
+@pytest.mark.parametrize('module', ['pi_orca_transport.py', 'pi_revision_packet.py'])
+def test_transport_only_with_roles_and_pins_checked_before_startup(install_inputs, module):
+    root = install_inputs[0]
+    with pytest.raises(ValueError, match='role grants'):
+        spark.install(*install_inputs, transport=True)
+    assert not root.exists()
+    spark.install(*install_inputs, role_grants=True, transport=True)
+    spark.install(*install_inputs, role_grants=True, transport=True)
+    assert not list((root/'control').iterdir()) and not list((root/'grants').iterdir())
+    assert 'bin/'+module in json.loads((root/'pins.json').read_text())
+    installed = root/'bin'/module
+    mode = installed.stat().st_mode & 0o777
+    if mode == 0o500:
+        installed.chmod(0o400)
+        denied = subprocess.run([root/'start'], capture_output=True, timeout=4)
+        assert denied.returncode and b'unsafe launcher installation' in denied.stderr
+    installed.chmod(0o600)
+    installed.write_bytes(installed.read_bytes()+b'\n')
+    installed.chmod(mode)
     refused = subprocess.run([root/'start'], capture_output=True, timeout=4)
     assert refused.returncode != 0 and b'pin mismatch' in refused.stderr
     assert not list((root/'desktop').iterdir())
