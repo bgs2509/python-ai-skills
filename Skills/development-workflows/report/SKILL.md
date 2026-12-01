@@ -22,6 +22,8 @@ description: >
 
 ## Actions
 
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to format a draft from already verified changes, test results, and review outcomes. Resolve the installed skill's symlink before following the link. The calling agent confirms completion and verifies and saves the report.
+
 1. Ask the user for the Task ID (if not obvious)
 2. Gather data: changed files, tests, coverage
 3. Create a file using the template below

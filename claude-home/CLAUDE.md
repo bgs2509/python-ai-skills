@@ -111,6 +111,8 @@ Pass the current session's repository or worktree, work inventory, and user-supp
 
 **Rule:** When following an approved plan with pre-verified APIs — retrieval not required.
 
+**Rule:** Use the [Codex Qwen public web lookup procedure](codex-qwen.md#public-web-lookup) for independent collection of public sources when other work can proceed in parallel. Resolve the global instructions file's symlink before following the relative link. Keep source evaluation, research analysis, audits, and planning in the calling workflow.
+
 ## Anti-Hallucination Protocol (CRITICAL)
 
 **Rule:** НИКОГДА не упоминать в ответе пользователю конкретное имя файла, переменной, функции, env-ключа, CLI-флага, метода библиотеки, поля БД, API endpoint, конфигурационного параметра, sub-команды БЕЗ предварительной верификации в текущей сессии одним из источников:

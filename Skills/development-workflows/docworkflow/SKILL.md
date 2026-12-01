@@ -17,6 +17,8 @@ description: >
 
 > Every implemented task goes through these stages.
 
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to format draft documents from approved inputs or summarize completed changes. Resolve the installed skill's symlink before following the link. The calling agent owns requirements, planning, approvals, and commits.
+
 ## 7 Stages
 
 ```

@@ -23,6 +23,8 @@ description: >
 
 ## Actions
 
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to format the approved decision and the trade-offs already established by the calling agent. Resolve the installed skill's symlink before following the link. The calling agent owns evaluating alternatives, making the decision, and verifying the record.
+
 1. Determine the next ADR number in `docs/adr/`
 2. Ask the user about the decision context (if not obvious)
 3. Create a file using the template below

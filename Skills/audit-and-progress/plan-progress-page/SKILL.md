@@ -70,6 +70,8 @@ One-off scripts go to `$TMPDIR`, run with `python3 -I`, and are not committed.
 
 ## 3. Write `plan.json`
 
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to assemble draft page data from verified figures and forecasts already calculated by the calling agent. Resolve the installed skill's symlink before following the link. The calling agent checks the data and renders, verifies, and publishes the page as specified below.
+
 Keep it next to the page in `$TMPDIR` (e.g. `$TMPDIR/<plan-slug>-progress.json`).
 `assets/example-plan.json` is a complete 4-stage example — copy it and replace values.
 

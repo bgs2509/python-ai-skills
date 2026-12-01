@@ -5,6 +5,8 @@ description: Show the current health status of a GRACE project. Use to get an ov
 
 Show the current state of the GRACE project.
 
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to collect file lists, counts, versions, and recent change entries. Resolve the installed skill's symlink before following the link. The calling agent verifies the collected facts, assesses the project, and suggests next actions.
+
 ## Report Contents
 
 ### 1. Artifacts Status

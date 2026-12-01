@@ -35,6 +35,9 @@ You may also use:
 - `grace file show <path> --path <project-root> --contracts --blocks` to inspect file-local/private details without rereading whole source files first
 
 ### Step 2: Scan the Selected Scope
+
+Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to extract the listed fields from a fixed file list. Resolve the installed skill's symlink before following the link. The calling agent verifies the inventory, identifies drift, decides on corrections, and updates shared artifacts.
+
 For each file in scope, extract:
 - MODULE_CONTRACT (if present)
 - MODULE_MAP (if present)
