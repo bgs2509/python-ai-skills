@@ -105,9 +105,12 @@ The isolated Orca/Pi pilot uses a separate desktop profile. Its [project materia
    `gitleaks` locally. Git refuses the commit if either is unavailable or
    the staged secret scan fails.
 
-   For Pi, this installs skills, not the shared global instructions or an
-   isolation profile. See the [Pi sandbox acceptance report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
-   for the tested prototype and remaining integration work.
+   For Pi, this links the skills and the shared `AGENTS.md` in an existing
+   profile. `PI_CODING_AGENT_DIR` takes precedence over the installer fallback
+   `PI_HOME` and the default `~/.pi/agent`. If the selected profile has its own
+   instruction file, the installer prints its path and skips that profile.
+   Claude Code and Codex installation continues. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
+   for the historical isolation experiment.
 
    Re-running updates symlinks owned by this checkout. On upgrade from the
    underscore-prefixed names, the installer removes old links only if they
