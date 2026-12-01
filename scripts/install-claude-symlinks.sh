@@ -59,6 +59,10 @@ if [[ -n "${PI_CODING_AGENT_DIR:-}" && ( "$PI_HOME" != /* || ! -d "$PI_HOME" ) ]
 fi
 
 if [ -d "$PI_HOME" ]; then
+  if [[ "$PI_HOME" -ef "$CLAUDE_HOME" || "$PI_HOME" -ef "$CODEX_HOME" ]]; then
+    echo "ERROR: Pi profile shares its directory with Claude Code or Codex: $PI_HOME" >&2
+    exit 1
+  fi
   # Pi resolves the first context file with one of these names in the profile.
   for name in AGENTS.override.md AGENTS.md AGENTS.MD CLAUDE.md CLAUDE.MD; do
     dest="$PI_HOME/$name"

@@ -109,7 +109,9 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
    profile. `PI_CODING_AGENT_DIR` takes precedence over the installer fallback
    `PI_HOME` and the default `~/.pi/agent`. If the selected profile has its own
    instruction file, the installer prints its path and skips that profile.
-   Claude Code and Codex installation continues. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
+   Claude Code and Codex installation continues. Use a separate directory for
+   each client. The installer refuses a Pi profile that resolves to the same
+   directory as Claude Code or Codex. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
    for the historical isolation experiment.
 
    Re-running updates symlinks owned by this checkout. On upgrade from the

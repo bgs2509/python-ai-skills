@@ -134,6 +134,24 @@ def test_pi_instruction_collision_skips_only_pi(tmp_path, skill_homes, name):
     assert (codex_home / "skills" / "code-quality" / "SKILL.md").is_file()
 
 
+@pytest.mark.parametrize("peer", [0, 1], ids=["claude", "codex"])
+@pytest.mark.parametrize("alias", [False, True], ids=["same-path", "symlink"])
+def test_pi_profile_cannot_share_a_peer_directory(tmp_path, skill_homes, peer, alias):
+    shared_home = skill_homes[peer]
+    instructions = shared_home / "AGENTS.md"
+    instructions.write_text("local instructions")
+    profile = shared_home
+    if alias:
+        profile = tmp_path / "pi alias"
+        profile.symlink_to(shared_home, target_is_directory=True)
+    result = run_installer(tmp_path, skill_homes[0], {"PI_CODING_AGENT_DIR": str(profile)})
+    assert result.returncode != 0
+    assert "Pi profile shares its directory" in result.stderr
+    assert not instructions.is_symlink()
+    assert instructions.read_text() == "local instructions"
+    assert all(not list((home / "skills").iterdir()) for home in skill_homes)
+
+
 def test_upgrade_retires_only_our_legacy_links(tmp_path, skill_homes):
     repo = INSTALLER.parent.parent
     custom = tmp_path / "custom"
