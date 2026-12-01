@@ -8,6 +8,7 @@ temporary git repository per test; fixtures are inline strings.
 """
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -708,7 +709,60 @@ def test_bootstrap_hook_runs_the_glossary_step_before_the_framework_delegation()
 
 def test_repository_config_declares_the_glossary_check():
     config = (REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-    assert "id: glossary-check" in config and 'glossary.py" --staged' in config
+    assert "id: glossary-check" in config
+    assert "entry: python3 claude-home/hooks/glossary.py --staged" in config
+
+
+@pytest.mark.parametrize(
+    ("staged_text", "missing_tool", "expected_failure"),
+    [
+        ("Test content.\n", None, None),
+        ("synthetic credential", None, "leaks found: 1"),
+        (f"Новый {'«лог»'.strip('«»')} добавлен.\n", None, "fixture.txt:1: «лог» → «журнал»"),
+        ("Test content.\n", "pre-commit", "install the pre-commit executable"),
+        (None, "gitleaks", "Executable `gitleaks` not found"),
+    ],
+    ids=["clean", "synthetic-credential", "glossary", "missing-framework", "missing-scanner"],
+)
+def test_beads_hook_enforces_checkout_quality_gate(home, tmp_path, staged_text, missing_tool, expected_failure):
+    root = make_project(tmp_path, {"AGENTS.md": GLOSSARY_MD}, git=False)
+    sh(root, "init", "-q", "--template=")
+    for source in (REPO / ".beads/hooks/pre-commit", REPO / ".pre-commit-config.yaml", HOOK):
+        destination = root / source.relative_to(REPO)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for command in ("sh", "git", "python3", "pre-commit", "gitleaks"):
+        if command == missing_tool or (missing_tool == "pre-commit" and command == "gitleaks"):
+            continue
+        executable = shutil.which(command)
+        if executable is None:
+            pytest.skip(f"{command} is required for this Git hook integration test")
+        (tools / command).symlink_to(executable)
+
+    if staged_text is not None:
+        (root / "fixture.txt").write_text(
+            "gh" + "p_" + ("ABCD1234" * 5)[:36] + "\n"
+            if staged_text == "synthetic credential" else staged_text,
+            encoding="utf-8",
+        )
+        sh(root, "add", "fixture.txt")
+    result = subprocess.run(
+        ["git", "-c", "core.hooksPath=.beads/hooks", "-c", "user.name=Test",
+         "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "-m", "test"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        cwd=root,
+        env={"PATH": str(tools), "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1"},
+    )
+    if expected_failure is None:
+        assert result.returncode == 0, result.stdout + result.stderr
+    else:
+        assert result.returncode != 0
+        assert expected_failure in result.stdout + result.stderr
 
 
 def test_global_instructions_name_the_glossary_mechanism_once():

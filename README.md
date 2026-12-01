@@ -100,6 +100,11 @@ The isolated Orca/Pi pilot uses a separate desktop profile. Its [project materia
    `claude-home/settings.json.template` and installs the `pre-commit` bootstrap
    hook (into `~/.git-template` for new repos and into this checkout).
 
+   When Git selects `.beads/hooks`, the Beads pre-commit hook delegates to
+   the checkout's `pre-commit` configuration. Install both `pre-commit` and
+   `gitleaks` locally. Git refuses the commit if either is unavailable or
+   the staged secret scan fails.
+
    For Pi, this installs skills, not the shared global instructions or an
    isolation profile. See the [Pi sandbox acceptance report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
    for the tested prototype and remaining integration work.
