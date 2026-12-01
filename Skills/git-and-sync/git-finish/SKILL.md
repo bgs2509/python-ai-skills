@@ -40,6 +40,26 @@ a half-finished branch on the remote is what other machines will pull.
 requires. Nothing else in this skill grants it: `--no-push` stops before Phase 5, and a
 failure in any earlier phase stops the run with nothing pushed.
 
+## Waiting for the routed Qwen run
+
+For the caller, follow the global Git Finish routing rule. Start `codex exec --json`
+in a process you can poll while it runs. Keep sanitized command start and completion
+events, exit codes, retry messages, and the reason reported for each error. Keep the
+final agent message and the `turn.completed` or `turn.failed` event.
+
+1. **Wait for the process to finish.** Use short polling intervals without a caller-imposed
+   overall timeout. If output is quiet or Codex reports a retryable error while the process
+   is alive, keep polling the same process.
+2. **Verify the result.** Require `turn.completed`, a successful process exit, the Phase 6
+   success verdict as the final line, and an independent check of the Git result before
+   reporting success. Relay a Phase 6 stop verdict that appears as the final line.
+3. **Check state after an interruption.** If the process fails or any required completion
+   evidence is missing, check the repository after the process has stopped. Check the
+   remote too if a push may have started. Resume only outstanding authorized steps
+   through the required runner once you can identify them from the observed state.
+   Otherwise report the last confirmed phase and the reason for stopping, then end with
+   the Phase 6 stop verdict.
+
 ## Phase 1: Documentation and plans (ALWAYS, FIRST)
 
 ### 1.1 Inventory what the session did
