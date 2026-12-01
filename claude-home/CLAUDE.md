@@ -9,6 +9,12 @@
 - Workflow, approval, naming, terminology, and verification requirements apply in every client. `PreToolUse`, `UserPromptSubmit`, `Stop`, `EnterWorktree`, Claude hook scripts, and Claude `Agent`/team settings describe Claude Code mechanics; they do not install equivalent controls in Pi or Codex. Codex `[features]` refers to Codex only. Git hooks belong to the checkout, not the client.
 - In Pi, resolve shared skills and resources through the files installed for the active profile, not by assuming `~/.claude` is mounted. Read the target project's instructions and glossary; use the shared principles when planning, implementing, and reviewing. Use RTK only explicitly, and record acceptance evidence from unfiltered commands.
 
+## Git Finish routing
+
+**Rule:** Always run the `git-finish` skill through `codex-qwen` with reasoning effort `medium`. This rule takes precedence over the general role-based routing rule. Select the Qwen model variant for `medium` from the `spark-qwen` profile's model catalog and set `model_reasoning_effort=medium` explicitly. In a non-interactive shell, use `codex --profile spark-qwen` to launch the same profile.
+
+Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the current process already uses the required Qwen model and effort, run the skill directly. The caller independently verifies the Git result. If the required runner or effort is unavailable, stop and report the blocker. Switch executors only if the user explicitly directs it.
+
 ## Language
 
 **Rule:** Always respond to the user in Russian. Code, commit messages, variable names, file paths, YAML/JSON keys — always in English.
