@@ -1,23 +1,16 @@
 ---
 name: vacancy-intake
 description: >
-  Analyse one incoming job offer for the ML_CAREER_2026 project: split the pasted recruiter
-  message from the vacancy text, compare the vacancy with every vacancy already in the project
-  (duplicate alarm, stops on a match), check the stop-list, then write the four-file analysis
-  folder with a technical-fit verdict against the owner's legends; source material is kept
-  only in the folder's raw/ and cited from the analysis; everything the owner sends (letters,
-  replies, CV, cover letter) is kept only in the folder's outbox/.
-  TRIGGER when: the session is in ML_CAREER_2026 and the user pastes a recruiter message or a
-  vacancy text, gives a path to a vacancy .pdf/.docx or a vacancy URL, or says "new vacancy" /
-  "новая вакансия" / "новое предложение".
-  SKIP when: the work is about legends, résumé or LinkedIn profile text, outgoing search for
-  companies, or a vacancy that is already analysed and only needs a pitch (use the extension
-  list in reference.md directly).
+  Use when the session is in ML_CAREER_2026 and the user brings one incoming job offer
+  or new evidence about an existing offer, including a recruiter message, vacancy text,
+  a path to a vacancy .pdf/.docx, a vacancy URL, or "new vacancy" / "новая вакансия" /
+  "новое предложение". Skip legends, résumé or LinkedIn profile text, and outgoing
+  company search. For a pitch on an already analysed vacancy, see reference.md.
 ---
 
 # /vacancy-intake — incoming job offer analysis (ML_CAREER_2026)
 
-> Executes the procedure that used to live in the project `AGENTS.md`, section «Порядок разбора входящего предложения». The project `AGENTS.md` keeps a pointer to this skill and the cross-cutting rules (stop-list, «условия работы — предмет переговоров», reconnaissance rules); read them there, do not copy them here.
+> Read the current project `AGENTS.md` for the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 
 ## Preconditions
@@ -36,31 +29,65 @@ If only the letter exists, get the full text: the vacancy URL, a `.pdf` (`pdftot
 ### 2. Duplicate alarm — before anything is written
 
 1. Take keys from the new vacancy: client or company, recruiter name, platform, vacancy URL or ID, 3–5 distinctive requirement phrases.
-2. Search **all** owners, not only the current one:
-   `grep -r -i -l --include='*.txt' --include='*.md' -e "<key1>" -e "<key2>" docs/owners/*/job_search/inbound_offers/*/01_vacancy.md docs/owners/*/job_search/inbound_offers/*/03_recruiter_contact.md docs/owners/*/job_search/inbound_offers/*/raw`
-   — vacancy texts and recruiter messages live verbatim only in `raw/`, so without `raw/` the alarm goes blind;
-   and the same keys over `docs/shared/contacts_log.md docs/shared/analytics/recruiter_keywords.md` (`grep` exit 1 means no match, not an error; plain `grep` because `rg` exists only as a Claude Code shell function). Read only the files `grep` returned. A hit that only mentions the key in passing (another vacancy naming the same company) is still reported: the user decides.
+2. From the project root, search every owner's `00_master.md`, surviving top-level `01_vacancy.md` and `03_recruiter_contact.md`, and textual material under each offer's `raw/`, together with the shared contact and keyword records. Replace the sample keys with the actual nonempty keys. Search literal strings so punctuation in a name, URL or ID keeps its meaning.
+
+   ```bash
+   (
+     keys=('Example Company' 'Example Recruiter' 'REQ.42' 'distinctive requirement')
+     patterns=()
+     for key in "${keys[@]}"; do
+       [[ -n $key ]] || exit 2
+       patterns+=(-e "$key")
+     done
+
+     mapfile -d '' -t offer_files < <(
+       find docs/owners -regextype posix-extended -type f \( \
+         -regex 'docs/owners/[^/]+/job_search/inbound_offers/[^/]+/(00_master|01_vacancy|03_recruiter_contact)\.md' -o \
+         -iregex 'docs/owners/[^/]+/job_search/inbound_offers/[^/]+/raw/(.*/)?[^/]+\.(txt|md|html|json)' \
+       \) -print0
+     ) || exit 2
+     wait "$!" || exit 2
+
+     files=(
+       "${offer_files[@]}"
+       docs/shared/contacts_log.md
+       docs/shared/analytics/recruiter_keywords.md
+     )
+     printf 'Duplicate search files: %s\n' "${#files[@]}" >&2
+     grep -ilF "${patterns[@]}" -- "${files[@]}"
+   )
+   ```
+
+   Exit status `0` means there are candidate files to read. Status `1` means there were no literal hits. For any other status, report the discovery or read error and stop before writing, even if some files matched. Read the returned files, identify the matching keys and group the vacancy sources by offer. Report qualifying mentions in passing too, so the user can decide.
 3. **Any match on client, recruiter, URL or ID, or on at least half of the requirement phrases is an alarm**, including a match in another owner's folder (the same vacancy or the same recruiter reaching two similar profiles — the very case `contacts_log.md` exists for).
 4. On an alarm, print this block first and **stop**:
    - `ТРЕВОГА: возможный дубликат`;
    - for each match: the file path, the keys that matched, same owner or other owner;
    - what is identical and what differs (vacancy text, recruiter, client, date).
    Create no folder, add no row to `contacts_log.md`, draft no reply. Continue only after the user says to.
-5. No match → write «Совпадений нет (проверено <дата>, <N> файлов)» in `00_report.md`.
+5. After a successful search with no qualifying match, record «Совпадений нет (проверено <дата>, <N> файлов)» in `00_master.md` §1.3.1 once the destination in step 4 is established. If the user resolves an alarm, record the resolution there.
 
 ### 3. Stop-list and contact log
 
 The stop-list is the only filter that can close a vacancy at once (`AGENTS.md`, «Стоп-лист»). Check the client, the recruiter's employer and `docs/shared/contacts_log.md`. Client not named → write «заказчик не назван, проверить нельзя».
 
+For a new vacancy, follow «Проверка связей компании с Украиной и сведений о помощи в связи с конфликтом» in the project `AGENTS.md` before proceeding to step 4. Use its reporting and outreach rules. Record the stop-list and contact checks in §2.7 and the company check in §3.
+
 ### 4. Folder
 
-`docs/owners/<owner>/job_search/inbound_offers/ГГГГММДД_Компания-Площадка_Роль/`, date = today. Use the names that appear in the text; never invent a client. Files and skeletons — `template.md`.
+**Choose the destination before any write.**
+
+1. For a new vacancy, use `docs/owners/<owner>/job_search/inbound_offers/ГГГГММДД_Компания-Площадка_Роль/` with today's date and the names given in the source. Create `00_master.md` from the project's `site/vacancy_master_template.md`.
+2. For a confirmed existing vacancy, verify the company, role and channel against its folder and update its `00_master.md`. Preserve the existing section and item numbers.
+3. If the confirmed folder has no `00_master.md`, report its path and stop before writing source material, analysis, outgoing documents or shared records. Handle any migration of old analysis files separately from processing a recruiter contact.
+
+Keep the existing `Архив/` and historical copies intact. Apply the template's rules R1–R5 to every master.
 
 **Source material lives only in `raw/`** (project `AGENTS.md`, the `inbound_offers/` paragraph). Create `raw/` first and save everything as it came:
 
 - pasted text (recruiter message, vacancy, the owner's reply, a client's answer) — verbatim, `raw/ГГГГММДД_<откуда>.txt`;
 - `.pdf` / `.docx` — the file itself plus its text (`pdftotext -layout` → `.txt` of the same name);
-- a file the user points to outside the project (`~/Downloads/…`) — copied into `raw/`; a call recording `.mp3` too (it stays out of git, `.gitignore`: `**/raw/*.mp3`); a video `.mp4` is not copied, its path is cited;
+- a file supplied from outside the project (such as `~/Downloads/…`) goes into `raw/`. For a matched call recording, follow the project's `raw/media/` rule for audio and video, keep media outside git, and save the HTML and JSON transcripts under `raw/`. Existing legacy recordings under `raw/` stay in place;
 - call transcripts and **translations of any of these** — a translation is the Russian version of the source, not analysis; it goes next to the original.
 
 **Everything the owner sends lives only in `outbox/`** (project `AGENTS.md`, the same paragraph): letters and messages to the recruiter or the client, answers to their questions, cover letters, the CV exactly as sent (a copy of the PDF; the `.tex` source of truth stays in `docs/owners/<owner>/resume/`), presentations, test task solutions — drafts and sent versions alike. Create `outbox/` when the first outgoing document appears, not before.
@@ -68,23 +95,18 @@ The stop-list is the only filter that can close a vacancy at once (`AGENTS.md`, 
 - file name `outbox/ГГГГММДД_<кому>_<что>.<ext>` (date = written or sent; e.g. `outbox/20261102_james_cover_letter.md`, `outbox/20261102_storyful_cv.pdf`); a new version of a sent document is a new file, the sent one is never edited;
 - the header of a text file: date, status (`черновик` / `отправлено <дата>, <канал>`), addressee, language, attachments;
 - the sent CV: copy the very PDF that went out at the moment of sending, never regenerate it later;
-- the log «what went out and when» is the section «Исходящие» of `03_recruiter_contact.md` (`template.md`);
+- log what went out and when in `00_master.md` §8.4;
 - facts in an outgoing document follow the owner's legends (`AGENTS.md`, «Правила согласования слоёв»).
 
 Outside `raw/` and `outbox/` there is only analysis: a quote is at most one sentence (≈ 300 characters) and always cites `` `raw/<файл>`, строки N–M `` (a call — its time mark); a call is retold with time marks, never copied.
 
-1. `00_report.md` — summary and the **verdict on technical fit**;
-2. `01_vacancy.md` — numbered duties and requirements, each a quote of at most one sentence or a short restatement with its line range in `raw/`; then the conditions section «справочно, на вердикт не влияет», whose original values also cite `raw/` lines. `02_tech_fit.md` cites this numbering — once written, never renumber;
-3. `02_tech_fit.md` — line-by-line check of the vacancy requirements against the owner's legends; **the ground of the verdict**;
-4. `03_recruiter_contact.md` — recruiter, notes, the path of the message in `raw/` and the log of `outbox/`, no message text;
-5. `profile_company.md` — only when the client is known;
-6. `outbox/ГГГГММДД_<кому>_outreach.md` — only on request: it sells skills and contains no questions about conditions. (Folders made before 2026-11-02 keep the old name `outbox/04_outreach_draft.md`.)
+Use §1 for vacancy identification, related contacts and status, §2 for critical facts and checks, and §3 for the company and client. Record duties in §4.2 and requirements in §6, with a line or time reference to `raw/` for each sourced item. Keep work terms and conversions in §5 and technical fit in §7. Record recruiter correspondence in §8, the selection process in §9, preparation references in §10, decisions in §11, dated history in §12, and supporting data for shared analytics in §13. Preserve empty items as required by the template and apply the project's source precedence when evidence conflicts.
 
-Folder already exists for this vacancy (the user confirmed after an alarm) → update the files, do not create a second folder.
+Draft `outbox/ГГГГММДД_<кому>_outreach.md` only on request. The draft presents confirmed skills and leaves work terms for negotiations. Keep older outgoing documents under their existing names.
 
 #### Conversions inside the vacancy description
 
-The vacancy text stays verbatim in `raw/`. Every time zone and every pay figure in it gets its conversion **in the conditions section of the same file, next to the original value** (the original is kept), and the answer to the user repeats it in block 2.
+The vacancy text stays verbatim in `raw/`. Record the original time zones and pay figures beside their conversions in `00_master.md` §§5.3 and 5.1. Repeat both in block 2 of the answer.
 
 1. **Time zones → Turkish time** (`Europe/Istanbul`, the owner's zone, fixed UTC+3 all year). Convert with the tool, not from memory: `TZ=Europe/Istanbul date -d 'TZ="<IANA zone>" <YYYY-MM-DD> <HH:MM>' '+%H:%M'`. Vague phrases («US business hours», «EST overlap») → the hours of the stated zone, converted. A zone with daylight saving time (the employer's side changes, Istanbul does not) → give two values, for the date of the analysis and for the other season, and say which is which. Zone not named → «часовой пояс не назван».
 2. **Pay → euro per month at 40 hours a week, 4 weeks a month (160 hours a month).** Hourly × 160; daily × 20 (8 hours a day); weekly × 4; annual ÷ 12; monthly as stated. Pay stated for another load (part-time, hours a week named) → convert through the hourly rate, then × 160, and say so. Show the original, the arithmetic and the result, e.g. «400 GBP в день × 20 = 8 000 GBP в мес → ≈ N EUR в мес (курс …)».
@@ -92,9 +114,9 @@ The vacancy text stays verbatim in `raw/`. Every time zone and every pay figure 
 4. **Gross or net, with or without taxes, employer contributions** — as stated; not stated → «не названо». The conversion is arithmetic on the posted figure, not an estimate of take-home pay.
 5. A range stays a range (both ends converted). A bonus, share of sales or other variable pay is not folded into the monthly figure; it is listed beside it.
 
-### 5. `02_tech_fit.md`
+### 5. Technical fit in `00_master.md` §7
 
-1. Check every requirement and duty against `docs/owners/<owner>/legends/` only. Each confirmation names the file and the section number. Labels: **прямое / частично / пробел / превышение уровня**.
+1. Compare every numbered requirement and duty with `docs/owners/<owner>/legends/` for the owner named in the master header. Cite the item number and the legend file and section. Use «прямое», «частично», «пробел» or «превышение уровня».
 2. A requirement without proof is a gap, never counted as a match.
 3. Add the list «заявлять нельзя»: skills the legends exclude or confirm only partly (read the legend's own notes; example: a framework the owner used only through its adapters).
 4. Gaps are recorded where found: a new subsection of section 7 of `docs/owners/<owner>/derived/gaps_to_close.md`; a repeated gap is a reference to the earlier subsection.
@@ -102,7 +124,7 @@ The vacancy text stays verbatim in `raw/`. Every time zone and every pay figure 
 
 ### 6. Verdict
 
-By technical fit only. Format, location, contract type and pay go to the reference section and **never** change the verdict. Forbidden wording: «отброс по формату», «релокация не рассматривается». The reply to the recruiter has no questions about conditions.
+Record the decision and its technical basis in §11 using the assessment in §7. Record format, location, contract type and pay in §§2 and 5. Follow the project `AGENTS.md` for negotiation rules, any later status changes, and questions for the recruiter.
 
 ### 7. Answer to the user (Russian, in this order)
 
@@ -117,10 +139,10 @@ What the text does not state is «не названо». Every inference is mark
 
 ### 8. Records and commit
 
-1. Row in `docs/shared/contacts_log.md`, the same day.
-2. Row in the owner's index `docs/owners/<owner>/job_search/inbound_offers/README.md` when it exists (folder, date, recruiter, role, verdict).
-3. Keywords: append the vacancy to `docs/shared/analytics/recruiter_keywords.md` by the rule written in that file.
-4. Check by command, not by reading: the four files exist; `raw/` exists and holds the source; the files in `outbox/` and the `outbox/<файл>` paths in the section «Исходящие» of `03_recruiter_contact.md` are the same set (`ls outbox/` against `grep -o 'outbox/[^`]*'`; a name-based search for letters at the folder top level is not a check — preparation files such as `10_cover_letter_requirements.md` match it); every `raw/<файл>` cited in the folder's files exists (`grep -o` the paths, `test -e` each); no quote block outside `raw/` is longer than 300 characters (consecutive `>` lines, bare `>` and blank lines between them count as one block; header notes `> Источник`, `> Составлено` excepted); every legend section cited in `02_tech_fit.md` exists (`grep` for the heading).
+1. Apply «Порядок обновления вакансии» in the project `AGENTS.md` for contact records, the owner's index, affected preparation and reference materials, and analytics based on §13. Record a new contact on the day it happened. Update existing entries when the contact or vacancy is already recorded.
+2. On creation and after each update of the master, create or refresh its dated full HTML snapshot under `site/public/` as specified in the project `AGENTS.md`. Before updating a same-day snapshot, verify that it belongs to the same vacancy. Preserve prior dated snapshots and rebuild the vacancy overview as the project requires.
+3. Verify with commands that `00_master.md` has the template header and all 13 numbered sections, `raw/` holds the source material, cited paths exist, and the set of files in `outbox/` equals the paths in §8.4. Treat an absent `outbox/` and an empty log as equal. Verify each legend heading cited in §7. Check the 300-character limit on quotes in Markdown analysis outside `raw/` and `outbox/`, counting consecutive quote lines, bare `>` and intervening blank lines as one block. The header notes `> Источник` and `> Составлено` are exempt.
+4. Verify the dated snapshot's SHA-256 against its master and check the rebuilt overview's links for the affected vacancy, including the snapshot, source references and time marks. Follow the project's checks for affected Markdown and HTML pairs.
 5. Commit, message `docs(budov-inbound): add <Company> <Role> analysis, contact log row and gaps` (the pattern of the last commits of the project). **No `git push`.** Do not skip pre-commit hooks.
 
 ## Extensions — only on request
@@ -132,4 +154,4 @@ Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach d
 1. Evidence: every statement about the owner cites a legend file and section; about the vacancy — a quote; about a company — a source and the date of the search.
 2. A result from a subagent or another model pool is checked with a command before it is reported.
 3. Terminology: a role is always named with the entity («рекрутёр Shaik Ahmed, площадка TechTree»); one phenomenon — one designation.
-4. Writes stay inside `ML_CAREER_2026/docs/`.
+4. Write only to paths authorized by the vacancy workflow in the project `AGENTS.md`, including required local site artifacts.

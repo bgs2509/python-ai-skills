@@ -1,6 +1,10 @@
-# Skeletons of the analysis folder files
+# Historical vacancy analysis skeletons
 
-Fill from the vacancy; delete lines that do not apply. Texts in Russian.
+The active vacancy template is `site/vacancy_master_template.md` in `ML_CAREER_2026`. It defines the header, rules R1–R5 and 13 sections for `00_master.md`. The project keeps an HTML copy of the template beside it.
+
+Vacancy facts cite `raw/` by line range or time mark. Preparation files use the master and the owner's legends and cite master section numbers. Shared analytics use §13. Follow the project's update procedure to refresh dated master snapshots and affected materials.
+
+The skeletons below identify the files used before `00_master.md`. Preserve any existing files in `Архив/`. If an existing vacancy only has these files, follow the stop condition in the [intake procedure](SKILL.md).
 
 ## 00_report.md
 
