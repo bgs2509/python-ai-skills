@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Preserve the [October 2026 subagent orchestration study](docs/research/subagent-orchestration/report.md) and its six supporting notes in English.
 - Link the shared agent instructions in Pi’s selected profile and install its skills. Preserve user-managed Pi instructions by skipping that profile while updating Claude Code and Codex.
 - Document the [operator-run Orca/Pi demo in a visible, isolated window](docs/reports/orca-pi/orca-pi-visible-demo.md) and distinguish the verified bootstrap from the pending manual task acceptance.
 - Add read-only `inspect-start` to the isolated Pi host transport. Correlate a lost worker-start response with one native task, Dispatch and assigned pane without replay or rebinding; retain allowlisted negative-receipt diagnostics ([verification](docs/reports/orca-pi/2026-11-25-pi-start-observation.md)).
