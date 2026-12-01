@@ -2,6 +2,8 @@
 
 This is a runbook for the opt-in acceptance profile, **not** a normal desktop migration. It covers the versioned host commands. Task selection, Pi RPC prompts, checking the actual assistant result and granting/revoking roles remain the responsibility of the trusted host controller. See the [initial transport verification](../reports/2026-11-25-pi-installed-transport.md) and the [candidate/appointments/confirmation verification](../reports/2026-11-25-pi-handoff-protocol.md).
 
+For an operator typing a single synthetic task in a visible window, see the [manual desktop demo](orca-pi-visible-demo.md). It exercises a terminal, not the native Chat UI.
+
 ## Installation and authority
 
 Use a **new**, canonical profile directory outside every checkout, as an ordinary user. Pass the usual `--root`, `--node`, `--packages`, `--instructions` and `--provider` inputs to [`pi_spark_profile.py`](../../scripts/pi_spark_profile.py), **plus `--role-grants --host-transport`**. The installer creates no grants, clones or tasks. Identical inputs can be installed again; changed pinned files are not overwritten. The extra executable and its Git helper are checked before desktop startup. A worker-only installation does not get these commands. Do not put the private `bin` on the login PATH.

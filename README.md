@@ -2,6 +2,8 @@
 
 A collection of 50 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
 
+For the isolated Orca/Pi pilot, see the [manual visible-window demo](docs/runbooks/orca-pi-visible-demo.md) and the [host transport runbook](docs/runbooks/orca-pi-host-transport.md). This is separate from the regular desktop profile.
+
 ## Features
 
 - **15 Python development and documentation skills** covering the development lifecycle:
