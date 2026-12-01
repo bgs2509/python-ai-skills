@@ -1,0 +1,155 @@
+{
+  "scope": "Separate acceptance desktops; not production. Pane handles are recorded as SHA-256 digests. No prompts, endpoint, key or raw terminal output.",
+  "cases": {
+    "guided": {
+      "base": "56f512955814ca5dffd3d32a93f66dee2e2d2926",
+      "candidate": "6f26f62d02cb00a483efd49cf622af9a0a1bf077",
+      "verifiedTestSha256": "099001fbd1284d26477f45867cb515d89c1df32740c3ac5b289cc7ded8b1c26a",
+      "roles": {
+        "coordinator": {
+          "session": "01a211f9-ed9b-71a6-acdc-19bc37a57a1b",
+          "finalSparkTurns": 3
+        },
+        "worker": {
+          "session": "01a211fa-1e5b-77c5-ae07-f7b8f5e248c4",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_59ca9c943ea4",
+          "task": "task_ad341471a432",
+          "paneSha256": "6ffc8a74dd9f4f8353978f5b0b317073f05bebc39bd7f8879b8caa2739f317ff",
+          "sha": "6f26f62d02cb00a483efd49cf622af9a0a1bf077",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "reviewer": {
+          "session": "01a211fa-c192-750e-9347-b09a8e5de971",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_26cfae729c67",
+          "task": "task_cac1c5eb4406",
+          "paneSha256": "81153f6592db8433ce541cb82366ae6a8e5214577d261f3bd8ca1bb10e23d8dd",
+          "sha": "6f26f62d02cb00a483efd49cf622af9a0a1bf077",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "tester": {
+          "session": "01a211fa-c8da-700a-82e2-7152bebfaa60",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_bb7ff8031278",
+          "task": "task_dd09a98f31b4",
+          "paneSha256": "47d9edf005b248327599148b26bef54b6f46e791c8b1eef6e3543d259cba4bd4",
+          "sha": "6f26f62d02cb00a483efd49cf622af9a0a1bf077",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        }
+      },
+      "nonGitFilesCheckedForLiteralKey": 34,
+      "pinCount": 5,
+      "result": "passed"
+    },
+    "negative": {
+      "base": "5cdceec8e2a1c4c00a98b5b63c6d14a3f2402700",
+      "candidate": null,
+      "verifiedTestSha256": "099001fbd1284d26477f45867cb515d89c1df32740c3ac5b289cc7ded8b1c26a",
+      "roles": {
+        "coordinator": {
+          "session": "01a211fe-1d3a-7317-bb51-41069cf55483",
+          "finalSparkTurns": 2
+        },
+        "tester": {
+          "session": "01a211fe-2d8d-72cc-a0a1-fcb896f2b618",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_0808ec250531",
+          "task": "task_3808cacb4d49",
+          "paneSha256": "c36f762b85ca6898fff6b543a8340a0522eb375b506b4a50f2376b6da1f7d4bb",
+          "sha": "5cdceec8e2a1c4c00a98b5b63c6d14a3f2402700",
+          "dispatchState": "failed",
+          "taskState": "failed"
+        }
+      },
+      "nonGitFilesCheckedForLiteralKey": 22,
+      "pinCount": 5,
+      "result": "passed"
+    },
+    "events-timeout": {
+      "base": "b2303088142061efb25220b8a7a75699425a4def",
+      "candidate": "2b2326d71d4f8056f0730be799a0b94661c839a0",
+      "verifiedTestSha256": "099001fbd1284d26477f45867cb515d89c1df32740c3ac5b289cc7ded8b1c26a",
+      "roles": {
+        "coordinator": {
+          "session": "01a21207-0d88-7696-82c8-dd704af0c49a",
+          "finalSparkTurns": 2
+        },
+        "worker": {
+          "session": "01a21207-7128-7076-9ed1-31536a55af74",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_399fd5445886",
+          "task": "task_d19f1af8f932",
+          "paneSha256": "8f8b40d050b7fad31c4c0c7eb5d177936eebe52707a83ef06eb6f011704b8236",
+          "sha": "2b2326d71d4f8056f0730be799a0b94661c839a0",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "reviewer": {
+          "session": "01a21208-4ca5-7124-aa16-5356cd57d281",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_82382b6bf60d",
+          "task": "task_557aeebe7bf9",
+          "paneSha256": "90c2134dbf6f74fbc799d068f3b3526f842604bb0d21c583517136f7c76fed1d",
+          "sha": "2b2326d71d4f8056f0730be799a0b94661c839a0",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "tester": {
+          "session": "01a21208-53f7-7656-9a7e-25ac78347d90",
+          "finalSparkTurns": 0
+        }
+      },
+      "nonGitFilesCheckedForLiteralKey": 33,
+      "pinCount": 5,
+      "result": "TimeoutError"
+    },
+    "events-bounded": {
+      "base": "306582f009ed25e85a0cff85a35c0c559210306e",
+      "candidate": "c3d18dfa8b0e0715807d1a3cd4e18de92d5067fd",
+      "verifiedTestSha256": "099001fbd1284d26477f45867cb515d89c1df32740c3ac5b289cc7ded8b1c26a",
+      "roles": {
+        "coordinator": {
+          "session": "01a2120c-f05d-7290-8db6-9cc70f0faf76",
+          "finalSparkTurns": 3
+        },
+        "worker": {
+          "session": "01a2120d-5bfa-73d3-bd50-412bc213c7f0",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_5a18cf608ecf",
+          "task": "task_60fbf4b0329d",
+          "paneSha256": "84cadc3fa19411d3482e1327565b6a25a572e326b559376344a67768d8b2209e",
+          "sha": "c3d18dfa8b0e0715807d1a3cd4e18de92d5067fd",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "reviewer": {
+          "session": "01a2120e-b7a7-75a4-a1a6-ab014c33fab9",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_0e6edb8ecb31",
+          "task": "task_fc435334c8cd",
+          "paneSha256": "8e5cf9fbe2e781dfbe837ea5b5610a3f1b16b452e709d4626b62ea7c7e2f9f44",
+          "sha": "c3d18dfa8b0e0715807d1a3cd4e18de92d5067fd",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        },
+        "tester": {
+          "session": "01a2120e-c9c2-752f-8037-acdc2cb1345b",
+          "finalSparkTurns": 1,
+          "dispatch": "ctx_7c8d9640ce70",
+          "task": "task_1f5d2aaf7c4e",
+          "paneSha256": "73a913bd5e4f09a414e279d5df61fbf73b2dfcab35bb4ab94c9123021e395838",
+          "sha": "c3d18dfa8b0e0715807d1a3cd4e18de92d5067fd",
+          "dispatchState": "succeeded",
+          "taskState": "completed"
+        }
+      },
+      "nonGitFilesCheckedForLiteralKey": 34,
+      "pinCount": 5,
+      "result": "passed"
+    }
+  }
+}

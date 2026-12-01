@@ -32,7 +32,12 @@ test:
 	                   claude-home/scripts/test_model_stats.py \
 	                   claude-home/scripts/test_skill_stats.py \
 	                   claude-home/scripts/test_git_finish_state.py \
-	                   scripts/test_install_claude_symlinks.py -q
+	                   scripts/test_install_claude_symlinks.py \
+	                   scripts/test_pi_isolated_launch.py \
+	                   scripts/test_pi_spark_profile.py \
+	                   scripts/test_pi_orca_transport.py \
+	                   scripts/test_pi_revision_packet.py \
+	                   scripts/test_pi_handoff_protocol.py -q
 	@python3 -m pytest Skills/audit-and-progress/audit-loop/tests -q
 	@python3 -m pytest Skills/audit-and-progress/plan-progress-page/scripts -q
 	@cd Skills/audit-and-progress/full-audit && python3 -m pytest
