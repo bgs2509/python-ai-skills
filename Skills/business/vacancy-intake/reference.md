@@ -2,9 +2,9 @@
 
 Every extension uses facts that the owner's legends confirm. A fact absent from the legends is a question to the owner, never a claim.
 
-Every document an extension writes for the owner to send — outreach, reply, cover letter, CV variant PDF, presentation, test task solution — goes to the folder's `outbox/` (`SKILL.md`, step 4) and gets a line in the section «Исходящие» of `03_recruiter_contact.md`. Preparation that is not sent (pitch, call questions, research) stays at the folder's top level.
+Put outreach, replies, cover letters, CV variant PDFs, presentations and test task solutions in the vacancy folder's `outbox/` and record them in `00_master.md` §8.4. Store preparation such as pitch notes, call questions and research at the folder's top level. Before writing to an existing offer, check that it has a master and follow the project update procedure for affected records and snapshots. [Intake procedure](SKILL.md#4-folder)
 
-An extension that brings new source material — a call recording, its transcript or translation, a message from the recruiter or the client — saves it in the folder's `raw/` first (`SKILL.md`, step 4) and cites it from the analysis by line range or time mark.
+For an extension with new source material, follow the storage rules for `raw/` and `raw/media/`, then cite the source from the master by line range or time mark. [Intake procedure](SKILL.md#4-folder)
 
 ## 1. Pitch
 
@@ -16,7 +16,7 @@ An extension that brings new source material — a call recording, its transcrip
 
 ## 2. Questions for the recruiter's call
 
-Questions the recruiter will ask the owner, built from the gaps in `02_tech_fit.md`, with a short legend-based answer for each. Questions about conditions are kept for after interest is confirmed.
+Questions the recruiter will ask the owner, built from the gaps in `00_master.md` §7.2, with a short legend-based answer for each. Questions about conditions are kept for after interest is confirmed.
 
 ## 3. Outreach draft (`outbox/ГГГГММДД_<кому>_outreach.md`)
 

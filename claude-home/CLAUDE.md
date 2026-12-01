@@ -2,7 +2,12 @@
 
 > Cross-tool SSoT for AI coding agents.
 > Rationale («Почему») каждого правила и справочные секции — в `CLAUDE-APPENDIX.md` (рядом с этим файлом; читать при сомнении в правиле, в сессию не грузится).
-> Discovery paths: `~/.claude/CLAUDE.md` (Claude Code), `~/.claude/AGENTS.md` (symlink), `~/.codex/AGENTS.md` (symlink).
+> Discovery paths: `~/.claude/CLAUDE.md` (Claude Code), `~/.claude/AGENTS.md` (symlink), `~/.codex/AGENTS.md` (symlink), and `AGENTS.md` under Pi's `PI_CODING_AGENT_DIR` (default `~/.pi/agent`).
+
+## Platform applicability
+
+- Workflow, approval, naming, terminology, and verification requirements apply in every client. `PreToolUse`, `UserPromptSubmit`, `Stop`, `EnterWorktree`, Claude hook scripts, and Claude `Agent`/team settings describe Claude Code mechanics; they do not install equivalent controls in Pi or Codex. Codex `[features]` refers to Codex only. Git hooks belong to the checkout, not the client.
+- In Pi, resolve shared skills and resources through the files installed for the active profile, not by assuming `~/.claude` is mounted. Read the target project's instructions and glossary; use the shared principles when planning, implementing, and reviewing. Use RTK only explicitly, and record acceptance evidence from unfiltered commands.
 
 ## Language
 
@@ -25,6 +30,8 @@
 4. Блоки кода с указанием языка (```` ```bash ````, ```` ```python ````) — для подсветки синтаксиса
 
 **Rule:** Запрет markdown-таблиц в ответах в терминале. В файлах (`*.md`, docs) таблицы разрешены. (Правило самодостаточно; файл стиля `output-styles/no-tables.md` — опциональный дубль для ручного включения, нигде не активирован.)
+
+**Rule (Pi):** If the user asks you to prepare or create a file, always include its full absolute path in your response, including the filename and its extension, if any. If there are multiple files, include the full absolute path to each one. A relative path or a link with a shortened label does not replace the full path.
 
 ## Questions and Numbers
 

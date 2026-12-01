@@ -1,12 +1,7 @@
 # Commit-time quality gate for this repo.
 #
-# Why it exists: this repo predates ~/.git-template, so `git init` never copied
-# the bootstrap hook here — the repo that defines the security baseline for
-# every other project was the one committing without a secret scan.
-#
-# The bootstrap hook (claude-home/git-template/pre-commit) delegates to this
-# file when it is present, so the gitleaks fallback below must be declared
-# explicitly — it is no longer reached automatically.
+# Both the Beads pre-commit hook and the bootstrap hook
+# (claude-home/git-template/pre-commit) delegate to this file.
 #
 # All hooks are `local` + `language: system`: no network fetch, no pinned
 # mirror to drift, they run the binaries already installed on the machine.
@@ -20,6 +15,7 @@ repos:
         entry: gitleaks protect --staged --no-banner --redact -v
         language: system
         pass_filenames: false
+        always_run: true
 
       - id: settings-template-json
         name: settings.json.template renders as valid JSON
@@ -33,14 +29,20 @@ repos:
       # space once split and the hook did not start (bd python-ai-skills-4nb).
       - id: settings-render-tests
         name: pytest (settings.json render via the installer)
-        entry: python3 -m pytest scripts/test_install_claude_symlinks.py -q
+        # Tests create their own Git repositories. Keep the commit's Git
+        # environment for the staged scanner and glossary check only.
+        entry: &pytest-entry >-
+          bash -c 'git_env=$(git rev-parse --local-env-vars) &&
+          unset $git_env && exec python3 -m pytest "$@"' --
+        args: [scripts/test_install_claude_symlinks.py, -q]
         language: system
         files: ^(claude-home/settings\.json\.template|scripts/install-claude-symlinks\.sh|scripts/test_install_claude_symlinks\.py)$
         pass_filenames: false
 
       - id: hook-regression-tests
         name: pytest (hooks regression suite)
-        entry: python3 -m pytest claude-home/hooks/ -q
+        entry: *pytest-entry
+        args: [claude-home/hooks/, -q]
         language: system
         files: ^claude-home/hooks/
         pass_filenames: false
@@ -50,7 +52,8 @@ repos:
       # a consumer stops pointing to it (bd python-ai-skills-5io).
       - id: principles-ssot
         name: pytest (code principles single source of truth)
-        entry: python3 -m pytest claude-home/hooks/test_principles_ssot.py -q
+        entry: *pytest-entry
+        args: [claude-home/hooks/test_principles_ssot.py, -q]
         language: system
         files: (\.md$|^claude-home/hooks/principles-inject\.sh$)
         pass_filenames: false
@@ -59,18 +62,16 @@ repos:
       # they were shipped with tests that no gate collected until 2026-09-22.
       - id: scripts-regression-tests
         name: pytest (claude-home/scripts suite)
-        entry: python3 -m pytest claude-home/scripts/ -q
+        entry: *pytest-entry
+        args: [claude-home/scripts/, -q]
         language: system
         files: ^claude-home/scripts/
         pass_filenames: false
 
-      # Project glossary (bd python-ai-skills-du5): forbidden synonyms in the changed lines of the
-      # staged files. The bootstrap hook (claude-home/git-template/pre-commit) runs the same check
-      # first, so a commit here runs it twice; this entry is the documented form for a repository
-      # that has a config but no copy of the bootstrap hook (Skills/python-development/linters/reference/linters.md).
+      # Use the glossary checker from the checkout, including when Claude is absent.
       - id: glossary-check
         name: glossary (forbidden synonyms in changed lines)
-        entry: bash -c 'exec python3 "$HOME/.claude/hooks/glossary.py" --staged'
+        entry: python3 claude-home/hooks/glossary.py --staged
         language: system
         pass_filenames: false
         always_run: true

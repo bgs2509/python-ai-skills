@@ -2,7 +2,7 @@
 
 A collection of 50 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
 
-For the isolated Orca/Pi pilot, see the [manual visible-window demo](docs/runbooks/orca-pi-visible-demo.md) and the [host transport runbook](docs/runbooks/orca-pi-host-transport.md). This is separate from the regular desktop profile.
+The completed Orca/Pi experiment used a separate desktop profile. Its [project materials](docs/reports/orca-pi/) include the [manual visible-window demo](docs/reports/orca-pi/orca-pi-visible-demo.md) and the [host transport runbook](docs/reports/orca-pi/orca-pi-host-transport.md).
 
 ## Features
 
@@ -100,9 +100,19 @@ For the isolated Orca/Pi pilot, see the [manual visible-window demo](docs/runboo
    `claude-home/settings.json.template` and installs the `pre-commit` bootstrap
    hook (into `~/.git-template` for new repos and into this checkout).
 
-   For Pi, this installs skills, not the shared global instructions or an
-   isolation profile. See the [Pi sandbox acceptance report](docs/research/pi-sandbox-acceptance.md)
-   for the tested prototype and remaining integration work.
+   When Git selects `.beads/hooks`, the Beads pre-commit hook delegates to
+   the checkout's `pre-commit` configuration. Install both `pre-commit` and
+   `gitleaks` locally. Git refuses the commit if either is unavailable or
+   the staged secret scan fails.
+
+   For Pi, this links the skills and the shared `AGENTS.md` in an existing
+   profile. `PI_CODING_AGENT_DIR` takes precedence over the installer fallback
+   `PI_HOME` and the default `~/.pi/agent`. If the selected profile has its own
+   instruction file, the installer prints its path and skips that profile.
+   Claude Code and Codex installation continues. Use a separate directory for
+   each client. The installer refuses a Pi profile that resolves to the same
+   directory as Claude Code or Codex. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
+   for the historical isolation experiment.
 
    Re-running updates symlinks owned by this checkout. On upgrade from the
    underscore-prefixed names, the installer removes old links only if they

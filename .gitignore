@@ -22,7 +22,12 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 
+# Local command output
+/off.err
+/off.json
+
 # Beads / Dolt files (added by bd init)
+/.beads.gate.lock
 .dolt/
 *.db
 .beads-credential-key

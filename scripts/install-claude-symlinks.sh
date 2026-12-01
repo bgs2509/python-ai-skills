@@ -51,7 +51,32 @@ echo "Claude home: $CLAUDE_HOME"
 # Install the same flat namespace in every enabled client. Validate the
 # entire inventory and all destinations before writing any skill links.
 CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
-PI_HOME="${PI_HOME:-$HOME/.pi/agent}"
+PI_HOME="${PI_CODING_AGENT_DIR:-${PI_HOME:-$HOME/.pi/agent}}"
+PI_INSTRUCTIONS="$REPO/claude-home/CLAUDE.md"
+if [[ -n "${PI_CODING_AGENT_DIR:-}" && ( "$PI_HOME" != /* || ! -d "$PI_HOME" ) ]]; then
+  echo "ERROR: PI_CODING_AGENT_DIR must name an existing absolute directory: $PI_HOME" >&2
+  exit 1
+fi
+
+if [ -d "$PI_HOME" ]; then
+  if [[ "$PI_HOME" -ef "$CLAUDE_HOME" || "$PI_HOME" -ef "$CODEX_HOME" ]]; then
+    echo "ERROR: Pi profile shares its directory with Claude Code or Codex: $PI_HOME" >&2
+    exit 1
+  fi
+  # Pi resolves the first context file with one of these names in the profile.
+  for name in AGENTS.override.md AGENTS.md AGENTS.MD CLAUDE.md CLAUDE.MD; do
+    dest="$PI_HOME/$name"
+    if [[ "$name" == AGENTS.md && -L "$dest" && "$(readlink "$dest")" == "$PI_INSTRUCTIONS" ]]; then
+      continue
+    fi
+    if [[ -e "$dest" || -L "$dest" ]]; then
+      echo "WARNING: skipping Pi profile with unmanaged instructions: $dest" >&2
+      PI_HOME=''
+      break
+    fi
+  done
+fi
+
 skill_homes=("$CLAUDE_HOME/skills")
 if [ -d "$CODEX_HOME" ]; then skill_homes+=("$CODEX_HOME/skills"); fi
 if [ -d "$PI_HOME" ]; then skill_homes+=("$PI_HOME/skills"); fi
@@ -251,7 +276,15 @@ else
   echo "  (no template found — skipped)"
 fi
 
-# Do not switch skills if the settings drift guard rejected the update.
+# A failed settings render must leave the Pi instructions and skill links alone.
+if [ -d "$PI_HOME" ]; then
+  dest="$PI_HOME/AGENTS.md"
+  if [[ ! -L "$dest" || "$(readlink "$dest")" != "$PI_INSTRUCTIONS" ]]; then
+    # A concurrent writer must not be overwritten after the collision check.
+    ln -sT "$PI_INSTRUCTIONS" "$dest"
+    echo "  $dest -> $PI_INSTRUCTIONS"
+  fi
+fi
 for home in "${skill_homes[@]}"; do
   echo "[skills] $home"
   for file in "${skill_files[@]}"; do

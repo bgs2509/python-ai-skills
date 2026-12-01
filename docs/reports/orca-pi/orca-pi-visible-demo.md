@@ -18,7 +18,7 @@ The local helper is `~/.local/share/orca-pi-manual/a543dde/orca-pi-manual`. This
 | --- | ---: | --- |
 | Local bootstrap and pins | 100% | `prepare` on a disposable home produced independent clones, matching pins and no grants. |
 | Displayed window and coordinator shell | 100% | A disposable nested X session showed an Orca window; `connect` registered the clones and created the coordinator terminal. This was not the user's graphical session. |
-| Assigned Spark worker and native completion | 100% | Separately verified by the [installed transport acceptance](../reports/2026-11-25-pi-bwrap-info-fd.md), not by the manual GUI helper sequence. |
+| Assigned Spark worker and native completion | 100% | Separately verified by the [installed transport acceptance](2026-11-25-pi-bwrap-info-fd.md), not by the manual GUI helper sequence. |
 | Human operates the full sequence in their local GUI | 0% | Not yet run. Do not claim GUI-only or regular-profile support. |
 
 See the [host transport runbook](orca-pi-host-transport.md) for the actual dispatch, evidence and completion contracts.

@@ -1,14 +1,14 @@
 # Running an assigned Orca/Pi handoff on Linux
 
-This is a runbook for the opt-in acceptance profile, **not** a normal desktop migration. It covers the versioned host commands. Task selection, Pi RPC prompts, checking the actual assistant result and granting/revoking roles remain the responsibility of the trusted host controller. See the [initial transport verification](../reports/2026-11-25-pi-installed-transport.md) and the [candidate/appointments/confirmation verification](../reports/2026-11-25-pi-handoff-protocol.md).
+This is a runbook for the opt-in acceptance profile, **not** a normal desktop migration. It covers the versioned host commands. Task selection, Pi RPC prompts, checking the actual assistant result and granting/revoking roles remain the responsibility of the trusted host controller. See the [initial transport verification](2026-11-25-pi-installed-transport.md) and the [candidate/appointments/confirmation verification](2026-11-25-pi-handoff-protocol.md).
 
 For an operator typing a single synthetic task in a visible window, see the [manual desktop demo](orca-pi-visible-demo.md). It exercises a terminal, not the native Chat UI.
 
 ## Installation and authority
 
-Use a **new**, canonical profile directory outside every checkout, as an ordinary user. Pass the usual `--root`, `--node`, `--packages`, `--instructions` and `--provider` inputs to [`pi_spark_profile.py`](../../scripts/pi_spark_profile.py), **plus `--role-grants --host-transport`**. The installer creates no grants, clones or tasks. Identical inputs can be installed again; changed pinned files are not overwritten. The extra executable and its Git helper are checked before desktop startup. A worker-only installation does not get these commands. Do not put the private `bin` on the login PATH.
+Use a **new**, canonical profile directory outside every checkout, as an ordinary user. Pass the usual `--root`, `--node`, `--packages`, `--instructions` and `--provider` inputs to [`pi_spark_profile.py`](../../../scripts/pi_spark_profile.py), **plus `--role-grants --host-transport`**. The installer creates no grants, clones or tasks. Identical inputs can be installed again; changed pinned files are not overwritten. The extra executable and its Git helper are checked before desktop startup. A worker-only installation does not get these commands. Do not put the private `bin` on the login PATH.
 
-Start `$ROOT/start`. In this desktop select **terminal** Pi (`nativeChatProviders.pi=false`); an override, if used, must be this profile's own `$ROOT/bin/pi`. Register the coordinator and worker as local Git workspaces. Each needs an independent clone, its own private state, and a host-issued grant with the correct `role`, `workspace` and `state` (see the [profile installation](../reports/2026-11-25-pi-spark-parallel-workers.md)). The command below is executed by a **host process inside the assigned coordinator's Orca terminal**, never by the sandbox. It derives the sending pane from that terminal and accepts no caller-selected `--from`, endpoint, shell command, or remote server.
+Start `$ROOT/start`. In this desktop select **terminal** Pi (`nativeChatProviders.pi=false`); an override, if used, must be this profile's own `$ROOT/bin/pi`. Register the coordinator and worker as local Git workspaces. Each needs an independent clone, its own private state, and a host-issued grant with the correct `role`, `workspace` and `state` (see the [profile installation](2026-11-25-pi-spark-parallel-workers.md)). The command below is executed by a **host process inside the assigned coordinator's Orca terminal**, never by the sandbox. It derives the sending pane from that terminal and accepts no caller-selected `--from`, endpoint, shell command, or remote server.
 
 ## One task and two independent votes
 
@@ -32,7 +32,7 @@ From the **original assigned coordinator terminal**, run `"$T" inspect-start "$W
 - `startObservation: unconfirmed` means the observer cannot establish a unique identity. A changed Run, no task, multiple matches, a closed pane or a failed query must not be interpreted as proof of no worker. Stay stopped. A revoked grant or wrong sender is refused before reading native state. Earlier installations cannot be upgraded by copying new code over their pins.
 - If Orca returned a negative envelope, `code: selector_not_found` or `state: failed, failedStage: agent_readiness` may be available. `cliExit` belongs to the **Orca CLI**, not the Pi process. In particular, `ok: false` can describe an actual Dispatch **with** a terminal. A lost response may contain no such evidence. Never submit another mutation to discover what happened.
 
-[Crash and refusal acceptance record](../reports/2026-11-25-pi-start-observation.md).
+[Crash and refusal acceptance record](2026-11-25-pi-start-observation.md).
 
 ## Event-driven candidate handoff (new installation only)
 

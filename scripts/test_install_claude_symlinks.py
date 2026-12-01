@@ -35,6 +35,7 @@ def run_installer(
         "CLAUDE_HOME": str(claude_home),
         "CODEX_HOME": str(base / "home" / ".codex"),
         "PI_HOME": str(base / "home" / ".pi" / "agent"),
+        "PI_CODING_AGENT_DIR": "",
         "XDG_CONFIG_HOME": str(base / "xdg"),
         **(extra_env or {}),
     }
@@ -100,6 +101,55 @@ def test_every_client_gets_the_same_flat_inventory(tmp_path, skill_homes):
             actual = {p.name: p for p in (home / "skills").iterdir()}
             assert actual.keys() == expected.keys()
             assert all(p.is_symlink() and p.resolve() == expected[name] for name, p in actual.items())
+
+
+def test_pi_instructions_follow_runtime_override(tmp_path, skill_homes):
+    root = INSTALLER.parent.parent
+    custom = tmp_path / "orca profile"
+    custom.mkdir()
+    for profile in (skill_homes[-1], custom, custom):
+        extra_env = {"PI_CODING_AGENT_DIR": str(custom)} if profile == custom else None
+        result = run_installer(tmp_path, skill_homes[0], extra_env)
+        assert result.returncode == 0, result.stderr
+        instructions = profile / "AGENTS.md"
+        assert instructions.is_symlink()
+        assert instructions.resolve() == root / "claude-home/CLAUDE.md"
+        assert (profile / "skills" / "code-quality" / "SKILL.md").is_file()
+
+
+@pytest.mark.parametrize(
+    "name", ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]
+)
+def test_pi_instruction_collision_skips_only_pi(tmp_path, skill_homes, name):
+    claude_home, codex_home, pi_home = skill_homes
+    dest = pi_home / name
+    dest.write_text("local instructions")
+    result = run_installer(tmp_path, claude_home)
+    assert result.returncode == 0, result.stderr
+    assert "skipping Pi" in result.stderr and str(dest) in result.stderr
+    assert dest.read_text() == "local instructions"
+    assert set(pi_home.iterdir()) == {dest, pi_home / "skills"}
+    assert not list((pi_home / "skills").iterdir())
+    assert (claude_home / "settings.json").is_file()
+    assert (codex_home / "skills" / "code-quality" / "SKILL.md").is_file()
+
+
+@pytest.mark.parametrize("peer", [0, 1], ids=["claude", "codex"])
+@pytest.mark.parametrize("alias", [False, True], ids=["same-path", "symlink"])
+def test_pi_profile_cannot_share_a_peer_directory(tmp_path, skill_homes, peer, alias):
+    shared_home = skill_homes[peer]
+    instructions = shared_home / "AGENTS.md"
+    instructions.write_text("local instructions")
+    profile = shared_home
+    if alias:
+        profile = tmp_path / "pi alias"
+        profile.symlink_to(shared_home, target_is_directory=True)
+    result = run_installer(tmp_path, skill_homes[0], {"PI_CODING_AGENT_DIR": str(profile)})
+    assert result.returncode != 0
+    assert "Pi profile shares its directory" in result.stderr
+    assert not instructions.is_symlink()
+    assert instructions.read_text() == "local instructions"
+    assert all(not list((home / "skills").iterdir()) for home in skill_homes)
 
 
 def test_upgrade_retires_only_our_legacy_links(tmp_path, skill_homes):

@@ -1,6 +1,6 @@
 # Missing worker-start receipt: refusal, accepted start and read-only observation
 
-`python-ai-skills-pd0.2` · Linux / Orca IDE 1.4.269 / Pi 1.6.0 / isolated Spark terminal transport. [Operator procedure](../runbooks/orca-pi-host-transport.md#a-worker-start-response-is-missing) · [sanitized evidence](2026-11-25-pi-start-observation.json) · [previous handoff](2026-11-25-pi-handoff-protocol.md).
+`python-ai-skills-pd0.2` · Linux / Orca IDE 1.4.269 / Pi 1.6.0 / isolated Spark terminal transport. [Operator procedure](orca-pi-host-transport.md#a-worker-start-response-is-missing) · [sanitized evidence](2026-11-25-pi-start-observation.json) · [previous handoff](2026-11-25-pi-handoff-protocol.md).
 
 **Result:** the earlier `c-positive` was not a request lost before worker creation. Separately, a new live fault test killed the transport after native acceptance and before its receipt was recorded. `inspect-start` identified the original Dispatch without retry, rebinding or task completion. No production profile, firewall, provider settings or credential changes.
 
