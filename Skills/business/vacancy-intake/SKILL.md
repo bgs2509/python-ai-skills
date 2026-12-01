@@ -20,6 +20,12 @@ description: >
 > Executes the procedure that used to live in the project `AGENTS.md`, section «Порядок разбора входящего предложения». The project `AGENTS.md` keeps a pointer to this skill and the cross-cutting rules (stop-list, «условия работы — предмет переговоров», reconnaissance rules); read them there, do not copy them here.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 
+## Required runner
+
+Run every `vacancy-intake` invocation through `codex-qwen` at reasoning effort `medium`. This requirement takes precedence over general role-based routing. Select the Qwen model variant for `medium` from the `spark-qwen` profile's model catalog with `--model` and explicitly set `-c model_reasoning_effort=medium`. In a non-interactive shell, use `codex --profile spark-qwen` to launch the same profile.
+
+A session already using the required Qwen model and effort runs the skill directly. For a delegated run, pass the active project worktree, the original inputs, and the applicable project instructions. If the required runner or effort is unavailable, stop and report the blocker.
+
 ## Preconditions
 
 1. `docs/owners/` exists in the working directory. If not, stop: this is not ML_CAREER_2026.
@@ -121,7 +127,10 @@ What the text does not state is «не названо». Every inference is mark
 2. Row in the owner's index `docs/owners/<owner>/job_search/inbound_offers/README.md` when it exists (folder, date, recruiter, role, verdict).
 3. Keywords: append the vacancy to `docs/shared/analytics/recruiter_keywords.md` by the rule written in that file.
 4. Check by command, not by reading: the four files exist; `raw/` exists and holds the source; the files in `outbox/` and the `outbox/<файл>` paths in the section «Исходящие» of `03_recruiter_contact.md` are the same set (`ls outbox/` against `grep -o 'outbox/[^`]*'`; a name-based search for letters at the folder top level is not a check — preparation files such as `10_cover_letter_requirements.md` match it); every `raw/<файл>` cited in the folder's files exists (`grep -o` the paths, `test -e` each); no quote block outside `raw/` is longer than 300 characters (consecutive `>` lines, bare `>` and blank lines between them count as one block; header notes `> Источник`, `> Составлено` excepted); every legend section cited in `02_tech_fit.md` exists (`grep` for the heading).
-5. Commit, message `docs(budov-inbound): add <Company> <Role> analysis, contact log row and gaps` (the pattern of the last commits of the project). **No `git push`.** Do not skip pre-commit hooks.
+5. **Verify the result before committing.** Run the checks in step 4 and compare the changed files with the original inputs, the profile owner's legends, and the project instructions. Confirm that the duplicate search covered both owners and completed successfully, the originals in `raw/` are verbatim, technical claims and analytics fields have supporting sources, and the required registers were updated. Use the project's convention for an unknown format when the input leaves it unspecified. Correct failed checks and rerun them before committing.
+   - **Delegated run.** Qwen hands off the proposed changes and check results before committing. The calling agent independently checks the files and original sources with commands and authorizes Qwen to commit only after verification passes. Resume a delegated non-interactive run with `codex exec resume` using the same profile, model, and effort.
+   - **Direct run.** The Qwen session runs the same checks against the actual files and original inputs before committing.
+6. Commit only after step 5 passes. Use `docs(budov-inbound): add <Company> <Role> analysis, contact log row and gaps` (the pattern of the last commits of the project). **No `git push`.** Do not skip pre-commit hooks.
 
 ## Extensions — only on request
 
