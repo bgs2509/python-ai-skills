@@ -4,6 +4,12 @@
 > Rationale («Почему») каждого правила и справочные секции — в `CLAUDE-APPENDIX.md` (рядом с этим файлом; читать при сомнении в правиле, в сессию не грузится).
 > Discovery paths: `~/.claude/CLAUDE.md` (Claude Code), `~/.claude/AGENTS.md` (symlink), `~/.codex/AGENTS.md` (symlink).
 
+## Git Finish routing
+
+**Rule:** Always run the `git-finish` skill through `codex-qwen` with reasoning effort `medium`. This rule takes precedence over the general role-based routing rule. Select the Qwen model variant for `medium` from the `spark-qwen` profile's model catalog and set `model_reasoning_effort=medium` explicitly. In a non-interactive shell, use `codex --profile spark-qwen` to launch the same profile.
+
+Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the current process already uses the required Qwen model and effort, run the skill directly. The caller independently verifies the Git result. If the required runner or effort is unavailable, stop and report the blocker. Switch executors only if the user explicitly directs it.
+
 ## Language
 
 **Rule:** Always respond to the user in Russian. Code, commit messages, variable names, file paths, YAML/JSON keys — always in English.
