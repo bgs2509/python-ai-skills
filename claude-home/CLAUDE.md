@@ -13,7 +13,7 @@
 
 **Rule:** For every `git-finish` invocation, read and follow the [shared Codex Qwen launch instructions](codex-qwen.md). Resolve the global instructions file's symlink before following the relative link.
 
-Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the required runner, model, or effort is unavailable, stop and report the blocker. Switch executors only if the user explicitly directs it.
+Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the required runner, model, or effort is unavailable, stop and report the blocker using the skill's final reporting format. Switch executors only if the user explicitly directs it.
 
 ## Language
 

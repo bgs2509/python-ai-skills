@@ -24,6 +24,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Show one [token savings report](claude-home/codex-qwen.md#token-savings-report) after each skill that routes work through Codex Qwen. Keep the uppercase `git-finish` verdict as the last line.
 - Allow background Codex Qwen delegation for mechanical steps in six skills and independent public web lookup. Keep audits, reviews, research analysis, and planning in the calling workflow. [Routing instructions](claude-home/codex-qwen.md#background-delegation)
 - Share [Codex Qwen launch instructions](claude-home/codex-qwen.md) between `vacancy-intake` and `git-finish`. Each skill retains its own interruption and fallback rules.
 - Let `vacancy-intake` continue with the current model when Qwen is unavailable or slow, and report token savings at the end of every run.

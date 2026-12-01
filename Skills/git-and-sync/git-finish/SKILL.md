@@ -45,10 +45,9 @@ failure in any earlier phase stops the run with nothing pushed.
 For the caller, follow the global Git Finish routing rule and read the
 [shared Codex Qwen launch instructions](../../../claude-home/codex-qwen.md).
 Resolve the installed skill's symlink before following the relative link.
-For a delegated run, add `--json` to the `exec` command and use a process you
-can poll while it runs. Keep sanitized command start and completion
-events, exit codes, retry messages, and the reason reported for each error. Keep the
-final agent message and the `turn.completed` or `turn.failed` event.
+For a delegated run, use a process you can poll while it runs. Keep sanitized command
+start and completion events, exit codes, retry messages, and the reason reported for
+each error. Keep the final agent message and the `turn.completed` or `turn.failed` event.
 
 1. **Wait for the process to finish.** Use short polling intervals without a caller-imposed
    overall timeout. If output is quiet or Codex reports a retryable error while the process
@@ -292,16 +291,18 @@ remote moved; force-pushing is never this skill's decision.
 ## Phase 6: Verdict (ALWAYS, LAST)
 
 Close the final message with a short summary (numbered: docs and plans updated, merge,
-deletion, push with the verified hash, what remains in bd), and then the verdict as the
-very last line, in uppercase, in the user's language (Russian for this user):
+deletion, push with the verified hash, what remains in bd). The agent presenting the result
+to the user includes the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report)
+immediately before the verdict on success and on any stop. The verdict is the very last
+line, in uppercase, in the user's language (Russian for this user):
 
 - All phases that apply to the mode completed:
   ```
   **РАБОТА В СЕССИИ ЗАВЕРШЕНА**
   ```
   When a phase was skipped by a flag or by the mode (`--no-push`, `--keep-branch`, no
-  remote, `no-git`, `detached`), the work is still finished — name the skipped phase in
-  the summary line right above the verdict, not inside it.
+  remote, `no-git`, `detached`), the work is still finished. Name the skipped phase in
+  the summary above the token savings report.
 - Any stop condition fired:
   ```
   **РАБОТА В СЕССИИ НЕ ЗАВЕРШЕНА: <ПРИЧИНА В ВЕРХНЕМ РЕГИСТРЕ>**
@@ -319,7 +320,7 @@ worse than no verdict.
 3. **Phase 3** — `branch`: `--no-ff` merge into base, conflicts resolved, tests green.
 4. **Phase 4** — `branch`: worktree removed, branch deleted with `-d`.
 5. **Phase 5** — `branch` / `base`: push, then three-source hash verification.
-6. **Phase 6** — ALWAYS: summary, then the uppercase verdict as the last line.
+6. **Phase 6** — ALWAYS: summary, token savings report, then the uppercase verdict as the last line.
 
 Stop conditions, at Phases 2–5: red tests, a `-d` refusal, a rejected push, a worktree
 that refuses to go. Each one ends in the "НЕ ЗАВЕРШЕНА" verdict with its reason.

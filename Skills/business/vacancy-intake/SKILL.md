@@ -158,9 +158,7 @@ What the text does not state is «не названо». Every inference is mark
 
 ## Final token report
 
-End every invocation with a short line in Russian labeled «Экономия токенов текущей модели», including duplicate alarms, fallback, and other stops. Report Qwen's measured input plus output tokens when available, including resumed attempts. Count cached input only once.
-
-Estimate savings as the current model's input plus output tokens for a comparable run without delegation, minus its measured input plus output tokens for this run, including delegation, verification, and fallback overhead. Name the comparison basis and mark estimates. Report a negative result as extra tokens spent. If Qwen did no useful work, report `0` tokens saved through delegation. If Qwen contributed but the usage or comparison basis is missing, report «экономию не удалось оценить» and give any measured usage you have.
+End the user-facing result of every invocation with the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report), including duplicate alarms, fallback, and other stops.
 
 ## Extensions — only on request
 

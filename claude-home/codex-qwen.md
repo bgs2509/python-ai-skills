@@ -6,6 +6,7 @@
 2. If the current session already uses the required model and effort, execute the authorized scope directly. Otherwise, start a delegated run with `codex --profile <profile> --model <model> -c model_reasoning_effort=<effort> exec`. Use the values selected above and add the inputs and options required by the calling skill.
 3. If the calling skill permits resuming a delegated run, use `exec resume` with the same profile, model, and explicit effort. Follow the calling skill's rules for interruptions and unavailable runners.
 4. Independently verify the result of delegated work using the calling skill's checks. Follow that skill's timing and evidence requirements.
+5. Add `--json` to delegated `exec` and `exec resume` commands and retain the reported usage totals for the [token savings report](#token-savings-report).
 
 ## Background delegation
 
@@ -15,8 +16,20 @@ Pass the minimum inputs and a bounded output request. Use `exec --sandbox read-o
 
 Start the worker only if independent work can proceed immediately. Use the calling session when there is no independent work or the runner is unavailable. If a delegated result is still pending when needed, continue locally and discard the late result. These rules cover background delegation and public lookup. The documented launch and interruption policies for `git-finish` and `vacancy-intake` govern those runs.
 
+Include the [token savings report](#token-savings-report) after the skill finishes whenever a Qwen attempt was started, including attempts whose result was discarded.
+
 ## Public web lookup
 
 Delegate a concrete public query to collect source URLs, dates, and passages that support the requested facts. Keep the research question, source evaluation, and synthesis in the calling session. Follow its source, connector, and documentation requirements.
 
-Use the worker's connected public search tool, such as `search_service.web_run` in Codex Apps. Add `--json` to the `exec` command and confirm a successful search event. Independently open the relevant sources before relying on them. If search is unavailable or the worker cannot return sources, use the calling session's normal search path.
+Use the worker's connected public search tool, such as `search_service.web_run` in Codex Apps. Confirm a successful search event and independently open the relevant sources before relying on them. If search is unavailable or the worker cannot return sources, use the calling session's normal search path. Include any Qwen lookup attempts in the calling skill's [token savings report](#token-savings-report).
+
+## Token savings report
+
+The agent returning the result to the user includes one short line labeled «Экономия токенов текущей модели» at the end of the user-facing result. Include the line for every invocation of a required-Qwen skill, including direct execution, failure to start, fallback, and early stops. For an optional background route, include it once an attempt was started. Follow the skill's placement rules. Aggregate internal steps into the enclosing skill's report when they share one user-facing result. Delegated workers return evidence to the caller.
+
+Report measured Qwen input plus output tokens across all attempts, including resumes, whenever available. In a `turn.completed` event, add `usage.input_tokens` and `usage.output_tokens`. Cached input is already included in `input_tokens`. For other observed usage records, use the same counting convention and take deltas for cumulative counters. Count each attempt once. Identify partial or unavailable usage explicitly and use the evidence available when the skill ends.
+
+Measure the main model's usage across the skill invocation, including delegation, verification, and fallback. If only cumulative usage is available, take the difference between the counters at the start and at reporting time. Estimate savings by subtracting this usage from an observed run on the same model with comparable scope and token counting, without delegation. State the comparison basis and mark the number as an estimate. Express a negative result as additional tokens spent by the main model. Report Qwen's token use separately.
+
+If Qwen contributed and there is no comparable baseline or complete main-model usage, say «экономию не удалось оценить» and give the measured usage available. If delegation yielded no usable work and a net estimate is unavailable, report «0 токенов сэкономлено за счёт делегирования» and give any measured usage. Use the same zero-savings wording for direct execution without delegation.
