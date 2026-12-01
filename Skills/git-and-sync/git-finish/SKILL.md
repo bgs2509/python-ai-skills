@@ -42,8 +42,11 @@ failure in any earlier phase stops the run with nothing pushed.
 
 ## Waiting for the routed Qwen run
 
-For the caller, follow the global Git Finish routing rule. Start `codex exec --json`
-in a process you can poll while it runs. Keep sanitized command start and completion
+For the caller, follow the global Git Finish routing rule and read the
+[shared Codex Qwen launch instructions](../../../claude-home/codex-qwen.md).
+Resolve the installed skill's symlink before following the relative link.
+For a delegated run, add `--json` to the `exec` command and use a process you
+can poll while it runs. Keep sanitized command start and completion
 events, exit codes, retry messages, and the reason reported for each error. Keep the
 final agent message and the `turn.completed` or `turn.failed` event.
 

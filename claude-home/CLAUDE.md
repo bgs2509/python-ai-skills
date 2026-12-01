@@ -11,9 +11,9 @@
 
 ## Git Finish routing
 
-**Rule:** Always run the `git-finish` skill through `codex-qwen` with reasoning effort `medium`. This rule takes precedence over the general role-based routing rule. Select the Qwen model variant for `medium` from the `spark-qwen` profile's model catalog and set `model_reasoning_effort=medium` explicitly. In a non-interactive shell, use `codex --profile spark-qwen` to launch the same profile.
+**Rule:** For every `git-finish` invocation, read and follow the [shared Codex Qwen launch instructions](codex-qwen.md). Resolve the global instructions file's symlink before following the relative link.
 
-Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the current process already uses the required Qwen model and effort, run the skill directly. The caller independently verifies the Git result. If the required runner or effort is unavailable, stop and report the blocker. Switch executors only if the user explicitly directs it.
+Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the required runner, model, or effort is unavailable, stop and report the blocker. Switch executors only if the user explicitly directs it.
 
 ## Language
 
