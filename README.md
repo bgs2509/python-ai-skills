@@ -2,7 +2,7 @@
 
 A collection of 50 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
 
-For the isolated Orca/Pi pilot, see the [manual visible-window demo](docs/runbooks/orca-pi-visible-demo.md) and the [host transport runbook](docs/runbooks/orca-pi-host-transport.md). This is separate from the regular desktop profile.
+The isolated Orca/Pi pilot uses a separate desktop profile. Its [project materials](docs/reports/orca-pi/) include the [manual visible-window demo](docs/reports/orca-pi/orca-pi-visible-demo.md) and the [host transport runbook](docs/reports/orca-pi/orca-pi-host-transport.md).
 
 ## Features
 
@@ -101,7 +101,7 @@ For the isolated Orca/Pi pilot, see the [manual visible-window demo](docs/runboo
    hook (into `~/.git-template` for new repos and into this checkout).
 
    For Pi, this installs skills, not the shared global instructions or an
-   isolation profile. See the [Pi sandbox acceptance report](docs/research/pi-sandbox-acceptance.md)
+   isolation profile. See the [Pi sandbox acceptance report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
    for the tested prototype and remaining integration work.
 
    Re-running updates symlinks owned by this checkout. On upgrade from the

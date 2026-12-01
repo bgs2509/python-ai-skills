@@ -1,0 +1,19 @@
+# History resume with a protected unqualified Pi command
+
+`python-ai-skills-pd0.2`. Follow-up to [persisted versus live history settings](2026-11-23-pi-history-command-control.md). Linux, Orca 1.4.269 and Pi 1.6.0. Three disposable desktops, private virtual displays, synthetic host homes, independent workspaces and assignments. No main-profile or installed executable changes.
+
+**What changed in the fixture:** in the desktop's private command search path, `pi` forwarded to one absolute host launcher. The launcher used the current assigned checkout to select the grant, not the clicked title or UUID. The session-only mount layout was the [previous prototype](2026-11-23-pi-session-only-history.md). No reload or synchronization was used to fix the renderer. Each test clicked the actual history row and counted entry into the forwarding command, responses from real sandboxed Pi, and successful creation of a Bubblewrap child at the launcher's process-spawn point. Counts were taken separately per click.
+
+| Stage | Criterion | Success | Evidence |
+| --- | --- | ---: | --- |
+| No override | Exercise real history clicks when the command is absent in both persistence and the panel | 100% | Verified both values absent. Each of five clicks entered the protected `pi` command exactly once. |
+| Stale panel | Exercise the same path with the command persisted but absent in the open panel | 100% | The persisted value identified the host gate; the panel still had no override. The same five-click sequence passed in a separate desktop and in a repeat. |
+| Worker | Restore the assigned worker session | 100% | One Bubblewrap child per accepted click; real Pi returned the original worker UUID and exit 0. |
+| Reviewer | Restore the distinct assigned reviewer session | 100% | Same proof for reviewer, with the reviewer UUID, in all three desktops. |
+| Cross-role | Refuse a reviewer transcript from the worker checkout before launch | 100% | Each trial observed one entry, explicit gate refusal, exit 2, zero Bubblewrap children and no matching Pi reply. |
+| Revocation | Refuse the same reviewer row after its grant was removed | 100% | The attempted resume was observed; the gate returned 2 before spawning Bubblewrap. |
+| Grant independence | Continue to restore the worker after reviewer revocation | 100% | One fresh worker click per desktop: one entry, one Bubblewrap child, expected UUID, exit 0. |
+| Missing launcher | Refuse rather than search for a substitute if the fixed launcher is unavailable | 100% | In the final desktop the forwarding command remained present and the fixed launcher was removed. Clicking the still-authorized worker row produced one entry, an explicit unavailable-launcher refusal, no delegation and zero Bubblewrap children. |
+| Permanent enforcement | Ensure the protected entry is selected on every supported Orca launch surface | 0% | Not installed or tested in a permanent profile. Only unqualified history resume with the fixture's private command lookup was measured. Absolute executables, altered command lookup, stale overrides naming another executable and other launch surfaces were not covered. |
+
+**8/9 demonstrated (88.9%) for this stage.** Across the three desktops: 16 history selections, 16 entries, 9 accepted sessions with 9 observed Bubblewrap children, and 7 refused selections with none. The last refusal was observed at the entry, not attributed to the missing launcher. The first two runs used five selections each; the third repeated the five and added launcher loss. No real unisolated Pi was executed as a control. The private command-search configuration is not an OS-wide execution restriction. Keep the main profile unchanged pending a durable, separately launchable profile with verified command resolution, supported surfaces and fail-closed startup checks.
