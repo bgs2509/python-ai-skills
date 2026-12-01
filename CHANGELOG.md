@@ -16,6 +16,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Let `vacancy-intake` continue with the current model when Qwen is unavailable or slow, and report token savings at the end of every run.
 - Require `vacancy-intake` to run through `codex-qwen` at reasoning effort `medium` and verify the result before committing.
 - Require the `git-finish` skill to run through `codex-qwen` with reasoning effort `medium`.
 - `plan-progress-page`: always show the absolute path to the rendered HTML, whether or not an Artifact is published.
