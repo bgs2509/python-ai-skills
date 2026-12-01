@@ -23,6 +23,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Explain which shared workflow rules apply in Pi, require absolute paths for requested output files, and preserve Orca-specific launch conditions in the historical experiment materials.
 - Collect the Orca/Pi experiment reports, evidence, architecture, and runbooks in [one topic directory](docs/reports/orca-pi/).
 - `plan-progress-page`: always show the absolute path to the rendered HTML, whether or not an Artifact is published.
 - Shorten the `explain`, `git-finish`, `plan-progress-page`, and `progress-watch` descriptions to fit Pi's skill description limit without changing their instructions.

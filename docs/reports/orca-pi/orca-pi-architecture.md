@@ -1,8 +1,8 @@
 # Orca → Pi → model: operating architecture
 
-**Single source of truth for this project's Orca/Pi architecture.** Baseline: Linux, Orca IDE 1.4.269, Pi 1.6.0; evidence reviewed 2026-11-24. Start here to understand who launches what, who is allowed to do what, and what actually works. This is not a deployment manifest. The normal desktop has not been switched over.
+**Historical record of the completed Orca/Pi experiment.** Baseline: Linux, Orca IDE 1.4.269, Pi 1.6.0. This document records the design used or considered during the experiment. Dated reports document what was verified. Before resuming the project, review the design against the current Orca and Pi versions, the active profile, and the permissions available for the intended work.
 
-This file governs the design; dated reports record observations, Beads tracks work, and installed configuration describes one machine. Neither a successful experiment nor an assistant's recommendation changes the design. Record an owner decision here before treating an architectural change as required. Update the verification record when the tested path or version changes. The [shared agent instructions](../../../claude-home/CLAUDE.md) remain authoritative for agent behavior, not for this topology.
+The experiment ran in dedicated acceptance profiles. See [the prototype report](pi-sandbox-acceptance.md) for early evidence and the [shared agent instructions](../../../claude-home/CLAUDE.md) for current general agent behavior.
 
 ## 1. Who talks to whom
 
@@ -84,12 +84,16 @@ Use the shared global instructions plus the target project's instructions and gl
 
 Do not automatically port Claude-specific hooks, tool routers, RTK rewriting or startup extensions. Use RTK only explicitly; use unfiltered commands for acceptance. Use the target glossary while writing; retain staged Git glossary checks, not a post-answer hook. Use `/skill:git-finish` explicitly, not an alternative finishing skill; it is not a standing external-write grant. `N-BRANCH` still needs independent Orca workspace-creation and Pi command-path tests (including nested `codemode` and disabled control). No decision to install `question-memo-inject` was established; it does not block the initial acceptance.
 
-## 7. Acceptance and ownership
+## 7. Acceptance and conditions for a future restart
 
 - **Evidence rule:** record the interface, executable, actual workspace, role, grant state, expected identity, output and cleanup. Mark each criterion 100% only if observed in the named environment; otherwise 0%, stating whether refused, unavailable, timed out or not tested. Never average separate experiments into system readiness.
-- **Next workflow gate:** preserve the [exact-revision and native receipt controls](2026-11-25-pi-revision-handoff.md) when using the [installed host transport](orca-pi-host-transport.md). Dispatch, completion, staging and release are host commands, not tools exported to Pi. Model event handling and evidence collection are separate from this transport. At the `do-feature` gate, verify the selected skill, scoped Beads operations and mandatory review route before claiming either lite or full execution. The explicit `--role-grants` installer option is for a separate role-enabled acceptance installation; a normal Spark profile remains worker-only. Do not treat an assistant's status text as a native task receipt. This is not permission to change networking or publish a revision.
+- **Recorded acceptance condition for a future restart:** preserve the [exact-revision and native receipt controls](2026-11-25-pi-revision-handoff.md) when using the [installed host transport](orca-pi-host-transport.md). Dispatch, completion, staging and release are host commands, not tools exported to Pi. Model event handling and evidence collection are separate from this transport. At the `do-feature` gate, verify the selected skill, scoped Beads operations and mandatory review route before claiming either lite or full execution. The explicit `--role-grants` installer option is for a separate role-enabled acceptance installation; a normal Spark profile remains worker-only. Do not treat an assistant's status text as a native task receipt. This is not permission to change networking or publish a revision.
 - **Rollout gate:** keep the normal Orca profile unchanged until each enabled launch and restore surface either passes authorized and revoked controls or is explicitly blocked. Separate disposable probes, the persistent acceptance profile and any future production rollout. Do not silently fall back to unconfined Pi.
 - **Beads ownership:** `python-ai-skills-pd0` is the epic. `.1` covers instructions and platform controls; `.2` launcher, workspaces and lifecycle; `.3` scoped services including actual model access; `.4` effective Git checks (closed); `.5` host and device boundaries. These track work, not architectural authority.
+
+### Recorded launch rules
+
+During the experiment, Pi under Orca was restricted to the assigned repositories, roles, and service operations. An operation stopped if a required approval, hook, role, or independent verifier was unavailable. The restart review must confirm the same limits for the current host and profile before resuming the affected work. Those limits depend on the actual launch configuration and permission checks.
 
 ### Evidence index (historical, not policy)
 

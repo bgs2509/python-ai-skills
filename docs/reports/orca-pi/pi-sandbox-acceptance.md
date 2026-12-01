@@ -2,7 +2,7 @@
 
 The prototype validated Bubblewrap on Linux with Pi 1.6.0. It was a temporary acceptance run, not a new installation profile. Keep Orca on the host and isolate each Pi process by role. Do not patch Pi core while a supported launcher and a scoped channel can satisfy the requirements.
 
-This document records the historical prototype baseline, not current policy. The architecture is defined only in [Orca → Pi → model](orca-pi-architecture.md). See the [rollout report](2026-11-23-pi-orca-rollout.md) for later Git and Pi instruction changes and for per-check acceptance status.
+This report preserves the prototype baseline from the completed experiment. The [historical architecture](orca-pi-architecture.md) records the design considered during the experiment. The [rollout report](2026-11-23-pi-orca-rollout.md) records later Git and Pi instruction changes and the result of each acceptance check.
 
 ## Requirements
 
