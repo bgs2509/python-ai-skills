@@ -1,8 +1,8 @@
 ---
 name: vacancy-intake
 description: >
-  Use when the session is in ML_CAREER_2026 and the user brings one incoming job offer
-  or new evidence about an existing offer, including a recruiter message, vacancy text,
+  Use when the session is in ML_CAREER_2026 and the user brings incoming job offers
+  or new evidence about an existing vacancy, including a recruiter message, vacancy text,
   a path to a vacancy .pdf/.docx, a vacancy URL, or "new vacancy" / "новая вакансия" /
   "новое предложение". Skip legends, résumé or LinkedIn profile text, and outgoing
   company search. For a pitch on an already analysed vacancy, see reference.md.
@@ -10,7 +10,7 @@ description: >
 
 # /vacancy-intake — incoming job offer analysis (ML_CAREER_2026)
 
-> Read the current project `AGENTS.md` for the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
+> Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 
 ## Required runner
@@ -32,11 +32,13 @@ Confirm that the delegated Qwen process has stopped before the current model wri
 
 Separate: recruiter message / vacancy text / the owner's own reply / **restatement of the owner's profile**. A whole conversation pasted as one piece (both sides) goes to `raw/` as it came; a letter or document the owner sends on its own goes to `outbox/` (step 4). A letter that lists the owner's own projects and numbers back to them (gateway failover, token cost, retrieval metrics) is the recruiter's flattery, often machine-generated from the profile: mark it «пересказ профиля, не требования вакансии» and never extract requirements from it.
 
-If only the letter exists, get the full text: the vacancy URL, a `.pdf` (`pdftotext -layout`), a `.docx`. Do not log in to LinkedIn and do not construct profile addresses (`docs/shared/linkedin_guide/07_people_search_safety.md`). Text unavailable → say so and ask.
+Identify each distinct vacancy in the input before choosing destinations. Complete step 2 for all vacancies in the input before writing. Run steps 3–8 for each confirmed vacancy. If one message covers several vacancies, preserve a verbatim copy in each relevant `raw/` and cite the relevant lines in each master. Market research or a contact without a concrete vacancy gets no folder under `inbound_offers/`.
+
+If a concrete vacancy has only a recruiter's letter, get the full text: the vacancy URL, a `.pdf` (`pdftotext -layout`), a `.docx`. Do not log in to LinkedIn and do not construct profile addresses (`docs/shared/linkedin_guide/07_people_search_safety.md`). Text unavailable → say so and ask.
 
 ### 2. Duplicate alarm — before anything is written
 
-1. Take keys from the new vacancy: client or company, recruiter name, platform, vacancy URL or ID, 3–5 distinctive requirement phrases.
+1. Take keys from each vacancy: client or company, recruiter name, platform, vacancy URL or ID, 3–5 distinctive requirement phrases.
 2. From the project root, search every owner's `00_master.md`, surviving top-level `01_vacancy.md` and `03_recruiter_contact.md`, and textual material under each offer's `raw/`, together with the shared contact and keyword records. Replace the sample keys with the actual nonempty keys. Search literal strings so punctuation in a name, URL or ID keeps its meaning.
 
    ```bash
@@ -67,13 +69,13 @@ If only the letter exists, get the full text: the vacancy URL, a `.pdf` (`pdftot
    ```
 
    Exit status `0` means there are candidate files to read. Status `1` means there were no literal hits. For any other status, report the discovery or read error and stop before writing, even if some files matched. Read the returned files, identify the matching keys and group the vacancy sources by offer. Report qualifying mentions in passing too, so the user can decide.
-3. **Any match on client, recruiter, URL or ID, or on at least half of the requirement phrases is an alarm**, including a match in another owner's folder (the same vacancy or the same recruiter reaching two similar profiles — the very case `contacts_log.md` exists for).
-4. On an alarm, print this block first and **stop**:
+3. Treat matches on client, recruiter, URL or ID, or on at least half of the requirement phrases as candidates to review. Resolve the identity of the vacancy independently of the recruiter. Use the client's requisition ID, the official posting or evidence that the client, duties and hiring process match. Distinct confirmed requisitions or hiring processes are handled as separate vacancies. Reuse an existing vacancy folder once the match and owner are established.
+4. If the vacancy identity is unresolved or a confirmed match belongs to another profile, print this block first and **stop**:
    - `ТРЕВОГА: возможный дубликат`;
    - for each match: the file path, the keys that matched, same owner or other owner;
    - what is identical and what differs (vacancy text, recruiter, client, date).
-   Create no folder, add no row to `contacts_log.md`, draft no reply. Continue only after the user says to.
-5. After a successful search with no qualifying match, record «Совпадений нет (проверено <дата>, <N> файлов)» in `00_master.md` §1.3.1 once the destination in step 4 is established. If the user resolves an alarm, record the resolution there.
+   Create no folder, add no row to `contacts_log.md`, draft no reply. Continue after the user resolves the identity or placement. Keep the profile owners' material separate.
+5. In `00_master.md` §1.3.1, record the outcome and its basis once step 4 establishes the destination. For a search without candidates, record «Совпадений нет (проверено <дата>, <N> файлов)». For a confirmed match or a confirmed distinct vacancy among the candidates, record the reason. Record the user's resolution there when an alarm was raised.
 
 ### 3. Stop-list and contact log
 
@@ -83,11 +85,11 @@ For a new vacancy, follow «Проверка связей компании с У
 
 ### 4. Folder
 
-**Choose the destination before any write.**
+**Choose exactly one destination per confirmed vacancy before any write.** One vacancy is one role and has one folder with one `00_master.md`, across both profiles.
 
-1. For a new vacancy, use `docs/owners/<owner>/job_search/inbound_offers/ГГГГММДД_Компания-Площадка_Роль/` with today's date and the names given in the source. Create `00_master.md` from the project's `site/vacancy_master_template.md`.
-2. For a confirmed existing vacancy, verify the company, role and channel against its folder and update its `00_master.md`. Preserve the existing section and item numbers.
-3. If the confirmed folder has no `00_master.md`, report its path and stop before writing source material, analysis, outgoing documents or shared records. Handle any migration of old analysis files separately from processing a recruiter contact.
+1. For each confirmed new vacancy, use a separate `docs/owners/<owner>/job_search/inbound_offers/ГГГГММДД_Компания-Площадка_Роль/` with today's date and source names. If distinct vacancies would have identical paths, use their verified distinctions to select unique paths. Create `00_master.md` from the project's `site/vacancy_master_template.md`.
+2. For a confirmed existing vacancy, reuse its folder for every recruiter and channel. Record the match and channel in §1, the recruiter and correspondence in §8, and keep the related originals in that folder's `raw/` and outgoing materials in its `outbox/`. Preserve the existing section and item numbers.
+3. If a match spans profiles, existing folders contain multiple roles or the canonical folder is still ambiguous, leave placement to the user's decision or the approved migration plan. If the confirmed folder has no `00_master.md`, report its path and stop before writing. Handle migration of the old material separately.
 
 Keep the existing `Архив/` and historical copies intact. Apply the template's rules R1–R5 to every master.
 
@@ -152,6 +154,7 @@ What the text does not state is «не названо». Every inference is mark
 3. Verify with commands that `00_master.md` has the template header and all 13 numbered sections, `raw/` holds the source material, cited paths exist, and the set of files in `outbox/` equals the paths in §8.4. Treat an absent `outbox/` and an empty log as equal. Verify each legend heading cited in §7. Check the 300-character limit on quotes in Markdown analysis outside `raw/` and `outbox/`, counting consecutive quote lines, bare `>` and intervening blank lines as one block. The header notes `> Источник` and `> Составлено` are exempt.
 4. Verify the dated snapshot's SHA-256 against its master and check the rebuilt overview's links for the affected vacancy, including the snapshot, source references and time marks. Follow the project's checks for affected Markdown and HTML pairs.
 5. **Verify the result before committing.** Run the checks in steps 3–4 and compare the changed files with the original inputs, the profile owner's legends, and the project instructions. Confirm that the duplicate search covered both owners and completed successfully, the originals in `raw/` are verbatim, technical claims and analytics fields have supporting sources, and the required registers were updated. Use the project's convention for an unknown format when the input leaves it unspecified. Correct failed checks and rerun them before committing.
+   - Verify that each vacancy in the input has exactly one destination and one master. Confirm that distinct vacancies from the same recruiter have separate folders and all channels for the same vacancy are represented in its master.
    - **Delegated run.** Qwen hands off the proposed changes and check results before committing. The calling agent independently checks the files and original sources with commands and authorizes Qwen to commit only after verification passes. Use the shared launch instructions to resume the delegated run.
    - **Direct or fallback run.** The executing session runs the same checks against the actual files and original inputs before committing.
 6. Commit only after step 5 passes. Use `docs(budov-inbound): add <Company> <Role> analysis, contact log row and gaps` (the pattern of the last commits of the project). **No `git push`.** Do not skip pre-commit hooks.
