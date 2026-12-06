@@ -6,6 +6,8 @@ description: >-
 
 # v-check-sources
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Read-only verification of source coverage and date boundaries. Run before trusting any scan or dedup result. Never writes to masters, never invents script flags, never touches secrets directly.
 
 Read the current project `AGENTS.md`, especially «Сбор материалов для обновления вакансий».

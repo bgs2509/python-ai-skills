@@ -6,6 +6,8 @@ description: >-
 
 # /v-intake — incoming job offer analysis (ML_CAREER_2026)
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 > Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 

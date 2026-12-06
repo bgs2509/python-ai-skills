@@ -6,6 +6,8 @@ description: >-
 
 # v-update-all
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 You are an orchestrator for the ML_CAREER_2026 vacancy pipeline. This skill updates all vacancies of both tracked profiles in one run.
 
 ## 1. Read context first

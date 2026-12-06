@@ -6,6 +6,8 @@ description: >-
 
 # v-record-sent
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Record a sent vacancy reply in ML_CAREER_2026. This skill only records evidence of a message that was already sent; it never sends anything.
 
 ## Preconditions

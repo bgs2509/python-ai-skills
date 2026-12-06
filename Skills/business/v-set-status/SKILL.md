@@ -6,6 +6,8 @@ description: >-
 
 # v-set-status
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Resolve exactly one existing vacancy across all profiles before changing anything: search each profile's vacancy files for the single one the user names or the evidence points to. Zero matches or several matches mean stop and ask; never pick a candidate.
 
 Authority and writes. Treat the active project's `AGENTS.md` as the shared authority for terminology, file layout, and conflict resolution; when sources disagree, follow what `AGENTS.md` prescribes. Perform all writes in a verified separate worktree, confirming the worktree path before editing.

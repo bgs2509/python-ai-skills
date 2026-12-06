@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Accept `--spark-main` in all 22 vacancy skills to run the selected procedure through Codex Qwen with independent verification. [Shared execution rules](claude-home/codex-qwen.md#vacancy-skills-with-spark-main)
 - Add 22 canonical vacancy skills v-* (including v-intake) and update active references.
 - Preserve the [October 2026 subagent orchestration study](docs/research/subagent-orchestration/report.md) and its six supporting notes in English.
 - Link the shared agent instructions in Pi’s selected profile and install its skills. Preserve user-managed Pi instructions by skipping that profile while updating Claude Code and Codex.

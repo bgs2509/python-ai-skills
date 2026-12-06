@@ -6,6 +6,8 @@ description: >-
 
 # v-review-round
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Review one completed round in a single vacancy profile. The scope may be a recorded summary, written feedback, or an existing transcript; the goal is to extract verified evidence, not to create a call that did not occur.
 
 ## Start

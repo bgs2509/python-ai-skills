@@ -6,6 +6,8 @@ description: >-
 
 # v-handle-assessment
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Process one incoming questionnaire or take-home assignment: extract its requirements verbatim with provenance, keep raw intake separate from any draft output, verify a draft against every stated requirement, and never send, submit, or mutate anything outside the project tree. A separate new job belongs to `v-intake`; nothing is ever sent from here.
 
 Scope: analyse, prepare, or verify the assessment content itself; a bare note that an assessment arrived, with no use of or solving of its contents, belongs to v-update (receipt-only edit in the known vacancy), and v-handle-assessment drafts only on explicit request and never sends anything.

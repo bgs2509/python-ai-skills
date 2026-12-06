@@ -6,6 +6,8 @@ description: >-
 
 # v-transcribe
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Transcribe media for exactly one resolved vacancy.
 
 Execute the steps in this order. No reordering.

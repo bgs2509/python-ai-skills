@@ -6,6 +6,8 @@ description: >-
 
 # v-audit — two-way data audit (ML_CAREER_2026)
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 ## Runtime procedure
 
 1. Read the current `AGENTS.md` section «Сквозная проверка данных вакансии», both owner profiles, and the canonical role. These define the audit contract.

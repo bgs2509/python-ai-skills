@@ -6,6 +6,8 @@ description: >-
 
 # V-Research
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Narrow company, role, and conditions research for one target vacancy in ML_CAREER_2026. Collect evidence from trustworthy sources, preserve exact citations and ownership, and keep raw evidence separate from outbox content.
 
 ## Scope

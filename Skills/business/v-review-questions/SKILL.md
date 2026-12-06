@@ -6,6 +6,8 @@ description: >-
 
 # v-review-questions
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 ## Routing
 
 - Request is about **one completed round** (analysis of a single interview) → do not use this skill; route to `v-review-round`.

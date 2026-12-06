@@ -6,6 +6,8 @@ description: >-
 
 # v-prioritize
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 ## Scope
 Produce a read-only, prioritized list of confirmed next actions for ML_CAREER_2026. Answer what to do next, who is next, and in what order, using only verified project records. Do not change project state, send messages, grant or change consent, or modify external accounts.
 

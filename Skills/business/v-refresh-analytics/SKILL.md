@@ -6,6 +6,8 @@ description: >-
 
 # v-refresh-analytics
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Refresh the vacancy analytics after the confirmed vacancy masters change. Authority: the current project AGENTS.md, the sections on vacancy update and analytics; this skill sequences the refresh and adds no competing rules.
 
 ## Rules

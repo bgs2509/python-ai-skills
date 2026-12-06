@@ -6,6 +6,8 @@ description: >-
 
 # v-update
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 ## Scope
 Session is in ML_CAREER_2026 and the input is new evidence about an **existing** vacancy. A new role is never processed here: route it to `v-intake`.
 

@@ -6,6 +6,8 @@ description: >-
 
 # v-prepare-final
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Prepare for an upcoming interview with the hiring manager, the team, or a final-round interviewer — NOT a technical assessment.
 
 ## Trigger

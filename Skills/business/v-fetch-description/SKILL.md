@@ -6,6 +6,8 @@ description: >-
 
 # v-fetch-description
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Fetch the complete original description of one vacancy from the exact URL the caller supplies. The canonical role placement is provided by the caller only after the duplicate check; until it is verified, work read-only.
 
 ## Context

@@ -6,6 +6,8 @@ description: >-
 
 # Rebuild vacancy HTML snapshots
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 ## When to use
 
 Rebuild the current HTML views of the vacancy master in the `ML_CAREER_2026` project after a vacancy has been added, updated, or migrated. The active project's `AGENTS.md` is the authority for which HTML snapshots exist, their exact master paths, and their hashes.

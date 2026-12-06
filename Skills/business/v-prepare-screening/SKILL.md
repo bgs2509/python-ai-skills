@@ -6,6 +6,8 @@ description: >-
 
 # v-prepare-screening
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Prepare for an **upcoming recruiter screening call** in ML_CAREER_2026. The screening has not happened yet — keep all text in future tense; never write as if the call already took place.
 
 ## Inputs (read first)

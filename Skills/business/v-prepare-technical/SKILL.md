@@ -6,6 +6,8 @@ description: >-
 
 # v-prepare-technical
 
+For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+
 Prepare the owner for an **upcoming technical interview**. This skill does NOT handle review requests, general interview coaching, or post-interview debriefs — those are out of scope.
 
 ## Procedure
