@@ -1,4 +1,4 @@
-# Extensions of /vacancy-intake — run only when the user asks
+# Extensions of /v-intake — run only when the user asks
 
 Every extension uses facts that the owner's legends confirm. A fact absent from the legends is a question to the owner, never a claim.
 

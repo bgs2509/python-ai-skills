@@ -92,7 +92,7 @@ def test_every_client_gets_the_same_flat_inventory(tmp_path, skill_homes):
     repo = INSTALLER.parent.parent
     files = list(repo.glob("Skills/*/*/SKILL.md"))
     expected = {f.parent.name: f.parent for f in files}
-    assert len(files) == len(expected) == 50
+    assert len(files) == len(expected) == 71
     assert not list(repo.glob("*/SKILL.md"))
     for _ in range(2):
         result = run_installer(tmp_path, skill_homes[0])

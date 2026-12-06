@@ -14,7 +14,7 @@ Use the shared launch procedure for an explicitly eligible mechanical step in a 
 
 Pass the minimum inputs and a bounded output request. Use `exec --sandbox read-only` and ask the worker to return data or a draft. The calling agent verifies the response against the sources and saves or publishes the result.
 
-Start the worker only if independent work can proceed immediately. Use the calling session when there is no independent work or the runner is unavailable. If a delegated result is still pending when needed, continue locally and discard the late result. These rules cover background delegation and public lookup. The documented launch and interruption policies for `git-finish` and `vacancy-intake` govern those runs.
+Start the worker only if independent work can proceed immediately. Use the calling session when there is no independent work or the runner is unavailable. If a delegated result is still pending when needed, continue locally and discard the late result. These rules cover background delegation and public lookup. The documented launch and interruption policies for `git-finish` and `v-intake` govern those runs.
 
 Include the [token savings report](#token-savings-report) after the skill finishes whenever a Qwen attempt was started, including attempts whose result was discarded.
 

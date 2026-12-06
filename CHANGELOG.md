@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add 22 canonical vacancy skills v-* (including v-intake) and update active references.
 - Preserve the [October 2026 subagent orchestration study](docs/research/subagent-orchestration/report.md) and its six supporting notes in English.
 - Link the shared agent instructions in Pi’s selected profile and install its skills. Preserve user-managed Pi instructions by skipping that profile while updating Claude Code and Codex.
 - Document the [operator-run Orca/Pi demo in a visible, isolated window](docs/reports/orca-pi/orca-pi-visible-demo.md) and distinguish the verified bootstrap from the pending manual task acceptance.

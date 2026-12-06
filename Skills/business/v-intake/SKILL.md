@@ -1,14 +1,10 @@
 ---
-name: vacancy-intake
-description: >
-  Use when the session is in ML_CAREER_2026 and the user brings incoming job offers
-  or new evidence about an existing vacancy, including a recruiter message, vacancy text,
-  a path to a vacancy .pdf/.docx, a vacancy URL, or "new vacancy" / "новая вакансия" /
-  "новое предложение". Skip legends, résumé or LinkedIn profile text, and outgoing
-  company search. For a pitch on an already analysed vacancy, see reference.md.
+name: v-intake
+description: >-
+  Use in ML_CAREER_2026 to accept, process, or analyze a new concrete job offer that is not yet recorded in a vacancy master. This includes a recruiter message that contains only the vacancy URL: start with v-intake and use v-fetch-description within the intake. Also use for a new vacancy received as text, PDF, or DOCX. Use v-update for new evidence about an already recorded vacancy and v-check-sources for read-only collection or duplicate checks.
 ---
 
-# /vacancy-intake — incoming job offer analysis (ML_CAREER_2026)
+# /v-intake — incoming job offer analysis (ML_CAREER_2026)
 
 > Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
 > Output documents are in Russian (project language); this file is in English (repository rule).
@@ -23,6 +19,8 @@ Confirm that the delegated Qwen process has stopped before the current model wri
 
 ## Preconditions
 
+For discovery or duplicate checking only, do not archive or create any vacancy. Follow `v-check-sources` and report the candidates.
+
 1. `docs/owners/` exists in the working directory. If not, stop: this is not ML_CAREER_2026.
 2. **Owner of the profile:** default `docs/owners/2026-10-budov/`. The archive owner (`2026-08-gennady-archive`) only when the user says so. Facts of one owner's legends never confirm the other's (`AGENTS.md`, «Несколько владельцев профилей»).
 
@@ -34,7 +32,7 @@ Separate: recruiter message / vacancy text / the owner's own reply / **restateme
 
 Identify each distinct vacancy in the input before choosing destinations. Complete step 2 for all vacancies in the input before writing. Run steps 3–8 for each confirmed vacancy. If one message covers several vacancies, preserve a verbatim copy in each relevant `raw/` and cite the relevant lines in each master. Market research or a contact without a concrete vacancy gets no folder under `inbound_offers/`.
 
-If a concrete vacancy has only a recruiter's letter, get the full text: the vacancy URL, a `.pdf` (`pdftotext -layout`), a `.docx`. Do not log in to LinkedIn and do not construct profile addresses (`docs/shared/linkedin_guide/07_people_search_safety.md`). Text unavailable → say so and ask.
+When a concrete vacancy arrives only as a recruiter's letter (or other short message) and the full text is needed, invoke the `v-fetch-description` skill and follow its rules. Retrieval is read-only: the exact recruiter link is fetched as-is; there is no login to LinkedIn. The original source is archived into `raw/` only after the duplicate check passes and the role folder is confirmed. If the full original cannot be obtained, record the open alert in §11.2 only after the vacancy folder is confirmed. While placement is unresolved, report it without writing with the exact wording required by the authoritative AGENTS.md rules, then continue collecting the facts that do not depend on the full text.
 
 ### 2. Duplicate alarm — before anything is written
 
@@ -148,6 +146,8 @@ Record the decision and its technical basis in §11 using the assessment in §7.
 What the text does not state is «не названо». Every inference is marked «вывод, не факт из текста».
 
 ### 8. Records and commit
+
+Execution scope for the steps in this section. Direct intake executes all steps 1-6, including normal verification and update. In caller mode, only verified items are applied inside v-intake: verified primary materials, contact facts, the master record, and other direct records (not shared analytics) are applied and independently checked here (steps 1 and 3). Steps 2 and 4, covering shared analytics and the derived builds, snapshot, and overview checks, must NOT run inside this batch intake: they are deferred to v-update-all, which also owns the eventual commit gate (step 6); step 6 must likewise not run inside this batch intake. The handoff to v-update-all explicitly lists the changed paths, their dependencies, and the pending checks. The existing duplicate alarm behavior is unchanged; when intake is ambiguous, no files are written. Verification and hooks are never bypassed in either mode.
 
 1. Apply «Порядок обновления вакансии» in the project `AGENTS.md` for contact records, the owner's index, affected preparation and reference materials, and analytics based on §13. Record a new contact on the day it happened. Update existing entries when the contact or vacancy is already recorded.
 2. On creation and after each update of the master, create or refresh its dated full HTML snapshot under `site/public/` as specified in the project `AGENTS.md`. Before updating a same-day snapshot, verify that it belongs to the same vacancy. Preserve prior dated snapshots and rebuild the vacancy overview as the project requires.
