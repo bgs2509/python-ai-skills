@@ -198,3 +198,16 @@ The baseline shared files occupy 69,366 bytes. The vacancy skill files occupy 87
    - Check loading and routing in the installed Codex, Claude Code and Pi clients where the relevant Codex provider and tools are available. Record separately which client cases ran and which are blocked by actual tool or provider availability.
 4. Run `make test` and `git diff --check`. Compare the full diff to the 25-file inventory and common routing files. Confirm the scope remains skill text and settings. Report the verified model and effort, fallback behavior, and relevant test limits.
 5. Stage the reviewed rollout files and commit once the common rules and all 25 consumers are consistent. Use `docs(skill-routing): unify vacancy and git execution modes` with the normal pre-commit hooks. Verify the working tree and the commit. Publishing follows the repository's Git push authorization rules.
+
+---
+
+## Execution record (2026-12-08)
+
+All four phases completed on branch `docs/branch-skill-execution-modes` before this record:
+
+- Phase 1 — shared entry point and `skill_execution_modes` registry added; JSON validity and `test_model_run.py` passed (commit `546c3a3` plan, implemented in `4699d2c`).
+- Phase 2 — all 22 vacancy manifests connected to the shared entry point; validator run per manifest.
+- Phase 3 — the three Git skills connected, `git-finish` wait/recovery section made executor-neutral; migration documented in `CHANGELOG.md`.
+- Phase 4 — static coverage check passed for all 25 manifests; `make test` on the exact rollout tree: 885 passed, 11 skipped. Fresh Codex session verified the invocation matrix: default, `fast`/`gpt-6-luna` low, `balanced`/`gpt-6.2-sol` medium, `local`/`qwen38-flash-next-medium`, an explicit cloud effort override, and the invalid-arguments diagnostics. On mixed synthetic fixtures: the overlap alert preceded the write, ambiguous placement stayed paused, fallback preserved one completed write, `git-branch` asked confirmation, and `git-finish --no-push` succeeded with the uppercase verdict. Client checks: Pi loaded the candidate and validated flags; Claude Code OAuth was expired and the `local`-mode selection of Qwen `xhigh` was confirmed, though its full report exceeded the test timeout.
+
+No Beads issue belongs to this task. Commit: `docs(skill-routing): unify vacancy and git execution modes` (`4699d2c`).
