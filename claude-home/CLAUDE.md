@@ -9,11 +9,9 @@
 - Workflow, approval, naming, terminology, and verification requirements apply in every client. `PreToolUse`, `UserPromptSubmit`, `Stop`, `EnterWorktree`, Claude hook scripts, and Claude `Agent`/team settings describe Claude Code mechanics; they do not install equivalent controls in Pi or Codex. Codex `[features]` refers to Codex only. Git hooks belong to the checkout, not the client.
 - In Pi, resolve shared skills and resources through the files installed for the active profile, not by assuming `~/.claude` is mounted. Read the target project's instructions and glossary; use the shared principles when planning, implementing, and reviewing. Use RTK only explicitly, and record acceptance evidence from unfiltered commands.
 
-## Git Finish routing
+## Skill execution modes
 
-**Rule:** For every `git-finish` invocation, read and follow the [shared Codex Qwen launch instructions](codex-qwen.md). Resolve the global instructions file's symlink before following the relative link.
-
-Pass the current session's repository or worktree, work inventory, and user-supplied flags. If the required runner, model, or effort is unavailable, stop and report the blocker using the skill's final reporting format. Switch executors only if the user explicitly directs it.
+**Rule:** Starting any `v-*` or `git-*` skill uses the [shared skill execution modes](codex-qwen.md#skill-execution-modes). Resolve the global instructions file's symlink before following the relative link. This procedure takes precedence over role-based delegation for these invocations. Each skill supplies its existing scope, approval, verification and reporting rules.
 
 ## Language
 
@@ -256,7 +254,7 @@ Real secrets in any of these files = policy violation regardless of name.
 
 **Rule:** Delegate to another pool by role, not by a hand-built command: `~/.claude/scripts/model-run.sh --role <planner|executor|researcher|reviewer|batch> --task <file> --out <file>`, called by path as its own Bash command (only that form matches `sandbox.excludedCommands`). The Agent tool reaches Anthropic models only.
 
-**Rule:** Model names, efforts, timeouts, fallback order, tier and work-type mappings live only in `~/.claude/model-registry.json` (`roles`, `tiers`, `agent_work_types`) — never restate them. Journal: `~/.claude/scripts/model-stats.py`; spend per skill: `~/.claude/scripts/skill-stats.py`.
+**Rule:** Model names, efforts, timeouts, fallback order, tier and work-type mappings live only in `~/.claude/model-registry.json` (`roles`, `tiers`, `agent_work_types`, `skill_execution_modes`) — never restate them. Journal: `~/.claude/scripts/model-stats.py`; spend per skill: `~/.claude/scripts/skill-stats.py`.
 
 **Rule:** Delegation does NOT relax Trust = 0 %: run the validator/tests yourself on whatever another pool produced. Full text (`claude-glm` tier remapping, pool limits, orchestrator choice): `~/.claude/CLAUDE-APPENDIX.md` → "Model Routing — full text".
 

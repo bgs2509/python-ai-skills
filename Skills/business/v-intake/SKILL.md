@@ -6,18 +6,10 @@ description: >-
 
 # /v-intake — incoming job offer analysis (ML_CAREER_2026)
 
-For `--spark-main`, resolve this skill's installed symlink and follow the [shared Qwen execution rules](../../../claude-home/codex-qwen.md#vacancy-skills-with-spark-main) before executing this skill.
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 > Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
 > Output documents are in Russian (project language); this file is in English (repository rule).
-
-## Required runner
-
-Before each invocation, read and follow the [shared Codex Qwen launch instructions](../../../claude-home/codex-qwen.md). Resolve the installed skill's symlink before following the relative link.
-
-For a delegated run, pass the active project worktree, the original inputs, and the applicable project instructions. If Qwen fails to start, the required model or effort is unavailable, or Qwen is too slow, continue with the current model. Switch early enough to meet any user deadline. Treat repeated connection failures or two consecutive normal progress checks without substantive progress as too slow.
-
-Confirm that the delegated Qwen process has stopped before the current model writes. Inspect the worktree and any existing local commits, then continue from verified progress. The duplicate alarm and all pre-commit checks still apply.
 
 ## Preconditions
 
@@ -83,7 +75,7 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
 2. Confirm people and organizations from the sources. A shared display name or similar company spelling without corroboration is a possible match: mark it unconfirmed and explain what is missing. Use verified aliases or identifiers when available. Skip unknown values as matching keys and distinguish unrelated mentions from recorded contacts.
 3. Display **«ТРЕВОГА: совпадение между профилями»** in the user-facing chat before writing the matched vacancy or preparing a reply for it. For each match, give the matched name and category, both profile names, vacancy and contact dates, full roles and requisition IDs when known, recruiters, employers, agencies and clients where named, channels, and sources on both sides. State what matches, what differs, and whether the two vacancies are distinct or their identity is unresolved. Report each category that matched. If any fact is missing, say so without inferring it.
 4. Apply the separate duplicate rule above to placement and writes. If the role is ambiguous or the same vacancy belongs to another profile, show «ТРЕВОГА: возможный дубликат» first, then the overlap alert, and stop as required by that rule. A confirmed match of people or companies across distinct vacancies triggers the overlap alert and leaves the authorized intake or update available.
-5. For a delegated or batch run, return the full alert with source links or exact paths to the calling agent before the write phase for the affected vacancy. The calling agent displays it in chat, then resumes the authorized write phase and includes the alert in the final report. Confirmed distinct roles require no additional user approval for this handoff. A note in the master, artifact, or worker log is insufficient.
+5. For a delegated or batch run, return the full alert with source links or exact paths to the calling session before writing the affected vacancy or preparing its reply. The calling session displays it in the original chat, then resumes the authorized work and includes the alert in the final report. Confirmed distinct roles require no additional user approval for this handoff. A note in the master, artifact, or worker log is insufficient.
 
 ### 3. Stop-list and contact log
 
@@ -165,7 +157,7 @@ Execution scope for the steps in this section. Direct intake executes all steps 
 4. Verify the dated snapshot's SHA-256 against its master and check the rebuilt overview's links for the affected vacancy, including the snapshot, source references and time marks. Follow the project's checks for affected Markdown and HTML pairs.
 5. **Verify the result before committing.** Run the checks in steps 3–4 and compare the changed files with the original inputs, the profile owner's legends, and the project instructions. Confirm that the duplicate search covered both owners and completed successfully, the originals in `raw/` are verbatim, technical claims and analytics fields have supporting sources, and the required registers were updated. Use the project's convention for an unknown format when the input leaves it unspecified. Correct failed checks and rerun them before committing.
    - Verify that each vacancy in the input has exactly one destination and one master. Confirm that distinct vacancies from the same recruiter have separate folders and all channels for the same vacancy are represented in its master.
-   - **Delegated run.** Qwen hands off the proposed changes and check results before committing. The calling agent independently checks the files and original sources with commands and authorizes Qwen to commit only after verification passes. Use the shared launch instructions to resume the delegated run.
+   - **Delegated run.** The delegated executor hands off the proposed changes and check results before committing. The calling session independently checks the files and original sources with commands and authorizes the commit only after verification passes. Use the shared execution rules to resume the delegated run.
    - **Direct or fallback run.** The executing session runs the same checks against the actual files and original inputs before committing.
 6. Commit only after step 5 passes. Use `docs(budov-inbound): add <Company> <Role> analysis, contact log row and gaps` (the pattern of the last commits of the project). **No `git push`.** Do not skip pre-commit hooks.
 

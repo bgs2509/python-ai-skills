@@ -13,6 +13,8 @@ argument-hint: "[--all to skip interactive classification]"
 
 # /git-commit — Interactive Smart Commit
 
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+
 > Analyze uncommitted files, classify, group into logical commits, commit with detailed messages.
 
 ## Phase 1: Collect Data
