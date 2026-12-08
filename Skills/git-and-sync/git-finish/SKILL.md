@@ -14,17 +14,19 @@ argument-hint: "[--base <branch> to override detection] [--no-push to stop after
 
 # /git-finish — Close the work of the current session
 
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+
 > **Docs and plans → merge → delete → push → verdict.** Docs and plans always run, and
 > always first. The verdict is always the last line.
 > Worker/utility skill: it does NOT auto-transition to other skills.
 
 ## The two guarantees
 
-1. **Phase 1 runs under any conditions.** Base branch, detached HEAD, dirty tree, not a
-   git repository at all, any flag — the documentation and the plans are brought up to
-   date before anything else is looked at. No precondition, flag or later stop condition
-   skips it. A session that ends with stale plans leaves the next session to act on a
-   description of work that no longer matches the code.
+1. **Phase 1 runs first once the invocation arguments are accepted.** Bring the
+   documentation and plans up to date on the base branch, in detached HEAD, with a dirty
+   tree, outside Git, and with any accepted flags. Repository state and later stop
+   conditions never skip this phase. A session that ends with stale plans leaves the
+   next session to act on a description of work that no longer matches the code.
 2. **The run ends with an uppercase verdict** (Phase 6) — on success AND on every stop.
    A run that stops without a verdict looks the same as a run that was cut off.
 
@@ -37,30 +39,26 @@ work branch first inverts this: the remote gains a branch that must be deleted l
 a half-finished branch on the remote is what other machines will pull.
 
 **Calling this skill IS the explicit push authorization** the global Git Push Policy
-requires. Nothing else in this skill grants it: `--no-push` stops before Phase 5, and a
-failure in any earlier phase stops the run with nothing pushed.
+requires for the base-branch push. Remote branch deletion requires separate approval.
+`--no-push` skips both push operations. Apply these rules with every executor.
 
-## Waiting for the routed Qwen run
+## Waiting for delegated execution and recovering from failure
 
-For the caller, follow the global Git Finish routing rule and read the
-[shared Codex Qwen launch instructions](../../../claude-home/codex-qwen.md).
-Resolve the installed skill's symlink before following the relative link.
-For a delegated run, use a process you can poll while it runs. Keep sanitized command
-start and completion events, exit codes, retry messages, and the reason reported for
-each error. Keep the final agent message and the `turn.completed` or `turn.failed` event.
+Use a process the calling session can poll while it runs. Keep sanitized command start
+and completion events, exit codes, retry messages, and the reason reported for each
+error. Keep the final agent message and the `turn.completed` or `turn.failed` event.
 
-1. **Wait for the process to finish.** Use short polling intervals without a caller-imposed
-   overall timeout. If output is quiet or Codex reports a retryable error while the process
-   is alive, keep polling the same process.
-2. **Verify the result.** Require `turn.completed`, a successful process exit, the Phase 6
-   success verdict as the final line, and an independent check of the Git result before
-   reporting success. Relay a Phase 6 stop verdict that appears as the final line.
-3. **Check state after an interruption.** If the process fails or any required completion
-   evidence is missing, check the repository after the process has stopped. Check the
-   remote too if a push may have started. Resume only outstanding authorized steps
-   through the required runner once you can identify them from the observed state.
-   Otherwise report the last confirmed phase and the reason for stopping, then end with
-   the Phase 6 stop verdict.
+1. **Monitor the process.** Poll at short intervals and honor any deadline the user
+   supplied. Follow the shared recovery procedure for quiet runs and retryable failures.
+2. **Verify the result.** A completed workflow requires `turn.completed`, a successful
+   process exit, and a Phase 6 verdict as the final line. Before reporting a success
+   verdict, independently verify the Git result. Relay a verified workflow stop with
+   its Phase 6 stop verdict.
+3. **Recover from an execution failure.** Follow the shared takeover rule when the
+   executor is unavailable, the run fails, or the required completion evidence is
+   missing. Confirm the process stopped and check the repository. Check the remote
+   if a push may have started. If recovery is blocked, report the last confirmed
+   phase and the reason, then end with the Phase 6 stop verdict.
 
 ## Phase 1: Documentation and plans (ALWAYS, FIRST)
 
@@ -264,8 +262,8 @@ behind while the run reported success.
 3. `git branch -d <branch>` — lowercase `-d` only. It refuses anything unmerged, which
    is the safety check. A refusal means the merge did not land — investigate, never
    reach for `-D`.
-4. Branch also on the remote → deleting it there is a push. Ask first, then
-   `git push origin --delete <branch>`.
+4. If the branch exists on the remote and `--no-push` is absent, ask for approval to
+   delete it there. After approval, run `git push origin --delete <branch>`.
 
 ## Phase 5: Push, last (modes `branch` and `base`)
 
@@ -290,8 +288,9 @@ remote moved; force-pushing is never this skill's decision.
 
 ## Phase 6: Verdict (ALWAYS, LAST)
 
-Close the final message with a short summary (numbered: docs and plans updated, merge,
-deletion, push with the verified hash, what remains in bd). The agent presenting the result
+Close the final message with a short numbered summary covering docs and plans updated,
+merge, deletion, push with the verified hash, and remaining bd work. Include the
+execution details required by the shared procedure. The agent presenting the result
 to the user includes the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report)
 immediately before the verdict on success and on any stop. The verdict is the very last
 line, in uppercase, in the user's language (Russian for this user):

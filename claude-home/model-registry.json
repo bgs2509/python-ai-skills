@@ -14,6 +14,30 @@
   "source": "docs/research/model-passports-2026-09.md; gpt-6.x entries: Codex catalog ~/.codex/models_cache.json (client 0.163.0, fetched 2026-10-30), unmeasured. KNOWN DISCREPANCY, not changed: context_tokens of the gpt-5.6 entries is 1050000, the catalog says context_window 272000 (max_context_window 872000).",
   "capabilities_source": "bd python-ai-skills-2fu comment 2026-09-24: real runs of all ten models, web search checked by a live PyPI query.",
 
+  "skill_execution_modes": {
+    "default": {
+      "executor": "session"
+    },
+    "fast": {
+      "executor": "codex",
+      "model_provider": "openai",
+      "model_arg": "gpt-6-luna",
+      "effort": "low"
+    },
+    "balanced": {
+      "executor": "codex",
+      "model_provider": "openai",
+      "model_arg": "gpt-6.2-sol",
+      "effort": "medium"
+    },
+    "local": {
+      "executor": "codex",
+      "profile": "spark-qwen",
+      "model_provider": "spark-qwen",
+      "effort": "medium"
+    }
+  },
+
   "roles": {
     "planner": {
       "purpose": "Design, research, architecture, contracts, review. Quality outranks cost.",

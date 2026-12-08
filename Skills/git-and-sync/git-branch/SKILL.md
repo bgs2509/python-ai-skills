@@ -16,6 +16,8 @@ argument-hint: "[--report to diagnose only, never delete] [--stale-days N (defau
 
 # /git-branch — Branch Triage & Cleanup
 
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+
 > Find every branch, classify what to do with each, and delete safely — after confirmation.
 > **Report-first, destructive-last.** This skill is a worker/utility: it does NOT auto-transition to other skills.
 
