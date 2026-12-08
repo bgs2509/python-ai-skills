@@ -26,6 +26,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Require detailed chat alerts when the same recruiter, employer, or recruiting agency appears across vacancy profiles, including distinct vacancies. Carry alerts through discovery, updates, batch reporting, and reply drafting. [Vacancy intake alert](Skills/business/v-intake/SKILL.md#cross-profile-overlap-alert)
 - Enforce one folder and one master per vacancy in `vacancy-intake`. Route each confirmed role independently and retain all recruiters and channels for a vacancy in its existing folder.
 - Show one [token savings report](claude-home/codex-qwen.md#token-savings-report) after each skill that routes work through Codex Qwen. Keep the uppercase `git-finish` verdict as the last line.
 - Allow background Codex Qwen delegation for mechanical steps in six skills and independent public web lookup. Keep audits, reviews, research analysis, and planning in the calling workflow. [Routing instructions](claude-home/codex-qwen.md#background-delegation)

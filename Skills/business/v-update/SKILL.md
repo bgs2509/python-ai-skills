@@ -14,7 +14,8 @@ Session is in ML_CAREER_2026 and the input is new evidence about an **existing**
 ## Resolve one target
 1. Resolve **exactly one** requisition and **exactly one** profile according to the active project's `AGENTS.md`.
 2. Identify the role beyond company + title: use the requisition identity and role details defined in `AGENTS.md` (team, level, recruiter thread).
-3. Ambiguous match → stop before any write and ask.
+3. When evidence introduces or changes a recruiter, employer or company represented by the recruiter, apply [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) before writing. Retain the alert in the caller handoff.
+4. Ambiguous match → stop before any write and ask.
 
 ## Source precedence
 - Never invent precedence. Defer to `AGENTS.md` → «Приоритет источников при расхождении сведений о вакансии».

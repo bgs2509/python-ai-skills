@@ -22,7 +22,9 @@ Read the current project `AGENTS.md`, especially «Сбор материалов
 
 4. **Metadata preservation.** Keep labels, evidence links, dates, and attachments for every candidate. De-duplicate by Message-ID for email candidates and by export ID for non-email candidates.
 
-5. **Report.** Per source, state coverage (scanned / partial / inaccessible), the verified date window, and every ambiguous candidate for human decision.
+5. **Cross-profile matches.** When reviewing vacancy candidates, apply only the read-only search and chat reporting rules from [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert). Include any detailed alert in the caller handoff.
+
+6. **Report.** Per source, state coverage (scanned / partial / inaccessible), the verified date window, and every ambiguous candidate for human decision.
 
 ## Collection for the caller
 

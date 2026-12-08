@@ -24,6 +24,8 @@ Run v-check-sources for every available source: email including the archive, cal
 Reuse existing artifacts and confirmations. Route ambiguous duplicates to the unresolved set instead of creating or dropping them. Never invent a status. Never send anything anywhere.
 
 ## 4. Leaf step contract
+Display every [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) reported by discovery, intake or update in the user-facing chat before writing the affected vacancy, and include the detailed evidence for each match in the final report. Group repeat findings about the same match across steps. A confirmed overlap across distinct roles is reportable even when both placements are resolved.
+
 Each leaf step performs local writes only and returns the dependencies it produced (paths, artifacts, confirmations). Defer redundant builds: do not rebuild anything a later consolidated step rebuilds anyway.
 
 ## 5. Rebuild and verify, strictly in order

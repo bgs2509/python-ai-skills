@@ -14,7 +14,7 @@ For `--spark-main`, resolve this skill's installed symlink and follow the [share
 
 1. **Read the project `AGENTS.md`** first and follow its rules for this project.
 2. **Confirm the vacancy identity:** resolve the single existing vacancy the reply concerns (by its master record or an unambiguous reference from the user). If more than one vacancy could match, ask instead of guessing.
-3. **Verify the worktree** for the vacancy project is the verified isolated project worktree before writing anything.
+3. **Check both profiles** against the contact log and records. Apply [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) before composing the draft. Verify that the vacancy project is in its isolated worktree before writing anything.
 4. **Compose the draft using only approved sources:** role facts and the owner's approved legends. Every factual claim in the draft (dates, numbers, technologies, experience) must trace to these sources.
 5. **Check duplicates:** check for a draft for the same source message and material; do not overwrite an accepted or sent draft.
 6. **Write one marked draft** into `outbox/` (one file, marked as a draft). Do not send anything and do not change any `sent` status or marker.

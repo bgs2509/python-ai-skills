@@ -38,7 +38,7 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
 
 ### 2. Duplicate alarm — before anything is written
 
-1. Take keys from each vacancy: client or company, recruiter name, platform, vacancy URL or ID, 3–5 distinctive requirement phrases.
+1. Take keys from each vacancy: recruiter name, employer, recruiting agency or other represented company, end client, platform, vacancy URL or ID, and 3–5 distinctive requirement phrases. Keep company roles separate.
 2. From the project root, search every owner's `00_master.md`, surviving top-level `01_vacancy.md` and `03_recruiter_contact.md`, and textual material under each offer's `raw/`, together with the shared contact and keyword records. Replace the sample keys with the actual nonempty keys. Search literal strings so punctuation in a name, URL or ID keeps its meaning.
 
    ```bash
@@ -69,13 +69,21 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
    ```
 
    Exit status `0` means there are candidate files to read. Status `1` means there were no literal hits. For any other status, report the discovery or read error and stop before writing, even if some files matched. Read the returned files, identify the matching keys and group the vacancy sources by offer. Report qualifying mentions in passing too, so the user can decide.
-3. Treat matches on client, recruiter, URL or ID, or on at least half of the requirement phrases as candidates to review. Resolve the identity of the vacancy independently of the recruiter. Use the client's requisition ID, the official posting or evidence that the client, duties and hiring process match. Distinct confirmed requisitions or hiring processes are handled as separate vacancies. Reuse an existing vacancy folder once the match and owner are established.
+3. Treat matches on the client, employer, recruiting agency, recruiter, URL or ID, or on at least half of the requirement phrases as candidates to review. Resolve the identity of the vacancy independently of the recruiter. Use the client's requisition ID, the official posting or evidence that the client, duties and hiring process match. Distinct confirmed requisitions or hiring processes are handled as separate vacancies. Reuse an existing vacancy folder once the match and owner are established.
 4. If the vacancy identity is unresolved or a confirmed match belongs to another profile, print this block first and **stop**:
    - `ТРЕВОГА: возможный дубликат`;
    - for each match: the file path, the keys that matched, same owner or other owner;
    - what is identical and what differs (vacancy text, recruiter, client, date).
-   Create no folder, add no row to `contacts_log.md`, draft no reply. Continue after the user resolves the identity or placement. Keep the profile owners' material separate.
+   Report any [cross-profile overlap](#cross-profile-overlap-alert) before stopping. Create no folder, add no row to `contacts_log.md`, draft no reply. Continue after the user resolves the identity or placement. Keep the profile owners' material separate.
 5. In `00_master.md` §1.3.1, record the outcome and its basis once step 4 establishes the destination. For a search without candidates, record «Совпадений нет (проверено <дата>, <N> файлов)». For a confirmed match or a confirmed distinct vacancy among the candidates, record the reason. Record the user's resolution there when an alarm was raised.
+
+#### Cross-profile overlap alert
+
+1. Use the vacancy search results from this step and check the contact log for both profiles. Match independently on (a) the same recruiter, (b) the same employer, or (c) the same recruiting agency or other company the recruiter represents. Check active, paused, closed and archived records. Any one confirmed match across profiles triggers the alert even when the vacancy, client, date, requisition or contact channel differs. An end client counts as an employer only when the evidence establishes that role. Distinguish an employer from a company the recruiter represents and identify each company's role on each side.
+2. Confirm people and organizations from the sources. A shared display name or similar company spelling without corroboration is a possible match: mark it unconfirmed and explain what is missing. Use verified aliases or identifiers when available. Skip unknown values as matching keys and distinguish unrelated mentions from recorded contacts.
+3. Display **«ТРЕВОГА: совпадение между профилями»** in the user-facing chat before writing the matched vacancy or preparing a reply for it. For each match, give the matched name and category, both profile names, vacancy and contact dates, full roles and requisition IDs when known, recruiters, employers, agencies and clients where named, channels, and sources on both sides. State what matches, what differs, and whether the two vacancies are distinct or their identity is unresolved. Report each category that matched. If any fact is missing, say so without inferring it.
+4. Apply the separate duplicate rule above to placement and writes. If the role is ambiguous or the same vacancy belongs to another profile, show «ТРЕВОГА: возможный дубликат» first, then the overlap alert, and stop as required by that rule. A confirmed match of people or companies across distinct vacancies triggers the overlap alert and leaves the authorized intake or update available.
+5. For a delegated or batch run, return the full alert with source links or exact paths to the calling agent before the write phase for the affected vacancy. The calling agent displays it in chat, then resumes the authorized write phase and includes the alert in the final report. Confirmed distinct roles require no additional user approval for this handoff. A note in the master, artifact, or worker log is insufficient.
 
 ### 3. Stop-list and contact log
 
@@ -138,7 +146,7 @@ Record the decision and its technical basis in §11 using the assessment in §7.
 
 ### 7. Answer to the user (Russian, in this order)
 
-1. Duplicate check result.
+1. Duplicate check result and any cross-profile overlap alert, including when the roles are distinct.
 2. Conditions: location, pay, contract type, visa, time zone — with the conversions from step 4 (Turkish time, euro per month at 160 hours), original values beside them.
 3. Client and recruiting company: size, place, main services.
 4. The work itself.
