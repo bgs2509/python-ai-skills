@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Document the [implementation plan for Git branch and worktree cleanup](docs/superpowers/plans/20261209-git-worktree-lifecycle-plan.md).
 - Document the [implementation plan for shared vacancy and Git skill execution modes](docs/superpowers/plans/2026-12-08-skill-execution-modes-plan.md).
 - Add `default`, `fast`, `balanced`, and `local` execution modes to 22 vacancy skills and three Git skills. Omit the mode or use `--mode=default` to inherit the calling session's model and effort. Use `--effort=<level>` with the other modes for a one-invocation override. [Shared skill execution modes](claude-home/codex-qwen.md#skill-execution-modes)
 - Add 22 canonical vacancy skills v-* (including v-intake) and update active references.
