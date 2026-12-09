@@ -1,6 +1,6 @@
 # python-ai-skills
 
-A collection of 50 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
+A collection of 71 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
 
 The completed Orca/Pi experiment used a separate desktop profile. Its [project materials](docs/reports/orca-pi/) include the [manual visible-window demo](docs/reports/orca-pi/orca-pi-visible-demo.md) and the [host transport runbook](docs/reports/orca-pi/orca-pi-host-transport.md).
 
@@ -207,7 +207,7 @@ Using python-ai-skills provides:
 - **Automated test generation** — pytest tests following AAA pattern with coverage targets
 - **Full documentation trail** — every task produces TASK, REQ, PLAN, CHANGELOG entry, and Completion Report
 - **Compliance audit** — post-hoc verification that all pipeline phases were followed correctly
-- **Knowledge codification** — 50 skills encode best practices (SOLID, OWASP, DDD, GRACE) as reusable, versionable artifacts
+- **Knowledge codification** — 71 skills encode best practices (SOLID, OWASP, DDD, GRACE) as reusable, versionable artifacts
 - **Gated workflow** — mandatory approvals at requirements and plan stages prevent wasted implementation effort
 
 ## License

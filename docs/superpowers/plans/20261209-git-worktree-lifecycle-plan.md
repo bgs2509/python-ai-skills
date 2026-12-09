@@ -84,3 +84,10 @@
 - The December scenario reports every stage branch, including when invoked from the base branch after changes were brought over with `git cherry-pick`.
 - A branch associated with another active task, a worktree with unsaved changes, or a branch that changed after preflight is preserved.
 - Explicitly authorized cleanup is repeatable and its final report matches Git.
+
+## Execution record — December 9, 2026
+
+- Commit `f13e4f0` implemented the shared inventory, both Git skills, and the managed coordinator handoffs. Beads issue `python-ai-skills-68z` is closed.
+- The local suite passed 893 tests with 11 tests skipped. Disposable Git repositories verified cleanup of a clean merged branch, retention of a cherry-picked branch pending explicit force approval, and retention of a worktree with local edits.
+- Read-only inspection of `tg-video-downloader` found 18 branches in linked worktrees and no run inventory for those checkouts. Branch refs and worktree registrations matched before and after the inspection.
+- Verification of delegated completion in `balanced` mode remains open in `python-ai-skills-zal`. Both disposable read-only attempts timed out before producing a final report.
