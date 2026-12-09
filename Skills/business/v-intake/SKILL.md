@@ -30,7 +30,7 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
 
 ### 2. Duplicate alarm — before anything is written
 
-1. Take keys from each vacancy: recruiter name, employer, recruiting agency or other represented company, end client, platform, vacancy URL or ID, and 3–5 distinctive requirement phrases. Keep company roles separate.
+1. Take keys from each vacancy: recruiter name, employer, recruiting agency or other represented company, end client, platform, vacancy URL or ID, and 3–5 distinctive requirement phrases. Keep company roles separate. Read the project’s `docs/shared/vacancy_spammers.md` and check each identified employer, recruiting agency or other represented company, and end client against its names and aliases independently. Verify ambiguous short names against the vacancy source or a company identifier. Record unknown companies or an unavailable list as unchecked. A list match is informational and does not establish a duplicate or change the vacancy status.
 2. From the project root, search every owner's `00_master.md`, surviving top-level `01_vacancy.md` and `03_recruiter_contact.md`, and textual material under each offer's `raw/`, together with the shared contact and keyword records. Replace the sample keys with the actual nonempty keys. Search literal strings so punctuation in a name, URL or ID keeps its meaning.
 
    ```bash
@@ -66,7 +66,7 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
    - `ТРЕВОГА: возможный дубликат`;
    - for each match: the file path, the keys that matched, same owner or other owner;
    - what is identical and what differs (vacancy text, recruiter, client, date).
-   Report any [cross-profile overlap](#cross-profile-overlap-alert) before stopping. Create no folder, add no row to `contacts_log.md`, draft no reply. Continue after the user resolves the identity or placement. Keep the profile owners' material separate.
+   Before stopping, report any [cross-profile overlap](#cross-profile-overlap-alert) and the vacancy-spammer list notices required in step 7. Create no folder, add no row to `contacts_log.md`, draft no reply. Continue after the user resolves the identity or placement. Keep the profile owners' material separate.
 5. In `00_master.md` §1.3.1, record the outcome and its basis once step 4 establishes the destination. For a search without candidates, record «Совпадений нет (проверено <дата>, <N> файлов)». For a confirmed match or a confirmed distinct vacancy among the candidates, record the reason. Record the user's resolution there when an alarm was raised.
 
 #### Cross-profile overlap alert
@@ -81,7 +81,7 @@ When a concrete vacancy arrives only as a recruiter's letter (or other short mes
 
 The stop-list is the only filter that can close a vacancy at once (`AGENTS.md`, «Стоп-лист»). Check the client, the recruiter's employer and `docs/shared/contacts_log.md`. Client not named → write «заказчик не назван, проверить нельзя».
 
-For a new vacancy, follow «Проверка связей компании с Украиной и сведений о помощи в связи с конфликтом» in the project `AGENTS.md` before proceeding to step 4. Use its reporting and outreach rules. Record the stop-list and contact checks in §2.7 and the company check in §3.
+For a new vacancy, follow «Проверка связей компании с Украиной и сведений о помощи в связи с конфликтом» in the project `AGENTS.md` before proceeding to step 4. Use its reporting and outreach rules. Record the stop-list, contact log and vacancy-spammer list results separately in §2.7. For a list match, identify the company, its role in the vacancy, and the supporting list entry. Record the company check in §3.
 
 ### 4. Folder
 
@@ -138,7 +138,7 @@ Record the decision and its technical basis in §11 using the assessment in §7.
 
 ### 7. Answer to the user (Russian, in this order)
 
-1. Duplicate check result and any cross-profile overlap alert, including when the roles are distinct.
+1. Duplicate check result and any cross-profile overlap alert, including when the roles are distinct. Then show **«Компания в списке спамеров вакансиями»** for each confirmed list match, with the company’s role and a link to the list entry. Report an unavailable list explicitly. In caller mode include this result in the handoff so the caller reports it in the original chat.
 2. Conditions: location, pay, contract type, visa, time zone — with the conversions from step 4 (Turkish time, euro per month at 160 hours), original values beside them.
 3. Client and recruiting company: size, place, main services.
 4. The work itself.
