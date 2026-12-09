@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Track worktrees assigned to a run and share verified branch, worktree, and integration evidence between the Git skills. [`git-finish`](Skills/git-and-sync/git-finish/SKILL.md) reconciles the run inventory, and [`git-branch`](Skills/git-and-sync/git-branch/SKILL.md) reports worktree ownership separately from the checkout and recognizes equivalent changes with different commit IDs. [Shared worktree procedure](claude-home/worktree-lifecycle.md)
 - Document the [implementation plan for Git branch and worktree cleanup](docs/superpowers/plans/20261209-git-worktree-lifecycle-plan.md).
 - Document the [implementation plan for shared vacancy and Git skill execution modes](docs/superpowers/plans/2026-12-08-skill-execution-modes-plan.md).
 - Add `default`, `fast`, `balanced`, and `local` execution modes to 22 vacancy skills and three Git skills. Omit the mode or use `--mode=default` to inherit the calling session's model and effort. Use `--effort=<level>` with the other modes for a one-invocation override. [Shared skill execution modes](claude-home/codex-qwen.md#skill-execution-modes)

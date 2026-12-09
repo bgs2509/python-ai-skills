@@ -72,6 +72,8 @@
 
 **Rule:** The full rule text for GRACE principles, Plan Sizing (context-window budget), the Documentation SSoT table and drift resolution, semantic markup, the logging convention and the rules for modifications lives in `~/.claude/CLAUDE-APPENDIX.md` → "Dev-project rules". Read that section before any change to source or test files in a dev project, before planning a phase, and before writing or editing a MODULE_CONTRACT or other GRACE artifacts.
 
+**Rule:** When creating or assigning linked Git worktrees, including through `using-git-worktrees` or `subagent-driven-development`, follow the [shared worktree lifecycle](worktree-lifecycle.md) from registration before dispatch through the run inventory handoff. Resolve this instructions file's symlink before following the link. Existing approval rules apply to integration and cleanup.
+
 ## Skill Hierarchy
 
 **Rule:** Every skill has one role:

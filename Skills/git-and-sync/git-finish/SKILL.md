@@ -1,10 +1,8 @@
 ---
 name: git-finish
 description: >
-  Close the current session: always update its docs and plans first, then merge the work branch
-  locally, remove the branch and its worktree, and push last. On the base branch, only push
-  after updating docs and plans; outside Git, update docs and plans only. End with an uppercase
-  verdict even on a stop. TRIGGER: /git-finish, "закрой сессию", "заверши работу в сессии",
+  Use when the user asks to close the current session or run and its Git work, including any
+  delegated branches and worktrees. TRIGGER: /git-finish, "закрой сессию", "заверши работу в сессии",
   "слей ветку", "заверши ветку", "merge and push", "finish this branch", "wrap up the session",
   "git finish", "гит финиш", or equivalent. Supersedes
   superpowers:finishing-a-development-branch. SKIP: commit only (git-commit), audit all branches
@@ -14,7 +12,7 @@ argument-hint: "[--base <branch> to override detection] [--no-push to stop after
 
 # /git-finish — Close the work of the current session
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes). Read the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) for run inventories, evidence, and cleanup order.
 
 > **Docs and plans → merge → delete → push → verdict.** Docs and plans always run, and
 > always first. The verdict is always the last line.
@@ -39,7 +37,7 @@ work branch first inverts this: the remote gains a branch that must be deleted l
 a half-finished branch on the remote is what other machines will pull.
 
 **Calling this skill IS the explicit push authorization** the global Git Push Policy
-requires for the base-branch push. Remote branch deletion requires separate approval.
+requires for the base-branch push in the repositories explicitly in scope. Remote branch deletion requires separate approval.
 `--no-push` skips both push operations. Apply these rules with every executor.
 
 ## Waiting for delegated execution and recovering from failure
@@ -64,7 +62,7 @@ error. Keep the final agent message and the `turn.completed` or `turn.failed` ev
 
 ### 1.1 Inventory what the session did
 
-The session is the source, git is the cross-check. Collect from the conversation:
+Use the session record and the selected run inventory to identify what this session did. Cross-check both against Git. Collect from the conversation:
 
 1. Files created, edited or deleted, and the commits made.
 2. Plans written or followed — plan files (`docs/superpowers/plans/*.md`, `plan.md`,
@@ -72,8 +70,17 @@ The session is the source, git is the cross-check. Collect from the conversation
 3. bd issues created, claimed, worked on or discovered.
 4. The harness task list, if one was used (`TaskList`).
 
-Cross-check against the repository with **two** calls — together they also answer all of
-Phase 2:
+First identify the intended run and scope per repository. Include each coordinator branch,
+delegated branch and temporary integration branch recorded for that run. Use the shared
+inspector with the selected run identifier, verified base ref, and repository path per
+repository. Discover inventories with the shared `runs` command when the session record does
+not identify one. When several runs could be the requested run, report the ambiguity and ask
+which one the user means before operating on any of their branches. A missing inventory
+preserves the single-branch workflow. Report any known additional worktrees with unverified
+ownership instead of counting them as cleaned up. An unreadable or malformed selected
+inventory is a blocker for its repository and cannot be treated as missing.
+
+Run the existing repository/base probe and status check for each authorized repository:
 
 ```bash
 ~/.claude/scripts/git-finish-state.sh .            # add --base <branch> when given
@@ -82,7 +89,7 @@ Phase 2:
 git status --porcelain
 ```
 
-The script prints `mode` (`no-git` / `detached` / `unknown-base` / `base` / `branch`),
+The probe prints `mode` (`no-git` / `detached` / `unknown-base` / `base` / `branch`),
 `branch`, `base`, `main_root`, `worktree` (empty unless the branch lives in a linked
 worktree), `remote`, `branch_on_remote`, `ahead_of_origin`, any `error=` lines, then
 `git log --oneline -20` and `bd list --status=in_progress`. It runs inside the Bash
@@ -92,7 +99,7 @@ untracked files — hence the second, plain `git status` call (git runs outside 
 as its own command). `ahead_of_origin` is a preview only: Phase 1.4 may add commits, and
 Phase 5 recounts before pushing. Every separate call at the end of a long session
 re-reads the whole context (measured 2026-10-13: 12 requests per run at ~400k tokens
-each), so do not repeat what these two calls already returned.
+each), so reuse the probe results for Phase 2.
 
 Uncommitted changes split in two. **Changes this session made** are part of closing it:
 commit them in Phase 1.4, in logical conventional commits, after the check that proves
@@ -141,13 +148,14 @@ phase.
 
 ## Phase 2: Mode (read-only)
 
-Take every value below from the `git-finish-state.sh` output of Phase 1.1 — it applies
-exactly these rules. The steps are the specification of that script and the fallback
-when it is unavailable.
+Use the `git-finish-state.sh` output of Phase 1.1 for checkout mode and base detection.
+The detected checkout mode is independent of whether the run inventory contains branches
+that still need integration or cleanup. Apply these rules per authorized repository.
 
 1. `git rev-parse --is-inside-work-tree` fails → **mode `no-git`**: go to Phase 6.
-2. `git branch --show-current` empty → **mode `detached`**: report it, go to Phase 6
-   (there is no branch to merge or push).
+2. `git branch --show-current` empty → **mode `detached`**: report it and go to Phase 6.
+   A selected run whose entries still require action is blocked until the coordinator
+   resumes it from an authorized checkout.
 3. **Detect the base branch.** Do NOT trust `origin/HEAD` alone — in a repo where it was
    never configured, `git rev-parse --abbrev-ref origin/HEAD` exits non-zero and prints
    the literal string `origin/HEAD`, and `git symbolic-ref --short
@@ -162,14 +170,24 @@ when it is unavailable.
    `--base` was passed → it wins. Still empty → **mode `unknown-base`**: STOP and ask the
    user for the base branch; never continue to Phase 3 without one. Never hardcode
    `master`: the user may say "master" while the repo's base branch is `main`.
-4. Current branch equal to `$BASE` → **mode `base`**: go to Phase 5.
-   Otherwise → **mode `branch`**: continue with Phase 3.
-   Any `error=` line in the probe output → STOP and report it; a failed git command is not
-   a state to act on.
-5. **Report the plan** — mode, base branch, branch being finished, whether a worktree
-   will be removed, whether the branch also exists on the remote. Then proceed.
+4. Current branch equal to `$BASE` → **mode `base`**. Check any selected run for pending
+   integration in Phase 3 and always reconcile it in Phase 4. With no run inventory, go to
+   Phase 5. Otherwise the checkout is **mode `branch`** and continues to Phase 3. A verified
+   target in one repository does not establish a target in another. If the run's target
+   differs from the detected or requested base, resolve the discrepancy before acting.
+   An `error=` line in the probe is a reported blocker for the affected repository.
+5. **Report the plan** — mode, base, run and repositories in scope, tracked branches and
+   worktrees, pending integration, and any remote branch action that needs separate approval.
 
-## Phase 3: Merge into the base locally (mode `branch`)
+## Phase 3: Integrate accepted work into the base locally
+
+For a selected run, verify the recorded integration of every accepted result into the
+correct target. Integrate the accepted coordinator result or confirmed pending branches
+where needed. Reuse verified integrations, including accepted results transferred under
+different commit IDs. A recorded stage branch is evidence that the branch belongs to the
+run. Before integrating its changes, verify independent acceptance and the intended result.
+If the base already contains the accepted result, proceed to Phase 4 without repeating the
+merge. Without a run inventory, use the existing single-branch merge below.
 
 **Standing in a linked worktree → leave it first.** The base branch is checked out in
 the main clone, so `git checkout "$BASE"` fails inside the worktree. A session that
@@ -216,59 +234,22 @@ grep -q '^test:' Makefile && make test    # or pytest / npm test / cargo test
 **Red tests → STOP** (go to Phase 6 with the stop reason). Leave the branch and the
 worktree in place. Nothing has been pushed, so the whole state is local and recoverable.
 
-## Phase 4: Delete the branch and its worktree (mode `branch`)
+## Phase 4: Reconcile and clean up the selected work
 
-Skipped with `--keep-branch`. Order matters: the worktree goes first — a branch checked
-out in a worktree cannot be deleted — and worktree removal must run from outside that
-worktree.
+Apply the [shared eligibility rules and cleanup order](../../../claude-home/worktree-lifecycle.md) to each recorded branch and worktree in the selected run. This applies when starting from the base branch as well as from a work branch. In the single-branch fallback, restrict cleanup to the branch identified in Phase 1 and the linked worktree identified by `git-finish-state.sh`. The `main_root` path is the primary checkout and must never be treated as a removable linked worktree.
 
-Take `WT` = `worktree` and `MAIN_ROOT` = `main_root` from the Phase 1.1 probe output —
-it detects a linked worktree by its own git dir, which stays correct for paths with spaces
-and for repositories created with `--separate-git-dir`; do not recompute them by parsing
-`git worktree list` or taking `dirname` of the common git dir.
+1. With `--keep-branch`, record selected branches and worktrees as intentionally retained. Otherwise inspect the current refs and worktrees by repository and identify each entry as eligible, already absent, or blocked. Protect the base and main checkout. To clean up the invoking linked checkout itself, leave it first, confirm it is released, and recheck from the main checkout. Keep assigned or active worktrees, unknown ownership, locks, unsaved work, and incomplete integration visible with a reason.
+2. Use normal local cleanup for a released clean worktree and a branch whose tip is reachable from the verified base. A branch with equivalent patches under different commit IDs can require `git branch -D`. Present the named branch, worktree if present, and evidence to the user. Get explicit confirmation for `-D` before initiating cleanup of that entry. If `-d` unexpectedly refuses, stop cleanup of that entry and investigate. For changes recorded as accepted after editing or combining commits, first verify the recorded integration and get the applicable approval. Retain any entry whose force deletion is pending or declined unless `--keep-branch` already accounts for it.
+3. Recheck all applicable evidence immediately before each mutation. Perform worktree removal and branch deletion in separate, sequential calls. Verify the worktree and its registration are gone before touching the branch. Verify the branch ref after deletion. Use the shared inventory to record results. If worktree removal already succeeded on an earlier attempt, verify it is absent and resume only the outstanding branch step. If a command fails, record the partial result and retain the remaining work. Independently eligible entries can proceed when their authorization and state are verified.
+4. Once required local cleanup in the repository is complete, any corresponding remote branch deletion requires separate approval. With that approval and `--no-push` absent, use the existing `git push origin --delete <branch>` procedure within the authorized repository and verify the remote result.
 
-> **Two traps here, both hit in practice.**
->
-> 1. **A path is not proof of a separate worktree.** When the branch is simply checked
->    out in the main clone, this lookup returns the main repository root — and acting on
->    it means trying to delete the workspace you are standing in. Always compare:
->    `[ "$WT" = "$MAIN_ROOT" ]` means there is no worktree to remove. Only a path
->    *different* from `MAIN_ROOT` is a removable worktree.
-> 2. **Under the RTK hook the parse used to return nothing** — the hook rewrote
->    `git worktree list` and reshaped its output. Since 2026-10-13 `git` is excluded
->    from RTK rewriting (`CLAUDE.md` → "RTK — Rust Token Killer"), so plain git is porcelain again; `rtk proxy` stays
->    in the snippet because it is correct either way and survives a machine whose RTK
->    config predates the exclusion.
+Before Phase 5, verify every selected ref and worktree against the inventory, including intentionally retained entries. Do not push an affected repository while its required integration or cleanup is blocked. Report skipped and blocked work in Phase 6, including a failed deletion after successful worktree removal.
 
-**Strictly sequential: one command per Bash call, never two in the same message.**
-`git branch -d` depends on the worktree being gone, and both commands lock
-`.git/config`. Observed 2026-10-13: `worktree remove --force` and `branch -d` issued in
-parallel — the branch was deleted, the removal failed with "Device or resource busy",
-and a full checkout plus a `.git/worktrees/<name>` stub without `gitdir` were left
-behind while the run reported success.
+## Phase 5: Push last
 
-1. `$WT` empty or equal to `$MAIN_ROOT` → no worktree to remove, go to step 3.
-   Otherwise `cd "$MAIN_ROOT"`, then `git worktree remove "$WT"`.
-   Refuses because of local changes → STOP and report; never `--force` on your own.
-2. **Verify the worktree is gone before touching the branch** — both checks, each its
-   own call:
-   ```bash
-   rtk proxy git worktree list --porcelain | grep -Fx "worktree $WT"   # expect: no output
-   ls -d "$WT" .git/worktrees/"$(basename "$WT")" 2>&1                 # expect: No such file
-   ```
-   Then `git worktree prune`. Any leftover → STOP: "worktree that refuses to go".
-   Bash-sandbox mount points inside the worktree make removal fail with "Device or
-   resource busy"; that is a stop too, reported with the path, not a footnote.
-3. `git branch -d <branch>` — lowercase `-d` only. It refuses anything unmerged, which
-   is the safety check. A refusal means the merge did not land — investigate, never
-   reach for `-D`.
-4. If the branch exists on the remote and `--no-push` is absent, ask for approval to
-   delete it there. After approval, run `git push origin --delete <branch>`.
-
-## Phase 5: Push, last (modes `branch` and `base`)
-
-Skipped with `--no-push`, and when the repo has no remote. In mode `base`, nothing to
-push (`git rev-list --count "origin/$BASE..$BASE"` is `0`) → skip and say so.
+For each authorized repository with required integration and cleanup complete, push its
+verified base. Skip with `--no-push`, when the repository has no remote, or when there
+is nothing to push (`git rev-list --count "origin/$BASE..$BASE"` is `0`). Report each skip.
 
 ```bash
 git push origin "$BASE"
@@ -289,13 +270,19 @@ remote moved; force-pushing is never this skill's decision.
 ## Phase 6: Verdict (ALWAYS, LAST)
 
 Close the final message with a short numbered summary covering docs and plans updated,
-merge, deletion, push with the verified hash, and remaining bd work. Include the
-execution details required by the shared procedure. The agent presenting the result
+integration, Git cleanup, push with the verified hash, and remaining bd work. For each
+repository report every selected branch and worktree as deleted, already absent,
+intentionally kept, or blocked. Include the reason for each retained item and verify each
+claim against the current refs and worktree registrations. A missing or unreadable
+inventory, a blocked required entry, or incomplete verification must be visible. In the
+single-branch fallback, state which branch was closed. If the run's known branches
+extend beyond verifiable scope, report that the broader run remains open. Include
+the execution details required by the shared procedure. The agent presenting the result
 to the user includes the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report)
 immediately before the verdict on success and on any stop. The verdict is the very last
 line, in uppercase, in the user's language (Russian for this user):
 
-- All phases that apply to the mode completed:
+- All applicable phases completed and all entries accounted for with required cleanup verified:
   ```
   **РАБОТА В СЕССИИ ЗАВЕРШЕНА**
   ```
@@ -316,13 +303,13 @@ worse than no verdict.
 1. **Phase 1** — ALWAYS: session inventory, docs updated, plans (files, bd, task list)
    brought up to date, committed, reported item by item.
 2. **Phase 2** — mode: `no-git` / `detached` / `base` / `branch`; base-branch detection.
-3. **Phase 3** — `branch`: `--no-ff` merge into base, conflicts resolved, tests green.
-4. **Phase 4** — `branch`: worktree removed, branch deleted with `-d`.
-5. **Phase 5** — `branch` / `base`: push, then three-source hash verification.
+3. **Phase 3** — integrate accepted changes into base as needed and verify the resulting tree.
+4. **Phase 4** — reconcile every selected run entry or the single-branch fallback, then verify worktree and branch cleanup.
+5. **Phase 5** — push authorized repositories after required local cleanup, then verify hashes from three sources.
 6. **Phase 6** — ALWAYS: summary, token savings report, then the uppercase verdict as the last line.
 
-Stop conditions, at Phases 2–5: red tests, a `-d` refusal, a rejected push, a worktree
-that refuses to go. Each one ends in the "НЕ ЗАВЕРШЕНА" verdict with its reason.
+Red tests, a branch-deletion refusal, unconfirmed required cleanup, a rejected push or
+a worktree that refuses removal end in the "НЕ ЗАВЕРШЕНА" verdict with the blocking reason.
 
 ## Common mistakes
 
@@ -339,9 +326,9 @@ that refuses to go. Each one ends in the "НЕ ЗАВЕРШЕНА" verdict with 
 | Resolving a `CHANGELOG.md` conflict by picking one side | Both entries describe work that happened. Append-only files keep both. |
 | Skipping tests because they were green on the branch | The merged tree is a tree nothing has tested yet. |
 | Invoking `superpowers:finishing-a-development-branch` for "git finish" | It has no docs-and-plans phase, offers a Pull Request (against the Git Push Policy), never pushes on local merge and ends without a verdict. This skill supersedes it. |
-| Removing the worktree and deleting the branch in parallel calls | The branch goes, the worktree stays half-removed, the report says success. One call at a time, verify, then `-d`. |
-| `git branch -D` when `-d` refuses | `-d` refusing IS the safety check reporting an unmerged branch. |
-| Parsing `git worktree list --porcelain` under the RTK hook | On a machine whose RTK config still rewrites `git`, the output is reshaped and the parse returns nothing. `rtk proxy` is safe everywhere. |
+| Reporting cleanup after deleting the coordinator branch | Reconcile every run entry against its ref and worktree. |
+| Removing the worktree and deleting the branch in parallel calls | Verify the worktree removal before deleting the branch. |
+| Using `git branch -D` after an unexpected `-d` refusal | Investigate the refusal. Only the verified and explicitly approved force path permits `-D`. |
 | Treating the path the worktree lookup returns as a removable worktree | For a branch checked out in the main clone the lookup returns the repository root itself — acting on it means deleting the workspace you are standing in. Compare against `MAIN_ROOT` first. |
 | Leaving a branch unmerged because "it is just a skill" | A skill directory that exists only on a branch leaves the symlink installer pointing at a path that is not there — exactly how `progress-watch` produced two dangling links. |
 | Reporting "done" from the push command's output | It is condensed by the hook. Compare hashes, including `git ls-remote`. |

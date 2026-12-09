@@ -99,6 +99,8 @@ If a worker discovers that a missing module or new dependency is required, stop 
 ### Step 3: Dispatch Fresh Worker Agents Per Wave
 For each approved wave:
 
+Before dispatch, register every linked worktree the wave uses under the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md). The controller confirms release after the workers and reviewers using that worktree have stopped.
+
 1. Dispatch one fresh worker agent per module
 2. Give each worker only the execution packet and the files inside its write scope
 3. Require the worker to:
@@ -155,6 +157,8 @@ Run verification at the smallest level that still protects correctness.
 - **Worker level**: module-local typecheck, lint, unit tests, and deterministic local assertions
 - **Wave level**: integration checks only for the merged surfaces touched by the wave
 - **Phase level**: full suite, full integrity audit, and final graph plus verification reconciliation before marking the phase done
+
+After the controller independently verifies wave integration, record the accepted source tips and integration results. Reconcile retained worktrees at each phase boundary and at run completion. On interruption, retain the inventory and reconcile it against Git before resuming. Hand the repository paths, run identifiers and retained entries with reasons to the caller for completion.
 
 Do not run full-repository tests and full-repository graph scans after every successful module unless the risk profile requires it.
 

@@ -191,6 +191,8 @@ Step 13: FINISH (git-commit meta + grace-refresh + adr if new + report if major 
 
 **Step-by-step details (goals, tools, processes, outputs, Sentrux gates): `reference.md`.**
 
+For worktrees created directly during execution or review, the Step 11 or Step 12 controller follows the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) before dispatch. In Step 13, reconcile the inventory with Git and pass the repository paths, run identifiers and retained entries with reasons to the caller or an authorized `/git-finish` invocation. Use the same handoff if execution stops early.
+
 ## SSoT Documents
 
 | Document | SSoT for | Created at | Format |

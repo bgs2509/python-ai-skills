@@ -56,6 +56,8 @@ When the optional `grace` CLI is available, `grace module show M-XXX --path <pro
 ### Step 2: Execute Each Step Sequentially
 For each approved step, process exactly one module at a time.
 
+When a step uses a linked worktree, the controller registers it before dispatch under the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md). Keep it assigned until all workers and reviewers using it have stopped and the controller confirms release.
+
 #### 2a. Implement the Module from the Step Packet
 Follow this protocol for the assigned module:
 - use the step packet as the primary source of truth
@@ -94,6 +96,8 @@ If critical issues are found:
 If only minor issues are found, note them and proceed.
 
 #### 2c. Apply Shared-Artifact Updates Centrally
+If the step ran in a separate branch, integrate its reviewed result and independently verify the integrated changes against the step checks. Record the accepted source tip and integration result in the run inventory only after those checks pass.
+
 After the implementation commit from Step 2a:
 1. update `docs/knowledge-graph.xml` from the accepted graph sync output or graph delta proposal
 2. update `docs/verification-plan.xml` from the accepted verification delta proposal
@@ -129,7 +133,8 @@ After all steps in a phase are done:
 6. print a phase summary
 
 ### Step 4: Final Summary
-After all phases are executed:
+After all phases are executed, reconcile any recorded worktrees against Git. Include the repository paths, run identifiers and retained entries with reasons in the handoff to the caller for completion.
+
 ```text
 === EXECUTION COMPLETE ===
 Phases executed: count
@@ -141,6 +146,7 @@ Verification: phase checks passed / follow-up required
 
 ## Error Handling
 - If a step fails, stop execution, report the error, and ask the user how to proceed
+- On interruption, preserve the inventory and report the last verified integration and any worktrees still assigned or retained. Reconcile against Git before resuming.
 - If step-level verification fails, attempt to fix it; if unfixable, stop and report
 - If targeted refresh or scoped review reveals broader drift, escalate before continuing
 - Never skip a failing step; the dependency chain matters

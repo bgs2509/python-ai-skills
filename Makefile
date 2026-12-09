@@ -32,6 +32,7 @@ test:
 	                   claude-home/scripts/test_model_stats.py \
 	                   claude-home/scripts/test_skill_stats.py \
 	                   claude-home/scripts/test_git_finish_state.py \
+	                   claude-home/scripts/test_git_worktree_state.py \
 	                   scripts/test_install_claude_symlinks.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \

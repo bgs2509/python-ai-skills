@@ -68,11 +68,11 @@ Stage 2  FORK-ANALYSIS
 Stage 3  ORCHESTRATE (wave loop)
          For each wave W (beads/groups whose deps are all closed AND write-scope disjoint):
            3.1  reassess: any NEW fork revealed by closed beads? → targeted /best-questions
-           3.2  dispatch one fresh subagent per bead/group, each in its own git worktree
+           3.2  register the worktree and dispatch one fresh subagent per bead/group
            3.3  subagent runs `do-feature --auto-approve` per its bead(s); implements + commits in-branch
            3.4  subagent reports back (changed files, branch, in-branch verification) — bd-stateless
            3.5  controller INDEPENDENTLY re-verifies the branch (tests + lint + grace lint) — Trust=0%
-           3.6  controller MERGE QUEUE: rebase branch on fresh master → re-test → merge → delete branch
+           3.6  controller MERGE QUEUE: rebase branch on fresh master → re-test → merge → verify integration → reconcile cleanup
            3.7  controller writes bd state (close / notes); persist run-state for --resume
            3.8  next wave
 ```
@@ -107,10 +107,7 @@ USER APPROVAL (Stage 1.4) presents:
 1. Build waves from the `bd` dependency graph: a bead/group is wave-eligible when all its
    `depends_on` are closed.
 2. Within a wave, run in parallel only disjoint-write-scope groups, capped by `--max-parallel`.
-3. **Isolation:** each parallel subagent works in its own **git worktree** (dispatch via
-   `Agent(isolation:"worktree")`, or an explicit `git worktree add <path> -b <branch>`).
-   Branch name: `<type>/branch-<bd_id>` per `~/.claude/CLAUDE.md` → Naming → N-BRANCH (or the
-   project's override). The worktree is removed after merge.
+3. **Isolation:** each parallel subagent works in its own Git worktree. The controller creates and registers it under the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) before dispatch. If the launcher creates a worktree only as the worker starts, create the worktree explicitly and pass its path to the worker. Use `<type>/branch-<bd_id>` for the branch name per the global naming rule or the project's override.
 4. Each subagent is **fresh** (no session reuse across beads). Give it a compact packet:
    its bead(s), the approved fork-decisions relevant to it, its branch/worktree path, exact
    write-scope, and the success criteria (what "done" means + verification commands).
@@ -136,13 +133,14 @@ The controller is the **sole owner of master** and merges **one branch at a time
 
 1. Take the next merge-ready branch (§7 passed).
 2. **Rebase** it onto fresh master.
-   - Clean auto-rebase → re-run the bead's quality gate (catch logical conflicts) → merge → delete branch.
+   - Clean auto-rebase → re-run the bead's quality gate (catch logical conflicts) → merge → verify the integration. Record the accepted source tip and result in the run inventory.
    - **Real conflict** (git cannot resolve) → hand the branch + conflict diff to a **fresh subagent**
      in its worktree to resolve by hand → re-verify → return to the queue. NEVER use `-X ours/theirs`
      or any destructive auto-resolve (silent code loss is forbidden — `~/.claude/CLAUDE.md`).
 3. **Bounded retry:** after 2–3 failed resolution attempts on the same branch → HALT that branch,
    invoke `/best-questions` with the conflict summary, persist state, and continue other waves if safe.
 4. Merge commits use Conventional Commits + the bead's `bd_id` trailer.
+5. The controller confirms release after workers and reviewers stop using the worktree. Apply the shared cleanup procedure to integrated and released branches within the confirmed scope. Record retained worktrees and branches with reasons. Reconcile with Git before resuming and before reporting final results.
 
 ## 7. "Ready-to-Merge" Gate (Trust = 0%)
 
@@ -177,11 +175,11 @@ A red branch never reaches master.
 3. **Merge conflict unresolved after retries (§6.3)** → HALT branch + `/best-questions`.
 4. **Reassess reveals a structural fork (§3.1)** → `/best-questions`, then continue.
 5. **User aborts** → finish in-flight safe merges, leave other WIP branches/worktrees intact,
-   persist run-state (current waves, epic_slug, target_repo, per-bead status) for `--resume`.
+   and persist run-state (current waves, epic_slug, target_repo, per-bead status, and worktree run identifier) for `--resume`. Reconcile completed or interrupted operations against Git before reporting or retrying them.
 
 ## 10. Outputs
 
-1. All beads implemented, each via its own branch, merged into master by the controller; branches deleted.
+1. Implementation and merge results per bead, with the verified disposition of every worktree and branch and a reason for each retained item.
 2. Beads closed by the controller; `bd dolt push` allowed per session-close protocol.
 3. Code merged on the local branch only — **never** `git push` automatically (`~/.claude/CLAUDE.md`).
 4. Persisted run-state for `--resume`.
