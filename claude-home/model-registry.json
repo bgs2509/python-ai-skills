@@ -35,6 +35,13 @@
       "profile": "spark-qwen",
       "model_provider": "spark-qwen",
       "effort": "medium"
+    },
+    "glm": {
+      "executor": "codex",
+      "profile": "glm-flash",
+      "model_provider": "ZAI",
+      "model_arg": "glm-5.3-flash",
+      "effort": "high"
     }
   },
 

@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add `--mode=glm` to vacancy and Git skills through the installed GLM Flash Codex profile. [Shared skill execution modes](claude-home/codex-qwen.md#skill-execution-modes)
 - Track worktrees assigned to a run and share verified branch, worktree, and integration evidence between the Git skills. [`git-finish`](Skills/git-and-sync/git-finish/SKILL.md) reconciles the run inventory, and [`git-branch`](Skills/git-and-sync/git-branch/SKILL.md) reports worktree ownership separately from the checkout and recognizes equivalent changes with different commit IDs. [Shared worktree procedure](claude-home/worktree-lifecycle.md)
 - Document the [implementation plan for Git branch and worktree cleanup](docs/superpowers/plans/20261209-git-worktree-lifecycle-plan.md).
 - Document the [implementation plan for shared vacancy and Git skill execution modes](docs/superpowers/plans/2026-12-08-skill-execution-modes-plan.md).
