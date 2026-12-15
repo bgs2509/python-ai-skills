@@ -61,98 +61,83 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 ## Installation
 
-### Prerequisites
+Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that
+supports no-replace renames. Run the installer as the account that owns the
+client profile. Launch Codex separately after installation to load the skills.
 
-- Claude Code CLI installed (`claude --version`)
-- Git installed (`git --version`)
-- **A non-root user.** The rendered `settings.json` sets
-  `permissions.defaultMode: bypassPermissions`, and Claude Code refuses to start
-  in that mode as `root` ("--dangerously-skip-permissions cannot be used with
-  root/sudo privileges"). On a fresh VPS create a regular user first and install
-  everything under it.
-- Tools the hooks, the sandbox and the skills call, on `PATH` for that user:
-  `make`, `python3`, `jq`, `bubblewrap` + `socat` (Linux sandbox), `gitleaks`,
-  `rtk` (`rtk-ai/rtk`), `bd` (`@beads/bd`), `dolt`, `node`/`npx` (MCP servers),
-  `uv` + `pre-commit`, `bun` + `grace` (`@osovv/grace-cli`).
-- An SSH key the user can reach GitHub with — `bd` syncs issues through
-  `git+ssh` remotes, and a clone without it shows empty issue databases.
+### Install into Codex
 
-### Steps
+From the checkout, preview the selected destinations and then apply the changes.
 
-1. **Clone the repository**
+```bash
+python3 scripts/install_skills.py preview
+make install-symlinks
+```
 
-   ```bash
-   git clone <repository-url> python-ai-skills
-   cd python-ai-skills
-   ```
+The default profile is `$CODEX_HOME`, with `~/.codex` as the fallback. Supply
+`--codex-home` to the Python installer for a different absolute profile path.
+The installer links `AGENTS.md` and the tracked skills under `skills/<name>/`
+directly to this checkout. Parent directories must be physical directories.
+The skills directory must be on the same mount as the profile. A conflicting
+entry blocks the installation and the installer reports its exact path.
 
-2. **Install symlinks into `~/.claude`**
+To include Pi, supply an absolute Pi profile path explicitly and use the same
+profile selection for preview, apply and rollback.
 
-   ```bash
-   make install-symlinks
-   ```
+```bash
+python3 scripts/install_skills.py preview --pi-home /absolute/path/to/pi-profile
+python3 scripts/install_skills.py apply --pi-home /absolute/path/to/pi-profile
+```
 
-   This links every skill, agent, command, and the global instruction files
-   (`CLAUDE.md`, `CLAUDE-APPENDIX.md`, `output-styles/`) into `~/.claude`, links
-   the same skills into `~/.codex/skills` for Codex and `~/.pi/agent/skills`
-   for Pi. Source skills live in `Skills/<topic>/<name>/`, but installed paths
-   stay flat (`skills/<name>/`). It also renders `settings.json` from
-   `claude-home/settings.json.template` and installs the `pre-commit` bootstrap
-   hook (into `~/.git-template` for new repos and into this checkout).
+### Upgrade or recover an installation
 
-   When Git selects `.beads/hooks`, the Beads pre-commit hook delegates to
-   the checkout's `pre-commit` configuration. Install both `pre-commit` and
-   `gitleaks` locally. Git refuses the commit if either is unavailable or
-   the staged secret scan fails.
+For the first upgrade from the historical bootstrap, supply the absolute path
+that appears in the old links and the full commit ID of the installed release.
+The commit must be available locally. An existing previous root must be a Git
+checkout with that release in its history. A missing previous root can be used
+to retire a dangling link when its exact recorded target matches the verified
+release mapping.
 
-   For Pi, this links the skills and the shared `AGENTS.md` in an existing
-   profile. `PI_CODING_AGENT_DIR` takes precedence over the installer fallback
-   `PI_HOME` and the default `~/.pi/agent`. If the selected profile has its own
-   instruction file, the installer prints its path and skips that profile.
-   Claude Code and Codex installation continues. Use a separate directory for
-   each client. The installer refuses a Pi profile that resolves to the same
-   directory as Claude Code or Codex. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
-   for the historical isolation experiment.
+```bash
+python3 scripts/install_skills.py preview \
+  --previous-root /absolute/path/to/previous-checkout \
+  --previous-revision FULL_PREVIOUS_COMMIT_ID
+python3 scripts/install_skills.py apply \
+  --previous-root /absolute/path/to/previous-checkout \
+  --previous-revision FULL_PREVIOUS_COMMIT_ID
+```
 
-   Re-running updates symlinks owned by this checkout. On upgrade from the
-   underscore-prefixed names, the installer removes old links only if they
-   point back to this checkout. An unmanaged entry with a conflicting new name
-   is reported before any skill links change. See the
-   [layout and migration decision](docs/adr/ADR-004-thematic-skill-layout.md)
-   for category boundaries and rollback.
+Subsequent upgrades use the private installation receipt. Applying the same
+release again with the same profile selection leaves the profile unchanged.
+For an interrupted apply or rollback, run `recover` with the same profile
+selection. Repeat it if recovery is interrupted. When the latest installation
+is complete or the interruption happened before the pending journal was
+registered, recovery reports zero paths and keeps the previous installation.
 
-   The render refuses to overwrite a hand-edited `settings.json`. Keys Claude
-   writes itself (`model`, `enabledPlugins`) and known Orca-managed hook groups
-   are carried over, not treated as hand edits. Change Claude-owned values
-   through `/model` and `claude plugin enable`, not by editing files.
+```bash
+python3 scripts/install_skills.py recover
+```
 
-   On a machine where Claude Code already wrote its own `settings.json` (no
-   previous render to compare against), the drift guard stops the first run.
-   Back the file up and use `make install-symlinks-force` once.
+Use `rollback` to intentionally undo the latest completed apply. Use the same
+profile selection as for that apply.
 
-3. **Set up what the installer does not carry** — all machine-local:
+```bash
+python3 scripts/install_skills.py rollback
+```
 
-   - Plugins: `claude plugin marketplace add anthropics/claude-plugins-official`,
-     then `claude plugin install superpowers@claude-plugins-official --scope user`.
-   - MCP servers: `claude mcp add -s user ...` for each server listed by
-     `claude mcp list` on an existing machine.
-   - Project memory: copy `~/.claude/projects/<key>/memory/` per project; the
-     key is the project's absolute path with every non-alphanumeric character
-     replaced by `-`, so it changes when the path does.
-   - Issue databases: `bd bootstrap` in every clone that has `.beads/`. Run
-     `bd dolt push` on the source machine first. If bootstrap reports pending
-     schema migrations on a remote-backed database, migrate on exactly one
-     machine (`BD_ALLOW_REMOTE_MIGRATE=1 bd migrate`, then `bd dolt push`) and
-     bootstrap everywhere else.
-   - Secrets (`~/.config/zai/glm.env`, `~/.codex/auth.json`, ...): only where
-     that pool is used; never through git.
+Recovery and rollback restore the recorded links. If a destination or its
+recorded link metadata has changed, the installer preserves the current entry
+and reports the pending recovery path. Keep the `.skills-install` directories
+for recovery. They contain private receipts and staged links. Created profile
+directories remain available after rollback.
 
-4. **Restart Claude Code**
+### Repository checks and historical compatibility
 
-   ```bash
-   exit
-   claude
-   ```
+Repository contributors need `pre-commit` and `gitleaks` for the configured
+Git hooks. The project still uses the checks in `.pre-commit-config.yaml`.
+The historical Claude settings and Git template bootstrap is exercised by
+`scripts/test_install_claude_symlinks.py` in disposable profiles. Codex and Pi
+skills use the installer above.
 
 ## Usage
 

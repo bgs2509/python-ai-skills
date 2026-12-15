@@ -37,6 +37,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Install tracked skills and shared instructions into Codex by default, with an explicit Pi option. Add read-only preview, verified ownership, and a private journal with separate commands to recover an interruption or roll back a completed installation. Preserve intervening changes to links and their metadata. Keep the historical Claude bootstrap in the disposable compatibility suite. [Installation](README.md#installation)
 - Extend [W11](docs/superpowers/plans/20261215-codex-migration-plan.md#w11--switch-instructions-and-hooks-without-losing-checks) acceptance to verify project-scoped Git authority across Codex startup, resume and compaction without a launch override.
 - Include the large-read hook regression tests in `make test`.
 - Check the career project’s vacancy-spammer list during [`v-intake`](Skills/business/v-intake/SKILL.md), report matched companies and their roles, and record the result in the vacancy master.

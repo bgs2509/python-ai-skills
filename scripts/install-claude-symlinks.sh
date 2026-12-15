@@ -1,15 +1,69 @@
 #!/usr/bin/env bash
-# Idempotent installer: link this repo's Claude config into ~/.claude.
-# Re-runnable safely (ln -sfn). Computes paths from the script location, so it
-# is portable across machines/users (no hard-coded $HOME). Bootstrap on a new
-# machine: clone the repo, then run `make install-symlinks` (or this script).
-#
-# SSoT = this repo. ~/.claude becomes thin symlinks. Secrets and runtime state
-# (.credentials.json, .claude.json, settings.local.json, projects/, sessions/,
-# history.jsonl, cache/, ...) are NEVER touched. settings.json IS overwritten:
-# it is rendered from claude-home/settings.json.template, guarded by a drift
-# check that refuses to destroy hand edits (see the [settings.json] step).
+# Historical bootstrap retained for the isolated compatibility suite.
 set -euo pipefail
+
+if [[ "${1:-}" != "--compatibility-fixture" || $# -lt 2 ]]; then
+  echo "ERROR: this bootstrap requires --compatibility-fixture and disposable profiles" >&2
+  exit 1
+fi
+fixture="$2"
+shift 2
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--force" ) ]]; then
+  echo "ERROR: invalid compatibility bootstrap argument" >&2
+  exit 1
+fi
+python3 - "$fixture" <<'PY'
+import os
+import pwd
+import stat
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]).resolve(strict=True)
+account_home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+protected = [(account_home / name).resolve() for name in (".claude", ".codex", ".pi", ".config")]
+info = root.stat()
+if (
+    account_home.is_relative_to(root)
+    or not stat.S_ISDIR(info.st_mode)
+    or info.st_uid != os.geteuid()
+    or stat.S_IMODE(info.st_mode) != 0o700
+    or any(root.is_relative_to(path) or path.is_relative_to(root) for path in protected)
+):
+    sys.exit(f"ERROR: compatibility fixture must be a private disposable directory: {root}")
+
+home = Path(os.environ["HOME"])
+profiles = {
+    "HOME": home,
+    "CLAUDE_HOME": Path(os.environ.get("CLAUDE_HOME") or home / ".claude"),
+    "CODEX_HOME": Path(os.environ.get("CODEX_HOME") or home / ".codex"),
+    "PI_HOME": Path(os.environ.get("PI_CODING_AGENT_DIR") or os.environ.get("PI_HOME") or home / ".pi/agent"),
+    "XDG_CONFIG_HOME": Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config"),
+}
+for key, path in profiles.items():
+    if path == Path("/dev/null") and key in {"CODEX_HOME", "PI_HOME"}:
+        continue
+    if not path.is_absolute() or not path.resolve().is_relative_to(root):
+        sys.exit(f"ERROR: {key} escapes the compatibility fixture: {path}")
+
+claude = profiles["CLAUDE_HOME"]
+directories = [claude / name for name in ("agents", "commands", "skills")]
+directories.extend(
+    path / "skills" for path in (profiles["CODEX_HOME"], profiles["PI_HOME"])
+    if path != Path("/dev/null")
+)
+directories.extend((profiles["XDG_CONFIG_HOME"] / "rtk", home / ".git-template/hooks"))
+files = [
+    claude / name for name in ("settings.json", "settings.json.bak", "settings.json.rendered")
+]
+files.append(home / ".git-template/hooks/pre-commit")
+for path in (*directories, *files):
+    if not path.resolve().is_relative_to(root):
+        sys.exit(f"ERROR: bootstrap path escapes the compatibility fixture: {path}")
+for path in files:
+    if path.exists() and path.stat().st_nlink != 1:
+        sys.exit(f"ERROR: bootstrap file has another hard link: {path}")
+PY
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLAUDE_HOME="${CLAUDE_HOME:-$HOME/.claude}"
@@ -192,7 +246,7 @@ tmpl="$REPO/claude-home/settings.json.template"
 if [ -f "$tmpl" ]; then
   live="$CLAUDE_HOME/settings.json"
   stamp="$CLAUDE_HOME/settings.json.rendered"   # copy of the previous render, for drift detection
-  new="$(mktemp)"
+  new="$(mktemp "$fixture/settings.XXXXXXXX")"
   model="opus"
   if [ -f "$live" ]; then
     model="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("model") or "opus")' "$live" 2>/dev/null || echo opus)"
@@ -311,25 +365,6 @@ if [ -f "$GIT_TMPL_SRC" ]; then
   install -m 755 "$GIT_TMPL_SRC" "$GIT_TMPL_DST"
   echo "  installed $GIT_TMPL_DST"
 
-  # This repo predates init.templatedir, so `git init` never copied the hook
-  # here: the repo defining the security baseline was the only one committing
-  # with no secret scan. The template only ever applies to NEW repos, so the
-  # bootstrap hook is installed into this checkout explicitly. Any pre-existing
-  # hook that is not this template is left alone (a project override wins).
-  REPO_HOOK="$REPO/.git/hooks/pre-commit"
-  if [ -d "$REPO/.git/hooks" ]; then
-    if [ ! -e "$REPO_HOOK" ]; then
-      install -m 755 "$GIT_TMPL_SRC" "$REPO_HOOK"
-      echo "  installed $REPO_HOOK"
-    elif cmp -s "$GIT_TMPL_SRC" "$REPO_HOOK"; then
-      : # already the template, byte-identical — nothing to do
-    elif grep -q 'Bootstrap pre-commit hook installed via ~/.git-template' "$REPO_HOOK" 2>/dev/null; then
-      install -m 755 "$GIT_TMPL_SRC" "$REPO_HOOK"   # older copy of the template
-      echo "  updated $REPO_HOOK"
-    else
-      echo "  SKIP $REPO_HOOK (project-specific hook, not the template)" >&2
-    fi
-  fi
 fi
 
 echo "Done. Run a second time to confirm idempotency."

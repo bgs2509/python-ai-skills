@@ -1,15 +1,8 @@
-.PHONY: install-symlinks install-symlinks-force test test-collection
+.PHONY: install-symlinks test test-collection
 
-# Link this repo's Claude config (skills, agents, commands, global instructions)
-# into ~/.claude. Idempotent and portable — safe to re-run. Bootstrap on a new
-# machine: clone the repo, then `make install-symlinks`.
+# Install the current release into the Codex profile.
 install-symlinks:
-	@bash scripts/install-claude-symlinks.sh
-
-# Same, but replaces existing REAL directories with symlinks — use when migrating
-# a machine that still has real skill/config dirs (content is canonical in repo).
-install-symlinks-force:
-	@bash scripts/install-claude-symlinks.sh --force
+	@python3 scripts/install_skills.py apply
 
 # Full sweep: claude-home suites plus the suites inside Skills/.
 # full-audit and project-sync each run from their own directory for pytest.ini.
@@ -35,6 +28,7 @@ test:
 	                   claude-home/scripts/test_git_finish_state.py \
 	                   claude-home/scripts/test_git_worktree_state.py \
 	                   scripts/test_install_claude_symlinks.py \
+	                   scripts/test_install_skills.py \
 	                   scripts/test_skill_inventory.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \

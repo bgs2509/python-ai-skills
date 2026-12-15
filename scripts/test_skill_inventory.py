@@ -2,10 +2,8 @@
 
 import json
 import os
-import re
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -14,32 +12,17 @@ from pathlib import Path
 
 import pytest
 
+from skill_inventory import inventory, require_inventory
+
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = Path(__file__).with_name("skill_inventory_a47f2cb.txt")
-ENTRY_PATH = re.compile(r"Skills/[^/]+/([^/]+)/SKILL\.md")
 # Paths are part of the public inventory. A move requires one removal and one addition.
 ADDED: set[tuple[str, str]] = set()
 REMOVED: set[tuple[str, str]] = set()
 RESOURCE = Path("Skills/python-development/testing/reference.md")
 
 
-def inventory(paths: list[str]) -> list[tuple[str, str]]:
-    return [(match[1], path) for path in paths if (match := ENTRY_PATH.fullmatch(path))]
-
-
-def assert_inventory(
-    actual: list[tuple[str, str]], expected: set[tuple[str, str]]
-) -> None:
-    names = Counter(name for name, _ in actual)
-    duplicates = sorted(name for name, count in names.items() if count > 1)
-    assert not duplicates, f"Duplicate skill names: {duplicates}"
-    missing, extra = expected - set(actual), set(actual) - expected
-    assert not (missing or extra), (
-        f"Missing skills: {sorted(missing)}; extra skills: {sorted(extra)}"
-    )
-
-
-def test_tracked_inventory_matches_audited_release():
+def audited_inventory() -> set[tuple[str, str]]:
     baseline = {
         tuple(line.split("\t"))
         for line in MANIFEST.read_text().splitlines()
@@ -47,11 +30,15 @@ def test_tracked_inventory_matches_audited_release():
     }
     assert REMOVED <= baseline
     assert not ADDED & baseline
+    return (baseline - REMOVED) | ADDED
+
+
+def test_tracked_inventory_matches_audited_release():
+    expected = audited_inventory()
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "Skills"], cwd=REPO, text=True, timeout=30
     )
-    expected = (baseline - REMOVED) | ADDED
-    assert_inventory(inventory(tracked.split("\0")), expected)
+    require_inventory(inventory(tracked.split("\0")), expected)
     on_disk = inventory(
         [
             path.relative_to(REPO).as_posix()
@@ -60,9 +47,9 @@ def test_tracked_inventory_matches_audited_release():
         ]
     )
     try:
-        assert_inventory(on_disk, expected)
-    except AssertionError as error:
-        raise AssertionError(f"Working tree skill inventory: {error}") from error
+        require_inventory(on_disk, expected)
+    except ValueError as error:
+        raise ValueError(f"Working tree skill inventory: {error}") from error
 
 
 def test_same_count_skill_substitution_is_rejected():
@@ -70,9 +57,16 @@ def test_same_count_skill_substitution_is_rejected():
     replacement = inventory(["Skills/topic/substitute/SKILL.md"])
     assert len(replacement) == len(expected)
     with pytest.raises(
-        AssertionError, match=r"Missing skills: .*sample.*extra skills: .*substitute"
+        ValueError, match=r"Missing skills: .*sample.*extra skills: .*substitute"
     ):
-        assert_inventory(replacement, expected)
+        require_inventory(replacement, expected)
+
+
+def test_nested_skill_fixture_is_excluded_from_release_inventory():
+    public = "Skills/topic/sample/SKILL.md"
+    fixture = "Skills/topic/sample/tests/fixture/SKILL.md"
+    assert inventory([public, fixture]) == [("sample", public)]
+    assert inventory([public, fixture], historical=True) == [("sample", public)]
 
 
 @pytest.mark.parametrize(
@@ -96,7 +90,7 @@ def test_disk_inventory_rejects_changes_with_unchanged_index(
             skill = safe_tmp_path / path
             skill.parent.mkdir(parents=True)
             skill.touch()
-    with pytest.raises(AssertionError, match="Working tree skill inventory"):
+    with pytest.raises(ValueError, match="Working tree skill inventory"):
         test_tracked_inventory_matches_audited_release()
 
 
@@ -305,7 +299,7 @@ def test_fake_discovery_from_disposable_projects(safe_tmp_path, profiles, projec
         text=True,
         timeout=30,
     )
-    assert_inventory(read_discovery(result), {("sample", path)})
+    require_inventory(read_discovery(result), {("sample", path)})
     assert {p.name: p.read_bytes() for p in project.iterdir()} == expected_project
 
 
@@ -344,44 +338,6 @@ def test_hook_events_in_disposable_profile(safe_tmp_path, profiles, command, exi
     else:
         assert result.stderr == ""
         assert not journal.exists()
-
-
-def test_legacy_installer_baseline_replaces_unmanaged_codex_instructions(
-    safe_tmp_path, profiles
-):
-    # Characterize A01 until W01 changes the ownership policy.
-    repo = fixture_path(safe_tmp_path, safe_tmp_path / "installer-source")
-    installer = repo / "scripts/install-claude-symlinks.sh"
-    installer.parent.mkdir(parents=True)
-    shutil.copyfile(REPO / "scripts" / installer.name, installer)
-    (repo / "claude-home").symlink_to(REPO / "claude-home", target_is_directory=True)
-    sample = repo / "Skills/topic/sample/SKILL.md"
-    sample.parent.mkdir(parents=True)
-    sample.write_text("---\nname: sample\ndescription: Fixture skill.\n---\n")
-    instructions = fixture_path(
-        safe_tmp_path, Path(profiles["CODEX_HOME"]) / "AGENTS.md"
-    )
-    user_bytes = b"Unmanaged Codex instructions\n"
-    instructions.write_bytes(user_bytes)
-    instructions.chmod(0o600)
-    assert not instructions.is_symlink()
-    assert (instructions.read_bytes(), stat.S_IMODE(instructions.stat().st_mode)) == (
-        user_bytes,
-        0o600,
-    )
-
-    result = subprocess.run(
-        ["bash", str(installer)],
-        cwd=repo,
-        env=profiles,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr
-    assert instructions.readlink() == repo / "claude-home/CLAUDE.md"
-    assert instructions.resolve(strict=True) == REPO / "claude-home/CLAUDE.md"
-    assert instructions.read_bytes() != user_bytes
 
 
 def collect(directory: Path, args: list[str]) -> Counter[str]:

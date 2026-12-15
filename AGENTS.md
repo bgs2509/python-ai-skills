@@ -90,18 +90,14 @@ For optional GRACE diagnostics from the repository root, run `grace lint --allow
 
 ### Skill Distribution (symlinks)
 
-This repo is the **SSoT** for the global Claude config. `~/.claude` links back via symlinks — there is no plugin install step. Source skills live in `Skills/<topic>/<name>/`; topics are not part of the installed names. See [Skills structure](docs/adr/ADR-004-thematic-skill-layout.md).
+Source skills live in `Skills/<topic>/<name>/` and install as `skills/<name>/`. The installed links point directly into this repository. See [Skills structure](docs/adr/ADR-004-thematic-skill-layout.md).
 
-- Bootstrap / after structural changes: `make install-symlinks` (idempotent, safe to re-run).
-- New machine: clone the repo, then `make install-symlinks` — as a **non-root** user (`bypassPermissions` refuses root). Prerequisites and what the installer does not carry (plugins, MCP servers, project memory, `bd bootstrap`): `README.md` → Installation.
-- Cross-machine sync: `/project-sync` (code via GitHub) + re-run the installer on each machine to regenerate links.
-- `settings.json` is **rendered** from `claude-home/settings.json.template` (it needs absolute per-machine hook paths, so it is generated, not symlinked). `extraKnownMarketplaces` lives in `~/.claude/settings.local.json` — never committed, deep-merged by Claude on top. `hooks/` and `scripts/` are symlinked like everything else.
-- **Runtime-owned keys.** `model` (written by `/model`), `enabledPlugins` (written by `claude plugin enable` — it targets `settings.json`, and the copy in `settings.local.json` is ignored), `autoMode` (written by `/auto-mode-setup` and the Auto mode tab of `/permissions`; the classifier reads it only from `~/.claude/settings.json`), `modelSettings` and `voiceEnabled` are carried over from the live file on every render and masked in the drift guard. Do not put them in the template; change `autoMode` through `/permissions` or by editing the live file, then check with `claude auto-mode config`.
-- Skills are linked into `~/.codex/skills/` as well, from the repo directly. Same list, one SSoT.
-- `claude-home/model-registry.json` is symlinked too (which model serves which role/tier, with launch flags and timeouts). The runtime state it drives — `~/.claude/model-journal.jsonl` and `~/.claude/model-penalties.json` — is machine-local and never committed. Read the journal with `~/.claude/scripts/model-stats.py`.
-- The bootstrap `pre-commit` hook is installed into this checkout too (`.git/hooks/` is not versioned). Quality gate: `.pre-commit-config.yaml` — gitleaks staged scan, template JSON validity, settings render test (hook paths under a `CLAUDE_HOME` with a space), hook regression suite. Full sweep: `make test`.
+- `make install-symlinks` reconciles the Codex profile selected by `CODEX_HOME` or the default `~/.codex`. Pi requires an explicit absolute profile supplied to `scripts/install_skills.py`.
+- See the [installation instructions](README.md#installation) for the read-only preview, previous-release evidence and journal-backed rollback.
+- The historical Claude bootstrap renders `settings.json` from `claude-home/settings.json.template` for disposable compatibility profiles. Its render carries over runtime-owned keys such as `model` and `enabledPlugins`.
+- The commit gate uses `.pre-commit-config.yaml`. `make test` runs the full test suite, including the portable installation tests and the compatibility suite.
 
-> No version bump or `claude plugins update` is needed — edits to any skill/agent/command/instruction are **live immediately** through the symlink. Adding or removing a skill/agent/command → re-run `make install-symlinks`. After editing `settings.json.template`, re-run the installer to re-render.
+> Edits reach installed sources through the symbolic links. Reapply the installer when a committed release changes the set of linked skills.
 
 > **"Live immediately" has one exception, and it bites.** Skills, agents and commands are read when invoked, so an edit reaches even a running session. `CLAUDE.md` is read **at session start** — a session already running never learns a rule you add now. Measured 2026-09-22: 14 of 17 active sessions predated a rule added an hour earlier and could not have followed it. If a new rule must reach live sessions, deliver it as a **hook** (`PreToolUse` + `hookSpecificOutput.additionalContext` — see `claude-home/hooks/delegation-pool-nudge.sh`), not as a paragraph in `CLAUDE.md`.
 
@@ -109,7 +105,7 @@ This repo is the **SSoT** for the global Claude config. `~/.claude` links back v
 
 ## Multi-machine consistency (moved from the global CLAUDE.md, 2026-10-13)
 
-**Rule:** The SSoT instruction file is `python-ai-skills/claude-home/CLAUDE.md` (in git). `~/.claude/CLAUDE.md` is a symlink to it; `~/.claude/AGENTS.md` links to that link, and `~/.codex/AGENTS.md` links straight to the repo file (both made by `make install-symlinks`). Keep the global rules in this one file: Codex reads `~/.codex/AGENTS.md` as a single file, expands no `@`-imports and ignores `~/.claude/rules/` (so `RTK.md` and `rules/python-dev.md` were folded in, bd `python-ai-skills-lvt.1`). Cross-machine identity is provided by git + `make install-symlinks`.
+**Rule:** The SSoT instruction file is `python-ai-skills/claude-home/CLAUDE.md` (in git). `make install-symlinks` links the selected Codex profile's `AGENTS.md` directly to it. Existing Claude profiles may link to the same file through their historical bootstrap. Keep the global rules in this one source file. Cross-machine identity is provided by Git and the selected profile installer.
 
 **Rule:** Shared config (`settings.json`, `config.toml`) MUST be identical across machines.
 
@@ -119,9 +115,9 @@ This repo is the **SSoT** for the global Claude config. `~/.claude` links back v
 
 **Rule:** Secrets (`.credentials.json`, `.env`) — never in git; per-machine only.
 
-**Rule:** All repo skills (71 as of 2026-12-06; SSoT is `Skills/*/*/SKILL.md`) are symlinked into `~/.claude/skills/`, `~/.codex/skills/` and `~/.pi/agent/skills/` by `make install-symlinks` — one SSoT, no per-tool copies. Pi registration verified 2026-11-21 by RPC `get_commands`: 50 `skill:*` entries; pi scans the agent dir recursively for dirs with `SKILL.md` and routes `/skill:<name>` plus auto-invocation from `description`.
+**Rule:** The installer derives the public skill inventory from the selected release's tracked `Skills/*/*/SKILL.md` entries. The default installation selects Codex. The same inventory is available for an explicitly selected Pi profile.
 
-**Exception:** Anthropic-proprietary skills (currently `pptx`) live in `~/.claude/skills/` as real directories OUTSIDE the repo SSoT: their license forbids copying/redistribution, so they are never committed, never linked into `~/.codex/` or `~/.pi/agent/`, and not counted above. They are managed by Claude Code itself and may need reinstall after a `~/.claude` rebuild. Linking straight from the repo (never `~/.codex/skills/<n>` → `~/.claude/skills/<n>`) keeps Codex working when `~/.claude` is rebuilt. Set `CODEX_HOME` to a path with no `skills/` dir to opt a machine out; for pi the same via `PI_HOME`.
+**Exception:** Anthropic-proprietary skills (currently `pptx`) live in `~/.claude/skills/` as real directories OUTSIDE the repo SSoT: their license forbids copying/redistribution, so they are never committed or linked by the repository installer. They are managed by Claude Code itself and may need reinstall after a `~/.claude` rebuild.
 
 ---
 
@@ -144,7 +140,7 @@ This repo is the **SSoT** for the global Claude config. `~/.claude` links back v
 ## Glossary
 
 - «лог» → **журнал** — файл записей о событиях, например `~/.claude/hook-stats/blocks.jsonl` (источник: подсчёт употреблений, bd python-ai-skills-du5)
-- «симлинк» → **символическая ссылка** — файл, указывающий на другой путь; `make install-symlinks` создаёт такие ссылки в `~/.claude` (источник: подсчёт употреблений, bd python-ai-skills-du5)
+- «симлинк» → **символическая ссылка** — файл, указывающий на другой путь; `make install-symlinks` создаёт такие ссылки в профиле Codex (источник: подсчёт употреблений, bd python-ai-skills-du5)
 - «подагент», «сабагент» → **субагент** — агент, которого основной агент запускает инструментом `Agent` (источник: подсчёт употреблений, bd python-ai-skills-du5)
 
 ## Non-Interactive Shell Commands
