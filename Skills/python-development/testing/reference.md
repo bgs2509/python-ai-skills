@@ -16,11 +16,7 @@
 
 ## Coverage
 
-- Minimum: ≥90%
-- Command: `pytest --cov=src --cov-fail-under=90`
-- CI pipeline: coverage gate — pipeline fails if < 90% (see skill `linters` (~/.claude/skills/linters/reference/ci-cd.md))
-
----
+Use the [Inline procedure: acceptance evidence](verification.md#map-acceptance-criteria). Apply the project-defined coverage threshold and report the checked source scope. Let the [CI configuration guide](../linters/reference/ci-cd.md) show how to enforce the configured threshold.
 
 ## Naming
 

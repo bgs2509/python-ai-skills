@@ -3,6 +3,8 @@ name: grace-refresh
 description: Synchronize GRACE shared artifacts with the actual codebase. Use targeted refresh after controlled waves, or full refresh after refactors and when you suspect wider drift between the graph, verification plan, and code.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Synchronize the GRACE shared artifacts with the actual codebase.
 
 ## Refresh Modes

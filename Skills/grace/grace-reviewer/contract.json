@@ -1,0 +1,37 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "review_scope": [
+      "record",
+      "Revision, affected modules and requirement and verification excerpts."
+    ]
+  },
+  "evidence": {
+    "review_findings": [
+      "records",
+      "Scoped integrity findings, evidence locations and gaps."
+    ]
+  },
+  "effects": {
+    "read": "Inspect the approved revision and cited artifacts.",
+    "subprocess": "Run applicable read-only checks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return a hold on missing evidence or blocked review tools.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

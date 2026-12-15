@@ -11,6 +11,8 @@ description: >
 
 # Docker
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Multi-stage build. Minimal size, security, layer caching.
 
 ## Dockerfile Principles

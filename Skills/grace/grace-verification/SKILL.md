@@ -3,6 +3,8 @@ name: grace-verification
 description: Design and enforce testing, traces, and log-driven verification for a GRACE project. Use when modules need stronger automated tests, execution-trace checks, or a maintained verification-plan.xml that autonomous and multi-agent workflows can trust.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Design verification that autonomous agents can trust: deterministic where possible, observable and traceable where equality checks alone are not enough.
 
 ## Prerequisites
@@ -10,7 +12,7 @@ Design verification that autonomous agents can trust: deterministic where possib
 - `docs/verification-plan.xml` should exist; if it does not, create it from the GRACE init template before proceeding
 - if `docs/operational-packets.xml` exists, use its `FailurePacket` shape for failure handoff output
 - Read the relevant `MODULE_CONTRACT`, function contracts, semantic blocks, and existing tests first
-- If no contract exists yet, route through `$grace-plan` before building verification
+- If no contract exists yet, return a hold identifying the missing contract and the planning evidence needed before verification.
 
 ## Goal
 

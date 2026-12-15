@@ -8,6 +8,10 @@ disable-model-invocation: true
 
 # Project Initialization
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Use the [bootstrap program](bootstrap.py) with the verified project target.
+
 Collect the project name, a one-line description, the architecture type, the framework, the database, and the cache.
 Use `none` for an unused database or cache.
 

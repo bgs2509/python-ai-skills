@@ -5,6 +5,8 @@ description: Complete GRACE methodology reference. Use when explaining GRACE to 
 
 # GRACE — Graph-RAG Anchored Code Engineering
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 GRACE is a methodology for AI-driven code generation that makes codebases **navigable by LLMs**. It solves the core problem of AI coding assistants: they generate code but can't reliably navigate, maintain, or evolve it across sessions.
 
 ## The Problem GRACE Solves
@@ -127,8 +129,8 @@ The CLI does not replace `$grace-reviewer`, `$grace-refresh`, or `$grace-verific
 
 For in-depth documentation on each GRACE component, see the reference files in this skill's `references/` directory:
 
-- `references/semantic-markup.md` — Block conventions, granularity rules, logging
-- `references/knowledge-graph.md` — Graph structure, module types, CrossLinks, maintenance
-- `references/contract-driven-dev.md` — MODULE_CONTRACT, function contracts, PCAM
-- `references/verification-driven-dev.md` — Verification plans, test design, traces, and log-driven development
-- `references/unique-tag-convention.md` — Unique ID-based XML tags, why they work, full naming table
+- [references/semantic-markup.md](references/semantic-markup.md) — Block conventions, granularity rules, logging
+- [references/knowledge-graph.md](references/knowledge-graph.md) — Graph structure, module types, CrossLinks, maintenance
+- [references/contract-driven-dev.md](references/contract-driven-dev.md) — MODULE_CONTRACT, function contracts, PCAM
+- [references/verification-driven-dev.md](references/verification-driven-dev.md) — Verification plans, test design, traces, and log-driven development
+- [references/unique-tag-convention.md](references/unique-tag-convention.md) — Unique ID-based XML tags, why they work, full naming table

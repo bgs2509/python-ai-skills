@@ -76,6 +76,14 @@ repos:
         files: ^claude-home/scripts/
         pass_filenames: false
 
+      # Include contract-only edits and deletions of linked resources.
+      - id: skill-contracts
+        name: skill procedure contracts and dependencies
+        entry: python3 scripts/skill_inventory.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Use the portable glossary checker from the checkout.
       - id: glossary-check
         name: glossary (forbidden synonyms in changed lines)

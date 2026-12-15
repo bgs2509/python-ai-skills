@@ -1,0 +1,31 @@
+{
+  "role": "worker",
+  "operation": "analysis",
+  "inputs": {
+    "question": [
+      "record",
+      "Question and accepted project source scope."
+    ]
+  },
+  "evidence": {
+    "answer": [
+      "record",
+      "Answer with code and XML evidence locations."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized GRACE artifacts and code."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Report missing or stale references instead of inferring structure.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

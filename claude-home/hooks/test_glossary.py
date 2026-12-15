@@ -332,17 +332,20 @@ def test_repository_config_declares_the_glossary_check():
 
 
 @pytest.mark.parametrize(
-    ("staged_text", "missing_tool", "expected_failure"),
+    ("staged_text", "missing_tool", "invalid_contract", "expected_failure"),
     [
-        ("Test content.\n", None, None),
-        ("synthetic credential", None, "leaks found: 1"),
-        (f"Новый {'«репорт»'.strip('«»')} добавлен.\n", None, "fixture.txt:1: «репорт» → «отчёт»"),
-        ("Test content.\n", "pre-commit", "install the pre-commit executable"),
-        (None, "gitleaks", "Executable `gitleaks` not found"),
+        ("Test content.\n", None, False, None),
+        ("synthetic credential", None, False, "leaks found: 1"),
+        (f"Новый {'«репорт»'.strip('«»')} добавлен.\n", None, False, "fixture.txt:1: «репорт» → «отчёт»"),
+        ("Test content.\n", "pre-commit", False, "install the pre-commit executable"),
+        (None, "gitleaks", False, "Executable `gitleaks` not found"),
+        (None, None, True, "Invalid operation class"),
     ],
-    ids=["clean", "synthetic-credential", "glossary", "missing-framework", "missing-scanner"],
+    ids=["clean", "synthetic-credential", "glossary", "missing-framework", "missing-scanner", "contract-only"],
 )
-def test_beads_hook_enforces_checkout_quality_gate(home, tmp_path, staged_text, missing_tool, expected_failure):
+def test_beads_hook_enforces_checkout_quality_gate(
+    home, tmp_path, staged_text, missing_tool, invalid_contract, expected_failure
+):
     root = make_project(tmp_path, {"AGENTS.md": GLOSSARY_MD}, git=False)
     sh(root, "init", "-q", "--template=")
     fixture_hooks = root / ".fixture-hooks"
@@ -350,12 +353,28 @@ def test_beads_hook_enforces_checkout_quality_gate(home, tmp_path, staged_text, 
     initial_hook = fixture_hooks / "pre-commit"
     initial_hook.write_text(f"#!/bin/sh\nexec python3 {shlex.quote(str(CHECKER))} --staged\n", encoding="utf-8")
     initial_hook.chmod(0o755)
-    sh(root, "add", "AGENTS.md")
-    sh(root, "-c", "core.hooksPath=.fixture-hooks", "commit", "-m", "test glossary")
-    for source in (REPO / ".beads/hooks/pre-commit", REPO / ".pre-commit-config.yaml", CHECKER):
-        destination = root / source.relative_to(REPO)
+    skill = Path("Skills/audit-and-progress/progress-watch")
+    contract = skill / "contract.json"
+    for relative in (
+        Path(".beads/hooks/pre-commit"),
+        Path(".pre-commit-config.yaml"),
+        CHECKER.relative_to(REPO),
+        Path("scripts/skill_inventory.py"),
+        Path("scripts/skill_contracts.py"),
+        skill / "SKILL.md",
+        contract,
+    ):
+        destination = root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+        shutil.copy2(REPO / relative, destination)
+    sh(root, "add", "AGENTS.md", str(skill))
+    sh(root, "-c", "core.hooksPath=.fixture-hooks", "commit", "-m", "test glossary")
+    if invalid_contract:
+        path = root / contract
+        metadata = json.loads(path.read_text(encoding="utf-8"))
+        metadata["operation"] = "invalid"
+        path.write_text(json.dumps(metadata), encoding="utf-8")
+        sh(root, "add", str(contract))
 
     tools = tmp_path / "bin"
     tools.mkdir()

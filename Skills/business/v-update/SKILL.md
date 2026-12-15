@@ -6,6 +6,8 @@ description: >-
 
 # v-update
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 ## Scope
@@ -29,7 +31,7 @@ When a call moves, both the old and the new date/time are **scheduled times**. N
 ## Evidence handling
 1. Save the exact incoming material unchanged into `raw/` once confirmed.
 2. Link facts and the next action chronologically in the vacancy master.
-3. Missing or incomplete description → use `v-fetch-description`; repeat the open-JD alert until the full original text is retrieved.
+3. Missing or incomplete description → apply the [Inline procedure: retrieve the exact description](../v-fetch-description/SKILL.md) within the inherited scope; repeat the open-JD alert until the full original text is retrieved.
 4. Repeated evidence is idempotent: the same input twice must not create duplicate records.
 5. Ambiguous placement (which file or section a fact belongs to) → stop before any write.
 

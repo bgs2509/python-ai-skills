@@ -7,7 +7,7 @@
 ## Mandatory Pipeline
 
 ```
-lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead code (vulture) → tests (pytest --cov) → coverage (≥90%) → security (bandit)
+lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead code (vulture) → tests (pytest --cov) → project coverage gate → security (bandit)
 ```
 
 **Order is mandatory**: fast checks first — saving time on failures.
@@ -19,15 +19,15 @@ lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead
 | Typecheck | mypy | 0 errors | ~10s |
 | Dead code | vulture | 0 findings outside `vulture_whitelist.py` | ~3s |
 | Tests | pytest | All pass | ~30s+ |
-| Coverage | pytest --cov | ≥90% | (together with tests) |
+| Coverage | pytest --cov | Project threshold | With tests |
 | Security | bandit | 0 high/critical | ~5s |
 
 ---
 
 ## Coverage Gate
 
-- Threshold: ≥90%
-- Pipeline fails if coverage is below the threshold
+- Use the coverage threshold defined by the project.
+- Pipeline fails if the result is below that threshold
 - Command: `pytest --cov=src --cov-report=xml --cov-fail-under=90`
 - Report: XML for CI, HTML for local development
 

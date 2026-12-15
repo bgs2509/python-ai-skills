@@ -1,0 +1,36 @@
+{
+  "role": "worker",
+  "operation": "analysis",
+  "inputs": {
+    "priority_scope": [
+      "record",
+      "Confirmed profile tasks, timestamps and evaluation window."
+    ]
+  },
+  "evidence": {
+    "priorities": [
+      "records",
+      "Confirmed next actions with source times, ordering and contradictions."
+    ]
+  },
+  "effects": {
+    "read": "Inspect verified project actions without editing them."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Separate conflicting dates or missing owner evidence before ranking.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

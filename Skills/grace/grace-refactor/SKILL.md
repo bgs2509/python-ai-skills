@@ -3,6 +3,8 @@ name: grace-refactor
 description: 'Refactor GRACE-governed code safely: rename, move, split, merge, or extract modules while keeping contracts, graph, verification, and semantic markup synchronized.'
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Refactor a GRACE project without letting architecture or verification drift.
 
 ## When to Use
@@ -123,10 +125,7 @@ Run verification at the smallest level that still protects correctness:
 If the refactor causes failures, produce a structured failure handoff using the canonical `FailurePacket` shape when available.
 
 ### Step 6: Review and Refresh
-Before declaring success:
-- run a scoped `$grace-reviewer` pass on the changed files and shared-artifact deltas
-- run targeted `$grace-refresh` on the touched modules and dependency surfaces
-- escalate to a full refresh or broader review if the refactor reveals wider drift
+Return the changed files and shared-artifact deltas for a scoped GRACE review, and identify the modules and references that require a targeted refresh. Mark the result pending until the caller verifies the review and refresh. Report any wider drift with the supporting evidence so the caller can authorize a broader scope.
 
 ## Rules
 - Never silently invent new architecture during a refactor

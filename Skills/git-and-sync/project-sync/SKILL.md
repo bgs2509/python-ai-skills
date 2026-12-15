@@ -13,6 +13,8 @@ argument-hint: "[--check diagnose only] [--with-artifacts] [--yes skip confirmat
 
 # /project-sync — Sync the current repository
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Один репо (где стоишь) ↔ GitHub ↔ gpu-1. Гибрид: код через GitHub, артефакты через rsync.
 
 ## Топология (зафиксирована)
@@ -23,7 +25,7 @@ argument-hint: "[--check diagnose only] [--with-artifacts] [--yes skip confirmat
 
 ## Инструмент
 
-Детерминированное ядро — `lib/sync.py` (этого скила). Используй его CLI, не inline-python:
+Детерминированное ядро — [lib/sync.py](lib/sync.py) (этого скила). Используй его CLI, не inline-python:
 
 - Диагностика репо → `python3 ~/.claude/skills/project-sync/lib/sync.py diagnose <path>` (JSON: branch, has_remote, dirty_files, ahead, behind, state).
 

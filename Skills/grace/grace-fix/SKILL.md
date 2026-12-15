@@ -3,6 +3,8 @@ name: grace-fix
 description: Debug an issue using GRACE semantic navigation. Use when encountering bugs, errors, or unexpected behavior - navigate through the graph, verification plan, and semantic blocks to analyze the mismatch and apply a targeted fix.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Debug an issue using GRACE semantic navigation.
 
 ## Process
@@ -51,7 +53,7 @@ After fixing:
 3. If the fix changed module dependencies — update knowledge-graph.xml CrossLinks
 4. If the fix changed tests, commands, or required markers — update `docs/verification-plan.xml`
 5. Run the relevant module-local verification commands
-6. If the failure revealed weak tests, weak logs, or poor execution-trace visibility — use `$grace-verification` to strengthen automated checks before considering the issue fully closed
+6. If the failure revealed weak tests, diagnostics, or execution traces, return the affected verification criteria and missing evidence to the caller. Keep the affected criteria pending until that evidence is verified.
 
 ### Important
 - Never fix code without first reading its CONTRACT

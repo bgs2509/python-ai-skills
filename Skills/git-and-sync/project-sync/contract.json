@@ -1,0 +1,38 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "repository_scope": [
+      "record",
+      "Verified repository identity, requested mode and authorized destinations."
+    ]
+  },
+  "evidence": {
+    "sync_receipt": [
+      "record",
+      "Observed local and remote state, planned operations and performed effects."
+    ]
+  },
+  "effects": {
+    "git": "Apply authorized local Git operations.",
+    "network-read": "Diagnose approved remote refs.",
+    "remote-write": "Apply explicitly approved remote Git or ignored artifact transfers."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Stop on dirty or divergent state and preserve the report before asking.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "lib/sync.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W08",
+      "reference": "Claude-home sync helper lookup",
+      "reason": "Keep the per-repository engine while resource discovery becomes portable."
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "work_queue": [
+      "record",
+      "Approved draft or issue dependency graph with per-unit scope and authority."
+    ]
+  },
+  "evidence": {
+    "integration": [
+      "record",
+      "Wave results, independent checks, integrated revisions and retained worktrees."
+    ]
+  },
+  "effects": {
+    "write": "Apply approved changes only in assigned worktrees.",
+    "git": "Use authorized worktrees and integrate verified changes.",
+    "tracker": "Maintain work ownership and dependencies.",
+    "subprocess": "Run scoped workers and independent checks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold failed or overlapping work and reconcile actual revisions before advancing.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../procedures/prepare-plan.md"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-questions"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-research"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-recommend"
+    },
+    {
+      "kind": "invoke",
+      "target": "do-feature"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/CLAUDE.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/worktree-lifecycle.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W07",
+      "reference": "Legacy agents and GRACE wave checks",
+      "reason": "Preserve controller ownership while migration replaces dispatch and resume."
+    }
+  ]
+}

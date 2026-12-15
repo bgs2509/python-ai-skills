@@ -12,6 +12,8 @@ argument-hint: "[--base <branch> to override detection] [--no-push to stop after
 
 # /git-finish — Close the work of the current session
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes). Read the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) for run inventories, evidence, and cleanup order.
 
 > **Docs and plans → merge → delete → push → verdict.** Docs and plans always run, and
@@ -80,7 +82,7 @@ preserves the single-branch workflow. Report any known additional worktrees with
 ownership instead of counting them as cleaned up. An unreadable or malformed selected
 inventory is a blocker for its repository and cannot be treated as missing.
 
-Run the existing repository/base probe and status check for each authorized repository:
+Run the [repository and base probe](../../../claude-home/scripts/git-finish-state.sh) and status check for each authorized repository:
 
 ```bash
 ~/.claude/scripts/git-finish-state.sh .            # add --base <branch> when given

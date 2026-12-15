@@ -1,15 +1,14 @@
 ---
 name: database
 description: >
-  Database operations in Python (Repository pattern, Alembic migrations, transactions, N+1 problem,
-  connection pooling, ORM vs Domain Entities).
-  TRIGGER when: writing repositories/queries, Alembic migrations, transaction boundaries,
-  fixing N+1, configuring connection pooling, mapping ORM vs domain entities.
-  SKIP when: caching layer (use caching), external non-DB APIs (use http),
-  pure business logic with no persistence.
+  Design or change a persistent data boundary, query, transaction, schema, migration or
+  rollback. Consider existing data and recovery. Use caching for derived copies and http for
+  external non-database APIs.
 ---
 
 # Database Operations
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Repository is the single access point to data (SSoT, DIP). Business logic NEVER accesses the DB directly.
 

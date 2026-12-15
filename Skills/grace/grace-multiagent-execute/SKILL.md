@@ -3,6 +3,8 @@ name: grace-multiagent-execute
 description: Execute a GRACE development plan in controller-managed parallel waves with selectable safety profiles, verification-plan excerpts, batched shared-artifact sync, and scoped reviews.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Execute a GRACE development plan with multiple agents while keeping planning artifacts and shared context consistent.
 
 ## Prerequisites

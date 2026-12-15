@@ -1,0 +1,52 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "topic": [
+      "record",
+      "Methodology question, audience and any safe examples."
+    ]
+  },
+  "evidence": {
+    "explanation": [
+      "record",
+      "Explanation of the applicable concepts with sources."
+    ]
+  },
+  "effects": {
+    "read": "Inspect the reference and authorized example material."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Distinguish unavailable artifacts from general examples.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "references/contract-driven-dev.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/knowledge-graph.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/semantic-markup.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/unique-tag-convention.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/verification-driven-dev.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

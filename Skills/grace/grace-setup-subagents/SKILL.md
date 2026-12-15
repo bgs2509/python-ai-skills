@@ -3,6 +3,8 @@ name: grace-setup-subagents
 description: Create GRACE subagent presets for the current agent shell. Use when you want GRACE worker and reviewer agent files scaffolded for Claude Code, OpenCode, Codex, or another shell.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Create GRACE subagent files for the current shell by reusing the shell's own agent-file conventions.
 
 ## Purpose
@@ -70,10 +72,10 @@ If the shell does not support nested subfolders for agents, place the generated 
 ### Step 4: Read the Role Prompts
 The role prompt bodies live in `references/roles/`:
 
-- `references/roles/module-implementer.md`
-- `references/roles/contract-reviewer.md`
-- `references/roles/verification-reviewer.md`
-- `references/roles/fixer.md`
+- [references/roles/module-implementer.md](references/roles/module-implementer.md)
+- [references/roles/contract-reviewer.md](references/roles/contract-reviewer.md)
+- [references/roles/verification-reviewer.md](references/roles/verification-reviewer.md)
+- [references/roles/fixer.md](references/roles/fixer.md)
 
 These are the shared role bodies. Reuse them. Only the shell-specific wrapper should change.
 

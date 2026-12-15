@@ -11,6 +11,8 @@ description: >
 
 # Error Handling
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Centralized handling — a single exception handler (SSoT, DRY). Duplicated try/except is a blocker.
 
 ## Exception Hierarchy

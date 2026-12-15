@@ -12,25 +12,16 @@ from pathlib import Path
 
 import pytest
 
+from skill_inventory import AUDITED_MANIFEST, audited_inventory as baseline_inventory
 from skill_inventory import inventory, require_inventory
 
 REPO = Path(__file__).resolve().parents[1]
-MANIFEST = Path(__file__).with_name("skill_inventory_a47f2cb.txt")
-# Paths are part of the public inventory. A move requires one removal and one addition.
-ADDED: set[tuple[str, str]] = set()
-REMOVED: set[tuple[str, str]] = set()
+MANIFEST = REPO / AUDITED_MANIFEST
 RESOURCE = Path("Skills/python-development/testing/reference.md")
 
 
 def audited_inventory() -> set[tuple[str, str]]:
-    baseline = {
-        tuple(line.split("\t"))
-        for line in MANIFEST.read_text().splitlines()
-        if not line.startswith("#")
-    }
-    assert REMOVED <= baseline
-    assert not ADDED & baseline
-    return (baseline - REMOVED) | ADDED
+    return baseline_inventory(MANIFEST)
 
 
 def test_tracked_inventory_matches_audited_release():

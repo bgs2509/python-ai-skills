@@ -1,19 +1,15 @@
 ---
 name: docworkflow
 description: >
-  Mandatory documentation pipeline: backlog → requirements → planning → ADR → changelog →
-  completion report → commit. TASK/REQ/PLAN/ADR numbering. Git conventions.
-  TRIGGER when (only in projects using the TASK-NNN documentation convention,
-  i.e. legacy py-pipeline projects NOT governed by do-feature/GRACE): starting a
-  new task (backlog/requirements), before any commit, numbering TASK/REQ/PLAN/ADR
-  artifacts, applying git/commit conventions.
-  SKIP when: the project is governed by the do-feature/GRACE workflow (its docs
-  pipeline owns specs/plans/reports — use do-feature), only a final completion
-  report is needed (use report), only a single architectural decision doc is
-  needed (use adr).
+  Maintain the legacy TASK-NNN documents of an existing task-numbered project.
+  Use only when the user explicitly requests docworkflow or the active legacy
+  project instructions explicitly direct this pipeline. For new development
+  workflows, use the project's current planning or reporting procedures.
 ---
 
 # Documentation Pipeline
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Every implemented task goes through these stages.
 

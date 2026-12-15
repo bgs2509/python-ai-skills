@@ -13,6 +13,8 @@ argument-hint: "[--check to diagnose only, never push] [--yes to skip the confir
 
 # /beads-sync — Verify & Sync Beads/Dolt to Remote
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Diagnose the beads/Dolt sync state, report drift, and push to the remote on
 > confirmation. The authoritative manual gate when git hooks may not have fired.
 

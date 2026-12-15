@@ -1,0 +1,46 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "delivery_scope": [
+      "record",
+      "Repository, selected base, intended branches and explicit remote authority."
+    ]
+  },
+  "evidence": {
+    "delivery_receipt": [
+      "record",
+      "Observed refs, local integration and cleanup results, usage and terminal verdict."
+    ]
+  },
+  "effects": {
+    "git": "Apply authorized local integration and cleanup.",
+    "remote-write": "Push only with explicit user authority.",
+    "subprocess": "Run verified Git inspection and hooks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Stop on unexpected refs or unmet authority and report recoverable state.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/worktree-lifecycle.md"
+    },
+    {
+      "kind": "executable",
+      "target": "../../../claude-home/scripts/git-finish-state.sh"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W08",
+      "reference": "GRACE refresh follow-up and installed execution helper paths",
+      "reason": "Preserve current session close behavior while phase ownership and evidence migrate."
+    }
+  ]
+}

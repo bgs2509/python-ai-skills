@@ -13,6 +13,10 @@ argument-hint: "[--ai] [--quick] [--no-tests] [--cli-only|--no-ai] [--no-sentrux
 
 # /full-audit — Full deterministic code+docs audit
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+The [local audit runner](lib/run.sh) runs the selected project checks.
+
 > **Apply only to dev-projects.** Refuse with a clear message in life-projects (no `project_type: dev` in CLAUDE.md, no `pyproject.toml`).
 
 ## Принципы
@@ -29,7 +33,7 @@ Skill различает **три режима**:
 
 | Флаг           | AI deep analysis | Enforcement |
 |----------------|------------------|-------------|
-| `--ai`         | **обязателен**   | **HARD GATE**: после AI-стадии запускается `lib/check_ai_section.py`; если в отчёте нет валидной секции `## AI deep code analysis` — skill exit 1. Никакие отговорки («pipeline чистый», «недавно был аудит», «low-effort run») не принимаются. |
+| `--ai`         | **обязателен**   | **HARD GATE**: после AI-стадии запускается [lib/check_ai_section.py](lib/check_ai_section.py); если в отчёте нет валидной секции `## AI deep code analysis` — skill exit 1. Никакие отговорки («pipeline чистый», «недавно был аудит», «low-effort run») не принимаются. |
 | (без флага)    | рекомендован     | soft — агент может пропустить с явным обоснованием. Используется только для черновых прогонов. |
 | `--cli-only` / `--no-ai` | пропущен | разрешённый явный skip; `check_ai_section.py` не запускается. |
 
@@ -71,7 +75,7 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 …
 ```
 
-В конце — раздел **AI deep code analysis** (если не `--cli-only` / `--no-ai`): Claude по чек-листу из `lib/ai_review_prompt.md` находит то, что детерминированные проверки не ловят — конфликты между модулями, расхождения spec↔code, архитектурный drift, тонкие security/concurrency дефекты, semantic gaps в тестах. Каждая находка имеет `file:line`, `severity`, `evidence`, `why`, `fix`.
+В конце — раздел **AI deep code analysis** (если не `--cli-only` / `--no-ai`): Claude по [чек-листу](lib/ai_review_prompt.md) находит то, что детерминированные проверки не ловят — конфликты между модулями, расхождения spec↔code, архитектурный drift, тонкие security/concurrency дефекты, semantic gaps в тестах. Каждая находка имеет `file:line`, `severity`, `evidence`, `why`, `fix`.
 
 ## Pipeline (фиксированный порядок)
 
@@ -81,7 +85,7 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 |---|--------------|---------------------------------------------------------------|---------------------------------------|
 | 1 | lint         | `uv run ruff check . --output-format=json`                    | exit + JSON                           |
 | 2 | lint         | `uv run ruff format --check .`                                | exit + stderr                         |
-| 3 | types        | `uv run mypy <dirs> --no-error-summary` — `<dirs>` from `lib/source_dirs.py`: `src/` if present, else the first non-empty of `[tool.mypy] files`, `[tool.coverage.run] source`, `[tool.interrogate] paths`, `[tool.vulture] paths` (existing paths only), else top-level packages with `__init__.py` (not `tests`, `docs`, `data`, `_output`, `scripts`, `.venv`); none — bare `uv run mypy` | exit + stdout                         |
+| 3 | types        | `uv run mypy <dirs> --no-error-summary` — `<dirs>` from [lib/source_dirs.py](lib/source_dirs.py): `src/` if present, else the first non-empty of `[tool.mypy] files`, `[tool.coverage.run] source`, `[tool.interrogate] paths`, `[tool.vulture] paths` (existing paths only), else top-level packages with `__init__.py` (not `tests`, `docs`, `data`, `_output`, `scripts`, `.venv`); none — bare `uv run mypy` | exit + stdout                         |
 | 4 | secrets      | `uv run pre-commit run gitleaks --all-files` (или `gitleaks detect`) | exit                                  |
 | 5 | secrets-fs   | grep policy: `*.env`, `*.pem`, `*.key`, `id_rsa*` outside `.env.example`/`tests/test.env` | поиск через `git ls-files`            |
 | 6 | tests        | `uv run pytest tests/unit -q --cov=<dir> ... --cov-report=json:.full_audit_tmp/cov.json` — one `--cov` per `<dirs>` entry without `tests`; none — SKIPPED | exit + cov.json                       |
@@ -126,7 +130,7 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 2. **Run CLI pipeline.** Запустить `bash lib/run.sh <flags>` **на каждом запуске** (никогда не пропускать «потому что есть свежий `results.jsonl`»). Он пишет:
    - `.full_audit_tmp/results.jsonl` — по строке на check (`{id, name, status, exit, metric}`)
    - `.full_audit_tmp/excerpts/<id>.txt` — последние 50 строк каждой команды
-   - В конце сам печатает colored brief с classification (CRITICAL/MIDDLE/MINOR) + remediation hints (через `lib/summarize.py`).
+   - В конце сам печатает colored brief с classification (CRITICAL/MIDDLE/MINOR) + remediation hints (через [lib/summarize.py](lib/summarize.py)).
 
 3. **Run Sentrux MCP suite — ОБЯЗАТЕЛЬНО** (кроме явного `--no-sentrux` от пользователя).
    Агент запускает **все пять последовательно** и сохраняет JSON в `.full_audit_tmp/sentrux/`:
@@ -286,10 +290,10 @@ Run, выдавший 0 findings, всё равно пишет sentinel-стро
 
 ## References
 
-- `references/checks.md` — детальное описание каждой проверки и как её интерпретировать.
+- [references/checks.md](references/checks.md) — детальное описание каждой проверки и как её интерпретировать.
 - `lib/run.sh` — оркестратор CLI pipeline.
-- `lib/check_ssot.py`, `lib/check_contracts.py`, `lib/check_pins.py`, `lib/check_anchors.py`, `lib/check_secret_files.py` — self-checks.
-- `lib/append_result.py` — добавление Sentrux/MCP результатов в общий JSONL.
+- [lib/check_ssot.py](lib/check_ssot.py), [lib/check_contracts.py](lib/check_contracts.py), [lib/check_pins.py](lib/check_pins.py), [lib/check_anchors.py](lib/check_anchors.py), [lib/check_secret_files.py](lib/check_secret_files.py) — self-checks.
+- [lib/append_result.py](lib/append_result.py) — добавление Sentrux/MCP результатов в общий JSONL.
 - `lib/summarize.py` — colored brief в stdout с classification + advice.
-- `lib/render.py` — рендер markdown-отчёта из JSONL.
+- [lib/render.py](lib/render.py) — рендер markdown-отчёта из JSONL.
 - `lib/ai_review_prompt.md` — чек-лист AI deep code analysis (7 категорий).

@@ -1,15 +1,14 @@
 ---
 name: logging
 description: >
-  Centralized Python logging (structlog, JSON, Log-Driven Design 11 principles,
-  AI-Readable Logging, Correlation ID, sanitization).
-  TRIGGER when: configuring structlog/JSON logging, adding log statements, correlation IDs,
-  log sanitization, designing log anchors per Log-Driven Design.
-  SKIP when: exception design/handling (use error-handling),
-  asserting on logs in tests (use testing).
+  Design or change structured application diagnostics when event selection, correlation,
+  redaction or operational traceability matters. Use project logging conventions. Use error-
+  handling for exception semantics or testing for verification assertions.
 ---
 
 # Centralized Logging
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Single configuration in `core/logging.py` (SSoT). structlog + JSON in production.
 

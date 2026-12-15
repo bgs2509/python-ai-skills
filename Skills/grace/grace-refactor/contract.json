@@ -1,0 +1,32 @@
+{
+  "role": "worker",
+  "operation": "implementation",
+  "inputs": {
+    "refactor_scope": [
+      "record",
+      "Authorized structural change and affected GRACE boundaries."
+    ]
+  },
+  "evidence": {
+    "refactor_result": [
+      "record",
+      "Preserved behavior and synchronized reference evidence."
+    ]
+  },
+  "effects": {
+    "write": "Apply scoped refactor and reference updates.",
+    "subprocess": "Run authorized verification commands."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unverified effects or behavior changes outside the authorized refactor.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

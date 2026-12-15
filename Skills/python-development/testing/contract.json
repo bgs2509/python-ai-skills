@@ -1,0 +1,34 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "change_requirements": [
+      "record",
+      "Acceptance criteria, affected behavior, test capabilities and project checks."
+    ]
+  },
+  "evidence": {
+    "test_evidence": [
+      "record",
+      "Test design and actual outcome for each applicable requirement."
+    ]
+  },
+  "effects": {
+    "write": "Add only requested or necessary tests within scope.",
+    "subprocess": "Run focused and required authorized checks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Expose missing or failed proof and preserve the observed result.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "verification.md"
+    },
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

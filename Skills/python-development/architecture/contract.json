@@ -1,0 +1,29 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "constraints": [
+      "record",
+      "Actual domain boundaries, actors, deployment and operational constraints."
+    ]
+  },
+  "evidence": {
+    "design": [
+      "record",
+      "Candidate boundaries and trade-offs with a justified choice."
+    ]
+  },
+  "effects": {
+    "read": "Inspect in-scope domain and existing architecture."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return unresolved constraints and questions before proposing a firm boundary.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../code-quality/principles.md"
+    }
+  ]
+}

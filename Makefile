@@ -1,8 +1,12 @@
-.PHONY: install-symlinks test test-collection
+.PHONY: install-symlinks check-skills test test-collection
 
 # Install the current release into the Codex profile.
 install-symlinks:
 	@python3 scripts/install_skills.py apply
+
+# Validate the native skill inventory and callable procedure graph.
+check-skills:
+	@python3 scripts/skill_inventory.py
 
 # Full sweep: claude-home suites plus the suites inside Skills/.
 # full-audit and project-sync each run from their own directory for pytest.ini.
@@ -34,6 +38,7 @@ test:
 	                   scripts/test_install_claude_symlinks.py \
 	                   scripts/test_install_skills.py \
 	                   scripts/test_skill_inventory.py \
+	                   scripts/test_skill_contracts.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \
 	                   scripts/test_pi_orca_transport.py \

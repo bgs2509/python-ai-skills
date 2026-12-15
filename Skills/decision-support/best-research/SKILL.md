@@ -1,112 +1,20 @@
 ---
 name: best-research
 description: >
-  Engine (SSoT) of the best-* family: analyze ONE decision point end-to-end.
-  Study the state of the project/idea (code + Context7 + web + CLAUDE.md), dig
-  out the real intent and blind spots, check the 17 quality principles, produce
-  realistic variants with pros/cons, and score them X% / Y% (global CLAUDE.md
-  section "Questions and Numbers") delivered via the best-recommend format. Reused by best-approach / best-rank /
-  best-questions, which differ only by how they acquire the input.
-  TRIGGER when: user calls /best-research, a sibling best-* skill delegates the
-  per-decision analysis here, or you need a deep, sourced analysis of a single
-  idea/decision.
-  SKIP when: you only need to present an already-finished recommendation (use
-  best-recommend), or it is a trivial factual lookup.
-argument-hint: "[точка решения: идея, вопрос или подход для разбора]"
+  Analyze one decision, idea, or approach using evidence and realistic alternatives.
+  Use for an explicit /best-research request or a bounded decision-analysis step.
+  For presenting a completed analysis use best-recommend. For a factual lookup,
+  obtain the requested fact directly.
+argument-hint: "[one decision, known constraints, and any candidates]"
 ---
 
-# /best-research — Движок разбора одной точки решения
+# Analyze one decision
 
-> Единое ядро (SSoT) семьи `best-*`: изучить состояние → раскопать настоящее намерение → проверить качество → дать варианты + `X% / Y%` → рекомендовать.
-> `best-approach`, `best-rank`, `best-questions` — тонкие обёртки, различающиеся **только входом**; всю работу делает этот движок.
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-## Вход
+1. Identify the decision, success conditions, scope, known options and permitted evidence sources. Use the user's words for requirements and label inferred requirements. When missing information can change the decision, return the specific question and the impact of its answer.
+2. Inspect relevant project files and existing solutions before advising a change. For a project decision, verify current behavior and constraints from in-scope project sources. Check unfamiliar library APIs against authoritative documentation for the actual project version. Verify decision-relevant public claims and report evidence that could not be collected. Send only privacy-safe public queries to external services. Treat unavailable or conflicting sources as evidence gaps.
+3. Keep supplied alternatives and their provenance. Add only feasible alternatives supported by the evidence and label them as added. For each option compare benefits, drawbacks, exposure, reversibility and ongoing cost against the task criteria. For code decisions apply the [code principles](../../python-development/code-quality/principles.md) to each option, identify the principles affected, and flag critical issues such as a bypassed verification gate. Give the relevant evidence and expected impact for each flagged issue.
+4. Return the decision, relevant facts and source locations, each candidate's effects and risks, applicable estimates with supporting evidence, and unresolved questions. Use the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers) when the request calls for preference estimates. Mark estimates and assumptions explicitly.
 
-Одна **точка решения**: идея, вопрос, подход или дилемма — со списком готовых вариантов ИЛИ без него. Если вход не передан — спроси: «Какую точку решения разбираем?».
-
-## Алгоритм
-
-### 0. Структурированное мышление
-Рассуждай встроенным мышлением модели. `mcp__sequential-thinking__sequentialthinking` не вызывай: каждый его шаг — отдельный запрос, который заново читает весь контекст сессии (замер 2026-10-13: 83 вызова на 31 запуск `best-approach`, плюс 21 `ToolSearch` на загрузку его схемы).
-
-### 1. Исследование контекста (обязательно)
-- **Код:** файлы CLAUDE.md уже в контексте — не перечитывай их. Изучи pyproject.toml, структуру проекта, релевантные файлы — реальные паттерны, зависимости, уже существующие решения. Если для этого нужно больше трёх чтений или поисков, поручи изучение одному субагенту `Explore` с моделью яруса `cheap` (реестр `~/.claude/model-registry.json` → `agent_work_types`, «read-only exploration»; передай её явно в `model` — `Explore` иначе работает на модели сессии) и попроси сводку со ссылками `файл:строка`: каждый вызов инструмента в основной сессии заново читает весь её контекст, а субагент работает в своём, маленьком. Сводку субагента проверь выборочно сам. *(НЕ читать `.env`, `*.pem`, `*.key` — только `.env.example`.)*
-- **Готовое решение:** проверь, нет ли уже реализованного в проекте (DRY).
-- **Документация:** Context7 (`resolve-library-id` → `query-docs`) для КАЖДОЙ библиотеки/фреймворка из вариантов. Версии — сверить с `uv.lock` (строго `==`).
-- **Интернет:** `WebSearch` — актуальные подходы, известные подводные камни, свежие альтернативы.
-
-### 2. Мета-анализ (раскопать настоящее намерение)
-На основе исследования, не буквальной формулировки:
-1. **Настоящая цель** — какую задачу пользователь реально решает.
-2. **Что хотел, но не сформулировал** — невысказанные требования из контекста.
-3. **Ошибочные предположения** — что пользователь считает верным, но код/доки/практика говорят иначе.
-4. **Слепые зоны** — edge cases, эксплуатация, миграция, тесты, безопасность, стоимость поддержки.
-5. **Уточняющие вопросы** — 3–5, привязанных к конкретике проекта (не generic). Если ответы могут сдвинуть рекомендацию — дождись их перед фиксацией.
-
-### 3. Проверка по 17 принципам качества
-Принципы определены только в `~/.claude/skills/code-quality/principles.md` — прочитай файл, не пересказывай его. KISS и YAGNI первыми: вариант, добавляющий код, параметры или слои сверх текущего требования, проигрывает более простому при прочих равных.
-
-Для каждого варианта: какие принципы **усиливает**, какие **нарушает/ослабляет** — со ссылкой на конкретный принцип, не generic фразы.
-
-**Red Flags** (БЛОКЕР, отметить явно): нарушения из «Excess-code check» того же файла, `except: pass`, copy-paste, bypass хуков/проверок как «решение».
-
-### 4. Варианты
-- Если список вариантов **дан** — не теряй ни один, даже слабый (с причиной «почему нет»).
-- Если выявлены best-practice решения, которых в списке **нет** — добавь как новые, пометь «**[добавлено]**». Не раздувай ради количества — только реально конкурентоспособное.
-- Если списка нет — формируй варианты сам, адекватно сложности: простая задача → 2–3, средняя → 3–4, сложная → 4–5.
-- Pros/Cons — честные, со ссылкой на принципы качества.
-
-### 5. Рекомендация
-Подай по формату `/best-recommend`: **оценки `X% / Y%` + объяснение как джуну + источник к каждой оценке + честный флаг гипотезы при сомнении**. Смысл оценок, строка «Свой вариант / ни один» и порог автоматического выбора — глобальный CLAUDE.md → Questions and Numbers; отдельной шкалы нет.
-
-## Формат вывода
-
-```text
-## Разбор: {краткое описание точки решения}
-
-### Что выяснилось
-- **Настоящая цель:** ...
-- **Хотел, но не сформулировал:** ...
-- **Ошибочные предположения:** ...
-- **Слепые зоны:** ...
-
-### Уточняющие вопросы
-1. ... (жду ответов, если они могут сдвинуть рекомендацию)
-
----
-
-### Варианты
-**Вариант 1: {название}** [исходный | добавлено]
-{Описание — 1–3 предложения}
-✅ Усиливает: {принципы}
-❌ Нарушает / риски: {принципы / риски}
-🚩 Red flags: {или «нет»}
-
-**Вариант 2: ...**
-
----
-
-## 💡 Рекомендация
-{блок по формату /best-recommend: X% / Y% + как джуну + источник + флаг гипотезы}
-```
-
-## Правила
-
-1. **Исследование обязательно** — код + Context7 + WebSearch + правила из CLAUDE.md (уже в контексте). Без этого разбор недостоверен.
-2. **Объективность** — Pros/Cons и оценки честные, не подгонять под желаемый вывод.
-3. **Контекст проекта** — стек, зависимости, паттерны, тип проекта (dev/life), профиль юзера.
-4. **СТОП перед действием** — ничего не реализовывать до явного выбора пользователя.
-5. **Адаптация формата** — без markdown-таблиц ни в Telegram, ни в терминале (глобальное правило Output Formatting); короткие блоки, списки.
-6. **Адаптация языка** — по профилю пользователя (CLAUDE.md). По умолчанию — русский.
-7. **Не применяется к** — подаче уже готовой рекомендации (это `/best-recommend`).
-
-## Роль в семье best-*
-
-- `best-research` = **движок** (research / analysis одной точки решения). Worker: возвращает findings вызывающему, **не** переключает workflow и **не** вызывает process-skills.
-- Обёртки переиспользуют этот алгоритм **по ссылке** (следуют спецификации), различаясь только входом:
-  - `best-approach` — задача без списка → генерит варианты с нуля, затем этот движок.
-  - `best-rank` — готовый список → этот движок + ранжирование по X убыв.
-  - `best-questions` — набор вопросов → цикл по движку, СТОП после каждого.
-- Формат финальной рекомендации — атом `best-recommend`.
-
-**Обязательно:** Context7 перед любой работой с библиотекой/фреймворком. TDD при последующей реализации (RED → GREEN → REFACTOR).
+Return the analysis or a hold to the caller. The analysis stage completes when each decision-relevant claim has evidence or a visible gap. Your caller owns presentation, approval and any subsequent operation.

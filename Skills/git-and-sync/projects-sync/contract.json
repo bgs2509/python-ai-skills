@@ -1,0 +1,38 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "sync_roots": [
+      "record",
+      "Authorized discovery root, modes and selected repositories."
+    ]
+  },
+  "evidence": {
+    "repository_receipts": [
+      "records",
+      "Independent report, result and errors for each discovered repository."
+    ]
+  },
+  "effects": {
+    "git": "Apply authorized per-repository changes.",
+    "network-read": "Inspect approved remote discovery roots and refs.",
+    "remote-write": "Apply confirmed per-repository transfers."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Isolate each repository failure and hold unauthorized transfers.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "../project-sync/lib/sync.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W08",
+      "reference": "Claude-home shared helper invocation",
+      "reason": "Keep the same engine for each repository until both callers change together."
+    }
+  ]
+}

@@ -12,11 +12,13 @@ argument-hint: "[discovery-root on gpu-1, default $HOME] [--check] [--with-artif
 
 # /projects-sync — Sync all repositories on the VPS
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Все репо, найденные на gpu-1 ↔ GitHub ↔ эта машина. Цикл `/project-sync` по каждому.
 
 ## Общий инструмент (SSoT)
 
-Использует то же ядро, что и `/project-sync` — `~/.claude/skills/project-sync/lib/sync.py`. Дублирующей логики нет.
+Use the [shared project sync engine](../project-sync/lib/sync.py) for each repository. Дублирующей логики нет.
 
 - Discovery репо на ВПС → `python3 ~/.claude/skills/project-sync/lib/sync.py discover gpu-1 <root>` (JSON-список путей репо на gpu-1; `root` — параметр, default `$HOME` на gpu-1).
 - Диагностика одного репо → `… diagnose <path>` (см. `/project-sync`).

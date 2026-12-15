@@ -1,0 +1,32 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "requirements": [
+      "record",
+      "Authorized GRACE verification scope and existing code and checks."
+    ]
+  },
+  "evidence": {
+    "verification": [
+      "record",
+      "Requirement mapping, test and trace evidence and remaining gaps."
+    ]
+  },
+  "effects": {
+    "write": "Update only authorized test or verification artifacts.",
+    "subprocess": "Run selected checks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return failed or unsupported criteria with the evidence needed next.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

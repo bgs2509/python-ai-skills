@@ -1,0 +1,29 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "failure_boundary": [
+      "record",
+      "Existing error types, callers, retry ownership and outward behavior."
+    ]
+  },
+  "evidence": {
+    "error_design": [
+      "record",
+      "Exception ownership, translation and retry guidance matching the failure contract."
+    ]
+  },
+  "effects": {
+    "read": "Inspect in-scope failure boundaries."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Identify unresolved caller expectations before recommending a behavior change.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

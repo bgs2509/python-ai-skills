@@ -6,6 +6,8 @@ description: >-
 
 # v-check-sources
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 Read-only verification of source coverage and date boundaries. Run before trusting any scan or dedup result. Never writes to masters, never invents script flags, never touches secrets directly.

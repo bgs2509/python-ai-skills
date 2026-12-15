@@ -12,6 +12,10 @@ OLD_ENTRY_PATH = re.compile(r"([^/.][^/]*)/SKILL\.md")
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 INSTRUCTIONS = "claude-home/CLAUDE.md"
+AUDITED_MANIFEST = Path("scripts/skill_inventory_a47f2cb.txt")
+# A move requires one removal and one addition. Keep reviewed release changes here.
+ADDED: set[tuple[str, str]] = set()
+REMOVED: set[tuple[str, str]] = set()
 
 
 def inventory(paths: list[str], *, historical: bool = False) -> list[tuple[str, str]]:
@@ -41,6 +45,20 @@ def require_inventory(
         raise ValueError(
             f"Missing skills: {sorted(missing)}; extra skills: {sorted(extra)}"
         )
+
+
+def audited_inventory(manifest: Path) -> set[tuple[str, str]]:
+    baseline = set()
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            continue
+        name, separator, path = line.partition("\t")
+        if not separator or inventory([path]) != [(name, path)]:
+            raise ValueError(f"Invalid audited inventory line in {manifest}: {line}")
+        baseline.add((name, path))
+    if not REMOVED <= baseline or ADDED & baseline:
+        raise ValueError(f"Invalid reviewed delta for audited inventory: {manifest}")
+    return (baseline - REMOVED) | ADDED
 
 
 def git(root: Path, *args: str) -> str:
@@ -145,3 +163,40 @@ def require_source_file(root: Path, path: Path) -> None:
         raise ValueError(f"Linked or escaped release source: {path}")
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError(f"Expected a regular release file: {path}")
+
+
+def main() -> int:
+    """Check procedure contracts without installing or launching any skill."""
+    import argparse
+    import json
+
+    from skill_contracts import validate_contracts
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parents[1],
+        help="source checkout or installed profile root",
+    )
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="write the JSON dependency report to stdout",
+    )
+    args = parser.parse_args()
+    try:
+        report = validate_contracts(args.root)
+    except (OSError, RuntimeError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+    if args.report:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"Validated {len(report['skills'])} skill contracts and {len(report['edges'])} dependencies"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

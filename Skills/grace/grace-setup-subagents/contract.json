@@ -1,0 +1,48 @@
+{
+  "role": "utility",
+  "operation": "implementation",
+  "inputs": {
+    "target_shell": [
+      "record",
+      "Supported client, authorized agent directory and intended presets."
+    ]
+  },
+  "evidence": {
+    "created_presets": [
+      "paths",
+      "Created presets and paths retained due to existing ownership."
+    ]
+  },
+  "effects": {
+    "write": "Scaffold only authorized local agent presets."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unknown clients or unapproved overwrites.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "references/roles/contract-reviewer.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/roles/fixer.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/roles/module-implementer.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/roles/verification-reviewer.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

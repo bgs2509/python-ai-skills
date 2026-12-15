@@ -1,0 +1,38 @@
+{
+  "role": "worker",
+  "operation": "analysis",
+  "inputs": {
+    "candidates": [
+      "records",
+      "Existing candidate alternatives and applicable constraints."
+    ]
+  },
+  "evidence": {
+    "ranked_candidates": [
+      "records",
+      "Audited candidates, additions, comparative evidence and ordering."
+    ]
+  },
+  "effects": {
+    "read": "Inspect bounded project context.",
+    "network-read": "Collect authorized public evidence only when needed."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return a missing-input hold when there is no candidate list.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../best-research/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../best-recommend/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/CLAUDE.md"
+    }
+  ]
+}

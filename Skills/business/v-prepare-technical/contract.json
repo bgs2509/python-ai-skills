@@ -1,0 +1,42 @@
+{
+  "role": "worker",
+  "operation": "presentation",
+  "inputs": {
+    "technical_round": [
+      "record",
+      "Resolved technical round, vacancy and correct owner's experience."
+    ]
+  },
+  "evidence": {
+    "technical_preparation": [
+      "record",
+      "Evidence-backed preparation and explicitly proposed answers."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized preparation sources.",
+    "write": "In a verified isolated worktree, record the confirmed preparation in the resolved vacancy master §10 and update required HTML in direct mode only. Save separate research only with explicit authorization.",
+    "network-read": "Read verified public facts only for a specific missing fact in the preparation scope."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unsupported claims and distinguish examples from actual interview answers.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-research/SKILL.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

@@ -9,7 +9,7 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 - **15 Python development and documentation skills** covering the development lifecycle:
   - Code quality (`code-quality`) — 17 principles: DRY, KISS, YAGNI, SOLID, SRP, LoD, Fail Fast
   - Security (`security`) — OWASP Top 10 checklist, input validation, secrets management
-  - Testing (`testing`) — 3-level test strategy, pytest, AAA pattern, coverage target >= 90%
+  - Testing (`testing`) — test selection, pytest, acceptance evidence and project coverage policy
   - Error handling (`error-handling`) — AppException hierarchy, HTTP mapping, retry strategies
   - Database (`database`) — Repository pattern, Alembic migrations, transactions, N+1 prevention
   - HTTP clients (`http`) — httpx AsyncClient, timeout, retry, Circuit Breaker
@@ -134,7 +134,7 @@ directories remain available after rollback.
 ### Repository checks and historical compatibility
 
 Repository contributors need `pre-commit` and `gitleaks` for the configured
-Git hooks. The project still uses the checks in `.pre-commit-config.yaml`.
+Git hooks and PyYAML for native frontmatter validation. Run `make check-skills` to validate the [procedure contracts](docs/skill-contracts.md).
 The historical Claude settings and Git template bootstrap are exercised by
 `scripts/test_install_claude_symlinks.py` in disposable profiles. Codex and Pi
 skills use the installer above.

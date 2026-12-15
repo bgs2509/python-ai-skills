@@ -6,6 +6,8 @@ description: >-
 
 # V-Research
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 Narrow company, role, and conditions research for one target vacancy in ML_CAREER_2026. Collect evidence from trustworthy sources, preserve exact citations and ownership, and keep raw evidence separate from outbox content.

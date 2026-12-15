@@ -3,6 +3,8 @@ name: grace-status
 description: Show the current health status of a GRACE project. Use to get an overview of project artifacts, codebase metrics, knowledge graph health, verification coverage, and suggested next actions.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Show the current state of the GRACE project.
 
 Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to collect file lists, counts, versions, and recent change entries. Resolve the installed skill's symlink before following the link. The calling agent verifies the collected facts, assesses the project, and suggests next actions.

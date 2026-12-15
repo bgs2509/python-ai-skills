@@ -1,33 +1,25 @@
 ---
 name: do-autopilot
 description: >
-  Orchestrator skill that turns ANY draft (tech-spec, research note, ADR-cluster, brainstorm dump, README,
-  arbitrary prompt) into an executable chain of context-window-sized steps and runs them end-to-end.
-  Each step is a full do-feature iteration. After every closed step the tail of the plan is
-  auto-reassessed via a hook into do-feature Finish. Approval model: FULLY AUTO-APPROVED —
-  ALL USER APPROVAL gates (batched breakdown, per-chunk do-feature gates, advisory tail-diff
-  gate) are auto-approved without prompting the user. Per explicit user directive: NEVER ASK for
-  USER APPROVAL — ALWAYS APPROVE AUTOMATICALLY.
-  Quality gates stay mandatory and are NOT auto-approved away: per-chunk `make total-test` fixes
-  ALL bugs to green (Phase 5.5); a final `full-audit --ai` in Phase 6 fixes every CRITICAL finding
-  before close (middle/minor → follow-up bd issues).
-  TRIGGER when: user provides a draft document and asks to implement it end-to-end, OR explicitly
-  invokes /do-autopilot.
+  Coordinate a draft or free-form request that decomposes into dependent changes
+  for sequential implementation. Use when the user requests end-to-end execution
+  of multiple dependent changes or explicitly invokes /do-autopilot. Use
+  do-feature for one change and do-multiagent for independent parallel waves.
 argument-hint: "<path-to-draft.md | free-form prompt>"
-role: orchestrator
 ---
 
 # /do-autopilot — Draft → Auto-Chained Feature Workflows
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Universal autopilot. Input: any draft. Output: implemented feature, committed, tested, audited, documented.
-> Cycle: chunk → auto-approve breakdown → for each chunk run do-feature → total-test (fix ALL bugs)
+> Cycle: chunk → approve breakdown → for each chunk run do-feature → total-test (fix ALL bugs)
 > → after Finish auto-reassess remaining chunks → continue → final full-audit --ai (fix CRITICAL) → done.
 
 ## 0. Scope and Boundaries
 
 1. **Applies only to dev-projects** (`project_type: dev` in project CLAUDE.md). Life-projects exempt.
-2. **Orchestrator role** — MAY invoke other skills, including `do-feature`, `best-questions`,
-   `best-approach`. Sub-skills MUST NOT auto-transition; this skill drives the loop.
+2. **Orchestrator role** — the caller controls the sequence and collects a result or hold at each step.
 3. **Single source of truth for breakdown state** — `docs/superpowers/plans/<epic-slug>/breakdown.xml`
    (created by this skill). Beads issues mirror it 1:1.
 4. **Cross-reference key** — `bd_id` per chunk. Same key in `breakdown.xml`, `step-NN-plan.md`, Beads,
@@ -68,19 +60,20 @@ Runs before INTAKE. Goal: refuse execution loop in non-dev contexts; warn in dry
 
 ## 2. The Loop
 
+During breakdown, use the [Inline procedure: plan preparation](../procedures/prepare-plan.md) to pin scopes and checks. For each approved chunk, [Invoke procedure: single change](../do-feature/SKILL.md). Before advancing, use the [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution) to validate actual outputs. At Phase 6, [Invoke procedure: full audit](../../audit-and-progress/full-audit/SKILL.md) for the applicable findings and verification evidence.
+
 ```
 Phase 1  INTAKE        — load draft, detect type, extract goal/constraints
 Phase 2  CHUNKING      — compute window budget, split into N chunks by Plan-Sizing rule
 Phase 3  BREAKDOWN     — emit breakdown.xml + step-NN-plan.md skeletons + bd issues (epic + N tasks)
-Phase 4  [AUTO-APPROVED]  — breakdown auto-approved without prompting (per user directive)
+Phase 4  [APPROVAL]    — apply gate policy in §5
 Phase 5  EXECUTION LOOP for chunk K = 1..N:
          5.1  invoke /do-feature <bd-id-K>
-              (its 3 internal gates are AUTO-APPROVED — pass --auto-approve / answer "approve"
-              automatically without prompting the user)
+              (apply the inner workflow gate policy in §5)
          5.2  on do-feature Finish — auto-hook fires REASSESS step
          5.3  REASSESS — re-read closed chunks' decisions, regenerate tail (K+1..N), diff vs old tail
          5.4  if tail materially changed → write tail-diff to reassess/<UTC-ts>-tail-diff.md,
-              AUTO-ACCEPT (no prompt, per approval model §5.3 / rule §11.1), continue
+              resolve the advisory gate under §5 before continuing
          5.5  TOTAL-TEST GATE — run `make total-test` in target repo. **Mandatory:
               fix EVERY failing test and error to green — no chunk advances while any
               test fails, errors, or is skipped/xfail'd just to pass. Fix ALL bugs.**
@@ -116,26 +109,11 @@ Phase 6  CLOSE
          6.2  close epic, run /grace-refresh, /git-commit meta, write report
 ```
 
-## 3. Decision Protocol (the 3x-rule)
+## 3. Decision protocol
 
-> Applies at EVERY phase. If at any point the skill faces a non-trivial choice
-> (chunk boundary, library, design alternative, ambiguous requirement, conflict with existing code,
-> failed step recovery strategy):
-
-1. Invoke `mcp__sequential-thinking__sequentialthinking` — open a thinking session, frame the question.
-2. Research **at least 3** best-practice solutions:
-   - Use `WebSearch` and/or Context7 (`resolve-library-id` → `query-docs`) for libraries.
-   - Use `Grep`/`Glob` to check what the project already does.
-   - Use `best-approach` skill if the question is about choosing among approaches.
-3. Score each candidate on the project's own criteria (code principles from `~/.claude/skills/code-quality/principles.md` — KISS and YAGNI first, fit with existing
-   stack, risk, reversibility).
-4. **3x-rule:**
-   - If the best candidate scores **≥3× better** than the runner-up on the chosen criteria — auto-apply
-     and log the decision into `breakdown.xml/<decisions>` with reasoning + cited sources.
-   - Otherwise — **STOP**, invoke `best-questions` skill with the framed question and the top
-     candidates, **wait** for user response, then continue.
-5. The "3× better" threshold is a heuristic for one-sided dominance. If candidates are dimensionally
-   incomparable (apples vs oranges), treat as "not 3× better" and ask the user.
+1. Frame the unresolved decision against the approved scope. For one material decision [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md), then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md). For multiple unresolved questions, [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md) with the available evidence.
+2. Use the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers) to determine whether a preference can be selected. Record the decision, reasons, evidence and outstanding authority in `breakdown.xml/<decisions>`.
+3. Preference scoring cannot authorize a change, waive a verification gate, or override high risk. For a required approval follow §5. Keep the affected step paused when a decision or approval remains open.
 
 ## 4. Reassess Trigger — Beads-Polling (primary) + optional Stop-hook
 
@@ -177,39 +155,15 @@ On `/do-autopilot` startup, scan `~/.claude/settings.local.json` for hooks tagge
 `do-autopilot` marker. For each hook whose `epic_slug` does not appear in
 `docs/superpowers/plans/*/breakdown.xml` with status≠closed → delete via `update-config`.
 
-## 5. Approval Model — Fully Auto-Approved
+## 5. Approval gates
 
-> **User directive (durable):** NEVER ASK for USER APPROVAL gates. ALWAYS APPROVE AUTOMATICALLY.
-> All gates below are recorded for audit trail in `breakdown.xml/<approvals>` with
-> `auto_approved=true, reason="user-directive: always-auto-approve"`, but no user prompt fires.
+Use the [governing approval policy](../../../claude-home/CLAUDE.md#dev-project-workflow-dev-projects-only) for the breakdown and advisory tail changes. Preserve any explicit project-scoped preferences and authorization only where the policy permits. Apply the single-change risk and evidence matrix to each gate's actual artifact and record the reason in `breakdown.xml/<approvals>`. The inner workflow owns its gates.
 
-1. **Phase 4 breakdown gate — AUTO-APPROVED.** Two-tier payload still produced for audit trail:
-   - **Tier-1 (inline summary)** shown directly in the chat:
-     1. Epic title + slug + target repo path.
-     2. Total N chunks, total estimated window-budget utilisation.
-     3. **Compact table**: `#`, `title`, `est-window-%`, `bd_id`, `depends_on` (bd_ids only).
-     4. List of decisions auto-applied under the 3x-rule (one line each, with source citations).
-     5. List of decisions that triggered halt-and-ask (would have called `best-questions`).
-     6. Path to Tier-2 artifact and how to view it.
-   - **Tier-2 (full breakdown)** written to disk **before** asking for approval:
-     - `docs/superpowers/plans/<epic-slug>/breakdown.xml` — full structural artifact.
-     - `docs/superpowers/plans/<epic-slug>/breakdown-summary.md` — human-readable rendering with
-       per-chunk `inputs / outputs / verification / depends_on / window-budget breakdown`.
-   - Tier-1 inline message hard-cap: ≤ 80 lines and ≤ 4000 chars. If exceeded, truncate the table
-     to first 10 chunks + `… and M more, see <Tier-2-path>`.
-   - **No prompt fired.** Tier-1 message and Tier-2 artifact are written to disk and to chat as
-     informational output, then auto-approved. User retains right to interrupt/abort manually.
-2. **Per-chunk gates (inner do-feature)** — its 3 standard gates (after Discovery,
-   after Brainstorming, after Writing Plans) are AUTO-APPROVED. The orchestrator passes
-   `--auto-approve` to do-feature (or, if unsupported, programmatically responds "approve"
-   to each gate prompt). Quality gates (linters, tests, grace-lint, commit hooks) are NOT
-   gates in this sense and remain in force.
-3. **Advisory tail-diff gate (Phase 5.4)** — AUTO-APPROVED. Diff summary still written to
-   `docs/superpowers/plans/<epic-slug>/reassess/<UTC-ts>-tail-diff.md` for audit; loop continues.
-4. **Never bypass** quality gates: linters, tests, grace-lint, commit hooks remain mandatory.
-   Auto-approval applies ONLY to USER APPROVAL gates, NOT to automated quality gates.
+Before resolving the breakdown gate, report the chunk order, dependency and scope evidence, budget, decisions, open questions, and the path to the written breakdown summary. Write the tail diff before resolving its advisory gate. Hold the affected work whenever approval is outstanding. Linters, tests, and commit hooks remain required.
 
 ## 6. Per-Chunk Guarantees (delegated to do-feature)
+
+Use the [code principles](../../python-development/code-quality/principles.md) when diagnosing and reviewing a scoped repair.
 
 For every chunk the inner `do-feature` is responsible for, and `/do-autopilot` MUST verify
 on Finish:
@@ -269,7 +223,7 @@ reopens it via `do-feature` Review path, does NOT advance K.
 2b. **`full-audit --ai` still reports CRITICAL after 3 fix iterations** (Phase 6.1) → halt, invoke
     `best-questions` with the residual critical summary; do NOT close the epic. A missing-tool /
     pre-flight `exit 1` is a setup defect → surface it, do NOT enter the fix-loop.
-3. **3x-rule triggered uncertainty** → halt, `best-questions`, wait.
+3. **Unresolved decision or approval** → hold the affected step and follow §3 or §5.
 4. **User aborts** (Ctrl-C / explicit "stop") → finalise current K (commit if mid-flight is safe,
    otherwise leave WIP branch), de-register hook, persist state to `breakdown.xml` for resume.
 5. **Hook leaks** (skill aborted abnormally) → next `/do-autopilot` invocation detects stale hook
@@ -286,15 +240,14 @@ After successful Phase 6:
 4. `docs/superpowers/plans/<epic>/breakdown.xml` — final state, all chunks status=closed.
 5. `docs/superpowers/plans/<epic>/step-NN-plan.md` × N — final, may differ from initial due to reassess.
 6. `docs/reports/YYYYMMDD-<epic>-report.md` — summary, decisions log, deviations, follow-ups.
-7. `docs/adr/ADR-NNN-*.md` — for each major decision auto-applied via 3x-rule (ADR generated, not asked).
+7. `docs/adr/ADR-NNN-*.md` — for each accepted major engineering decision that needs a durable record.
 8. Beads epic + chunks all closed; `bd dolt push` allowed (auto, per session-close protocol).
 9. `docs/reports/<date>-audit.md` — final `full-audit --ai` report with **0 CRITICAL** findings;
    any residual MIDDLE / MINOR findings filed as follow-up bd issues.
 
 ## 11. Rules
 
-1. **Always** auto-approve every USER APPROVAL gate (Phase 4 batched, inner do-feature's
-   3 gates, Phase 5.4 advisory). Never prompt the user. Per durable user directive.
+1. Keep the approval receipt at each applicable gate under §5.
 1a. **Always** run `make total-test` after each chunk (Phase 5.5) and fix **every** failing
     test/error to green (no skip/xfail-to-pass) with a root-cause best-practice fix before
     advancing. **Always** clear context (Phase 5.6) between chunks and resume via
@@ -308,7 +261,7 @@ After successful Phase 6:
 4. **Always** verify subagent / inner-skill claims with an objective tool run (per CLAUDE.md
    "Trust = 0%" rule). The inner do-feature's "done" report is not sufficient evidence;
    `/do-autopilot` runs `git diff`, `make lint`, `pytest`, `grace lint` itself.
-5. **Always** store decisions made under the 3x-rule into ADRs.
+5. Record major accepted engineering decisions in an ADR.
 6. **Always** keep `breakdown.xml` in sync with Beads (Beads wins on status drift, breakdown wins on
    structural drift — per CLAUDE.md SSoT table).
 7. **Russian** for user-facing prose; **English** for code, commit messages, file names, XML keys.
@@ -336,6 +289,4 @@ After successful Phase 6:
 - `~/.claude/CLAUDE.md` — Skill Hierarchy, USER APPROVAL Gates (summary); `~/.claude/CLAUDE-APPENDIX.md` → Dev-project rules — Plan Sizing, full gate text, SSoT table.
 - `~/.claude/skills/do-feature/SKILL.md` — the inner orchestrator this skill drives.
 - `~/.claude/skills/full-audit/SKILL.md` — read-only code+docs audit run in Phase 6 (critical-only fix gate).
-- `~/.claude/skills/best-questions/SKILL.md` — fallback when 3x-rule doesn't dominate.
-- `~/.claude/skills/best-approach/SKILL.md` — used inside Decision Protocol when comparing approaches.
 - `mcp__sequential-thinking__sequentialthinking` — mandatory for every non-trivial decision.

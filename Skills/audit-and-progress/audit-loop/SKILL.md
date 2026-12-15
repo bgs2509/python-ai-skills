@@ -12,6 +12,8 @@ argument-hint: "[--max-rounds=5] [--start-round=N] [--finish] [--abort] [--resum
 
 # /audit-loop — Codex × Claude Cross-Review Loop
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Apply **only** to dev-projects governed by `do-feature` (presence of `docs/superpowers/`, `docs/development-plan.xml`). Refuse with a clear error in life-projects and plain repos.
 
 ## What it does
@@ -50,7 +52,7 @@ To resume the round in place: /audit-loop --resume
 6. Kill-switch (`stop` / `pause` / `abort` mid-step)
 7. Pre-flight failure **after** `lock.py acquire` succeeded
 
-If the skill crashes before release runs, `lib/lock.py` auto-overwrites the stale lock on the next acquire (PID liveness check via `os.kill(pid, 0)`) — so a missed release is recoverable, not fatal.
+If the skill crashes before release runs, [lib/lock.py](lib/lock.py) auto-overwrites the stale lock on the next acquire (PID liveness check via `os.kill(pid, 0)`) — so a missed release is recoverable, not fatal.
 
 ### Round commit policy
 - Each AUTO-applied finding produces **one commit** with conventional commits + MODULE_ID scope:
@@ -173,7 +175,7 @@ Defer / document:
 
 ### Round summary block (mandatory after gate)
 
-Template + rules: `reference/round-summary.md`. Data is a projection of `state.json` — no duplication.
+Template + rules: [round summary rules and template](reference/round-summary.md). Data is a projection of `state.json` — no duplication.
 
 ### Final report announcement
 
@@ -213,13 +215,13 @@ python3 ~/.claude/skills/audit-loop/lib/lock.py acquire || exit 2
 
 If pre-flight fails — DO NOT start the cycle. Tell the user the cause.
 
-**Config**: `docs/audit-loop/config.toml` (per-project) overrides defaults from `config.toml.template`. Thresholds (70/30 gate, 60% Context7-less ceiling, 50% stagnation, 60min/180min round timeouts, prompt_version) are read from there — do not hard-code in chat.
+**Config**: `docs/audit-loop/config.toml` (per-project) overrides defaults from [configuration defaults](config.toml.template). Thresholds (70/30 gate, 60% Context7-less ceiling, 50% stagnation, 60min/180min round timeouts, prompt_version) are read from there — do not hard-code in chat.
 
 **Lock release**: on normal finish, `--abort`, `--finish`, or fatal error, call `python3 ~/.claude/skills/audit-loop/lib/lock.py release`. Stale locks (dead PID) auto-overwrite on next acquire.
 
 ## State schema
 
-Full schema + invariants: `reference/state-schema.md`. SSoT at `docs/audit-loop/state.json` (versioned in git). Key invariants: fingerprint = `sha1(module_id|category|kind)[:8]`; every round entry has `completed_at` XOR `aborted_at`; `prompt_version` frozen on R1, mismatch on R{N>1} → abort.
+Full schema + invariants: [state schema and invariants](reference/state-schema.md). SSoT at `docs/audit-loop/state.json` (versioned in git). Key invariants: fingerprint = `sha1(module_id|category|kind)[:8]`; every round entry has `completed_at` XOR `aborted_at`; `prompt_version` frozen on R1, mismatch on R{N>1} → abort.
 
 ## Per-round protocol
 
@@ -243,9 +245,11 @@ SPEC=$(jq -c '.models[.roles["cross-auditor"].models[0]]' "$REG")
 CODEX_MODEL_ARGS="-m $(jq -r '.model_arg' <<<"$SPEC") -c model_reasoning_effort=$(jq -r '.effort' <<<"$SPEC")"
 ```
 
-Full prompt (security clauses, inputs, output schema): `reference/codex-prompt.md`. Set `PRINCIPLES="$(cat ~/.claude/skills/code-quality/principles.md)"` first — codex does not read `~/.claude`, so the file content goes into the prompt — then pass it via heredoc to `codex exec -s read-only --cd "$PWD" $CODEX_MODEL_ARGS`. Save exit code, stderr, log path to `state.json.rounds[N]`.
+Full prompt (security clauses, inputs, output schema): [review task template](reference/codex-prompt.md). Set `PRINCIPLES="$(cat ~/.claude/skills/code-quality/principles.md)"` first — codex does not read `~/.claude`, so the file content goes into the prompt — then pass it via heredoc to `codex exec -s read-only --cd "$PWD" $CODEX_MODEL_ARGS`. Save exit code, stderr, log path to `state.json.rounds[N]`.
 
 ### Step 3. Codex output validation + parse
+
+Use the [round output parser](lib/codex_parse.py).
 
 ```bash
 python3 ~/.claude/skills/audit-loop/lib/codex_parse.py docs/audit-loop/round-${N}.json
@@ -254,6 +258,8 @@ python3 ~/.claude/skills/audit-loop/lib/codex_parse.py docs/audit-loop/round-${N
 The helper: parses raw output (3 fallbacks: direct → strip fences → first balanced `{...}`), validates schema (`round`, `summary`, `findings[].severity ∈ {critical,medium,minor}`), adds `fingerprint = sha1(module_id|category|kind)[:8]` per finding, rewrites the file in-place. Exit 0 on success, 2 on unparseable → `✗ codex output unparseable`, round aborts. User can `--resume` or `--abort`.
 
 ### Step 4. Stagnation detection
+
+Use the [stagnation check](lib/stagnation.py).
 
 ```bash
 python3 ~/.claude/skills/audit-loop/lib/stagnation.py \
@@ -265,6 +271,10 @@ python3 ~/.claude/skills/audit-loop/lib/stagnation.py \
 Outputs JSON: `{stagnation, repeated, prev_critical, repeated_fingerprints}`. Persist into `state.json.rounds[N].stagnation_with_prev`. R1 always returns `stagnation=false`.
 
 ### Step 5. Findings-loop (Claude processes each finding)
+
+The findings loop uses the [context budget check](lib/budget.py).
+
+Use the [Inline procedure: review a change](../../python-development/code-quality/reference/review.md) to check the scope, evidence and impact before accepting a finding. The [smoke-test fixture](test/fixture/README.md) is a synthetic example.
 
 For each finding, in order critical → medium → minor:
 
@@ -357,11 +367,11 @@ If any condition fails — round NOT complete; tell user what to fix. DO NOT adv
 
 ### Step 9. Round-N markdown report
 
-Write `docs/audit-loop/round-${N}.md` per template in `reference/round-md-template.md`. Sections: Codex summary, Auto-applied, Asked, Deferred, Hooks state, Context7 docs cited.
+Write `docs/audit-loop/round-${N}.md` per template in [round Markdown template](reference/round-md-template.md). Sections: Codex summary, Auto-applied, Asked, Deferred, Hooks state, Context7 docs cited.
 
 ## Round 5 — final report
 
-Write `docs/reports/YYYYMMDD_audit-loop.md` per template in `reference/final-report.md`. Includes cycle metadata, per-round trend, cycle metrics, stagnation analysis, GRACE skills usage, auto-applied review list (with `revert_finding.py` instructions), opt-in Beads creation prompt, ADRs, recommendations.
+Write `docs/reports/YYYYMMDD_audit-loop.md` per template in [final report template](reference/final-report.md). Includes cycle metadata, per-round trend, cycle metrics, stagnation analysis, GRACE skills usage, auto-applied review list (with `revert_finding.py` instructions), opt-in Beads creation prompt, ADRs, recommendations.
 
 ## Skill commands
 

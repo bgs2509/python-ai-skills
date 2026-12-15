@@ -1,0 +1,32 @@
+{
+  "role": "worker",
+  "operation": "implementation",
+  "inputs": {
+    "regression": [
+      "record",
+      "Reproducible defect with permitted source and artifact scope."
+    ]
+  },
+  "evidence": {
+    "fix_result": [
+      "record",
+      "Diagnosis, changed paths and failure-before and pass-after evidence."
+    ]
+  },
+  "effects": {
+    "write": "Apply only the scoped fix and required artifact changes.",
+    "subprocess": "Run the reproducer and regression checks."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return unreproduced defects or failing checks without marking the fix accepted.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

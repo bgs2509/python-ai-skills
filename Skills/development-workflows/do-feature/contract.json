@@ -1,0 +1,90 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "change_request": [
+      "record",
+      "One change, applicable task level, approval state and existing issue context."
+    ]
+  },
+  "evidence": {
+    "change_result": [
+      "record",
+      "Approved artifacts, scope, verified checks, review verdict and remaining gaps."
+    ]
+  },
+  "effects": {
+    "write": "Change approved files and planning artifacts.",
+    "git": "Commit verified changes under repository policy.",
+    "tracker": "Maintain the tracked change.",
+    "subprocess": "Run approved implementation and verification steps."
+  },
+  "callers": [
+    "user",
+    "do-autopilot",
+    "do-multiagent"
+  ],
+  "on_failure": "Return or request the missing decision and preserve observed results and unresolved checks.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../procedures/prepare-plan.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-research"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-recommend"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-questions"
+    },
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/CLAUDE.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/worktree-lifecycle.md"
+    },
+    {
+      "kind": "data",
+      "target": "reviewer-prompt.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../claude-home/model-registry.json"
+    },
+    {
+      "kind": "executable",
+      "target": "../../../claude-home/scripts/model-run.sh"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W06",
+      "reference": "GRACE Ask, GRACE Plan, grace-execute, GRACE refresh and remaining Superpowers stage bindings",
+      "reason": "Preserve existing full and lite modes while their stage callers migrate."
+    },
+    {
+      "package": "W10",
+      "reference": "Provider-specific review adapter",
+      "reason": "Keep the current result format until independent verdict validation is migrated."
+    }
+  ]
+}

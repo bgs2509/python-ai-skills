@@ -13,6 +13,8 @@ argument-hint: "[--all to skip interactive classification]"
 
 # /git-commit — Interactive Smart Commit
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 > Analyze uncommitted files, classify, group into logical commits, commit with detailed messages.

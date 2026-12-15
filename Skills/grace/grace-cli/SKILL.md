@@ -3,6 +3,8 @@ name: grace-cli
 description: Operate the optional `grace` CLI against a GRACE project. Use when you want to lint GRACE artifacts, resolve modules from names or file paths, inspect shared/public module context, or inspect file-local/private markup through `grace lint`, `grace module find`, `grace module show`, and `grace file show`.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Use the optional `grace` CLI as a fast GRACE-aware read/query layer.
 
 ## Prerequisites

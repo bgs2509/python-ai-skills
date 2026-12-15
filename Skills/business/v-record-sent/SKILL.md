@@ -6,6 +6,8 @@ description: >-
 
 # v-record-sent
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 Record a sent vacancy reply in ML_CAREER_2026. This skill only records evidence of a message that was already sent; it never sends anything.

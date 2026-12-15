@@ -10,6 +10,8 @@ argument-hint: "[описание фичи или задачи] [--lite] [--auto
 
 # Feature Development Workflow — Orchestrator
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Full lifecycle: intent analysis → design → contracts → planning → TDD execution → review → commit.
 > This skill CONTROLS all transitions. Sub-skills do NOT auto-transition.
 > This file holds the control logic only. Per-step execution details live in `reference.md`
@@ -29,7 +31,7 @@ Parsed from `argument-hint` / invocation args; first match wins:
 - Hard quality gates (Sentrux rule violations in Steps 2 & 12, lint baseline drift)
 - Pre-commit / git hooks
 - Destructive operations listed in global CLAUDE.md (force-push, rm -rf, drop table, etc.) — still require explicit confirmation
-- 3x-rule halt-and-ask on genuine uncertainty: auto-apply the best candidate only if it scores **≥3× better** than the runner-up on the chosen criteria; otherwise STOP and invoke `/best-questions`. Full protocol: `~/.claude/skills/do-autopilot/SKILL.md` §3 Decision Protocol.
+- Apply the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers) to options that require a user preference. Preference scoring grants no approval, waives no verification gate, and leaves high-risk decisions interactive.
 
 ### Auto-approve precondition — risk × evidence matrix
 
@@ -66,9 +68,9 @@ Criteria:
 
 For shipped code with risk `low` and no contract, public API or DB schema change (level 2 in `~/.claude/CLAUDE.md` → "Dev-project workflow"). `--lite` combines with the approval flags above. It runs Step 1 and Pre-dispatch items 1–2, then:
 
-1. **Lite plan** (inline, no subagent), written to the bd issue notes: the approach in 2–5 sentences, the files to touch, the tests to write first, and `risk: low` with a one-line justification. No `discovery.md`, `design.md` or plan file.
+1. **Lite plan** (inline, no subagent) using the [Inline procedure: plan preparation](../procedures/prepare-plan.md), written to the bd issue notes: the approach in 2–5 sentences, the files to touch, the tests to write first, and `risk: low` with a one-line justification. No `discovery.md`, `design.md` or plan file.
 2. **[USER APPROVAL] — lite plan.** The only gate. The approval flags and the risk × evidence matrix apply as at Step 10; evidence is `strong` when the plan cites the project pattern it follows (`file:line`) and leaves no open question.
-3. **Step 11** inline in the main session with `superpowers:test-driven-development` — no phase batches, no `grace-execute` controller. The plan-deviation rule still applies.
+3. **Step 11** uses the [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution) in the main session. The plan-deviation rule still applies.
 4. **Steps 12 and 13** as in full mode, with these inputs: the external review covers the whole commit range of the task; in `reviewer-prompt.md` `{DISCOVERY}`, `{DESIGN}` and `{PLAN}` carry the lite plan text and `{PHASE_VERDICTS}` is `none`. `grace-reviewer` and `grace-refresh` run only in a GRACE project (one with `docs/knowledge-graph.xml`).
 
 Steps 2–10 are skipped. **Escalation:** if the risk turns out `medium`/`high`, or a contract, public API or DB schema has to change, stop and restart in full mode from Step 2, keeping the lite plan as input.
@@ -79,7 +81,7 @@ This workflow combines:
 - **Beads** — task tracking (bd create/close, formula, dependencies)
 - **Superpowers** — process skills (brainstorming, writing-plans, TDD, code-review, verification)
 - **GRACE** — structural integrity (contracts, knowledge graph, verification plan)
-- **Custom skills** — Discovery (WebSearch + ST, problem-space only), Q&A (best-questions), ADR, logging, code-quality
+- **Custom skills** — decision support, ADR, and code-quality review as needed. Use domain guidance only for affected boundaries.
 
 ## Model Routing Matrix (SSoT for routing)
 
@@ -87,7 +89,7 @@ Per-step model dispatch optimizes cost and wall-clock vs a single-model baseline
 
 **This matrix is the single source of truth for routing, expressed as TIERS, not fixed model names.** Step Details reference it and MUST NOT restate models. The Agent tool has NO `thinking` parameter — reasoning depth is steered only by prompt wording in the dispatch.
 
-**Boundary with the model registry (no overlap):** this matrix owns *which tier a step needs*. `~/.claude/model-registry.json` (repo: `claude-home/model-registry.json`) owns *which model serves a tier or role*, with launch flags, timeouts and fallback order. Neither file restates the other's zone.
+**Boundary with the model registry (no overlap):** this matrix owns *which tier a step needs*. `~/.claude/model-registry.json` (repo: [model registry](../../../claude-home/model-registry.json)) owns *which model serves a tier or role*, with launch flags, timeouts and fallback order. Neither file restates the other's zone.
 
 ### Outward-dispatch fork (which CHANNEL, before which tier)
 
@@ -146,7 +148,7 @@ Log to `bd update <epic> --notes` **only routing exceptions and gate events**: e
 Subagents can NEVER interact with the user — their final message returns to the orchestrator. Every step that needs user input follows this split:
 
 1. **Subagent** does the heavy research/design and returns: the draft artifact + a structured `open_questions` list (each question with 2–4 options and a one-line recommendation).
-2. **Orchestrator** resolves open questions with the user inline. Default format — light Q&A: question + options + one-line why, **without** re-running research (context was already gathered by the subagent). Full `/best-questions` treatment ONLY for genuine architectural forks (ADR-candidates).
+2. **Orchestrator** resolves open questions with the user inline. Default format — light Q&A: question + options + one-line why, **without** re-running research (context was already gathered by the subagent). For a single material fork with unresolved evidence, [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md), then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md). For multiple unresolved architectural forks, [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md) with the gathered evidence.
 3. If the answers change the artifact → re-dispatch the subagent with the decisions for rework.
 
 ## Pre-dispatch Protocol (orchestrator, inline — before the Step 2 dispatch)
@@ -180,16 +182,16 @@ Step 3:  [USER APPROVAL] — FR/NFR/Scope
 Step 4:  BRAINSTORMING (brainstorming + ST + Context7 + Q&A if needed)
 Step 5:  [USER APPROVAL] — design
 Step 6:  GRACE ASK (grace-refresh + grace-ask)
-Step 7:  GRACE PLAN (grace-plan + Context7 + principles.md + logging)
+Step 7:  GRACE PLAN (grace-plan + Context7 + principles.md)
 Step 8:  Q&A CONTRACTS (analysis subagent + inline Q&A + adr if significant)
-Step 9:  WRITING PLANS (writing-plans + self-review vs FR/NFR/verification)
+Step 9:  PREPARE PLAN (step tasks and requirements-to-evidence mapping)
 Step 10: [USER APPROVAL] — implementation plan
 Step 11: EXECUTION (controller per grace-execute + sonnet workers + TDD)
 Step 12: REVIEW (grace-reviewer full-integrity + external code review via model-run.sh --role reviewer + verification-before-completion)
 Step 13: FINISH (git-commit meta + grace-refresh + adr if new + report if major + changelog if major + bd close)
 ```
 
-**Step-by-step details (goals, tools, processes, outputs, Sentrux gates): `reference.md`.**
+**Step-by-step details:** [Inline procedure: full workflow steps](reference.md). Step 12 follows the [Inline procedure: code review](../../python-development/code-quality/reference/review.md) and uses the [reviewer task template](reviewer-prompt.md) with the [legacy review launcher](../../../claude-home/scripts/model-run.sh).
 
 For worktrees created directly during execution or review, the Step 11 or Step 12 controller follows the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) before dispatch. In Step 13, reconcile the inventory with Git and pass the repository paths, run identifiers and retained entries with reasons to the caller or an authorized `/git-finish` invocation. Use the same handoff if execution stops early.
 

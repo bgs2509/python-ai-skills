@@ -1,0 +1,29 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "transport_boundary": [
+      "record",
+      "External API, callers, runtime and retry and idempotency behavior."
+    ]
+  },
+  "evidence": {
+    "transport_design": [
+      "record",
+      "Timeout, retry, failure and ownership guidance with verification cases."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized clients and call sites."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold assumptions about idempotency or unsupported dependencies.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

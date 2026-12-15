@@ -6,6 +6,8 @@ description: >-
 
 # v-update-all
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 You are an orchestrator for the ML_CAREER_2026 vacancy pipeline. This skill updates all vacancies of both tracked profiles in one run.
@@ -15,12 +17,12 @@ You are an orchestrator for the ML_CAREER_2026 vacancy pipeline. This skill upda
 2. Load the real instructions of each step skill before invoking it. Never invent commands, flags, file names, or step behavior.
 
 ## 2. Gather new data
-Run v-check-sources for every available source: email including the archive, calendars, and local files, each processed within its date window.
+[Invoke procedure: check vacancy sources](../v-check-sources/SKILL.md) for every available source: email including the archive, calendars, and local files, each processed within its date window.
 
 ## 3. Route each finding, in this order
-- v-intake — only for a distinct new role.
-- v-update — for every existing role whose data changed.
-- v-review-round — only for an interview confirmed completed.
+- [Invoke procedure: intake a new offer](../v-intake/SKILL.md) only for a distinct new role.
+- [Invoke procedure: update a vacancy](../v-update/SKILL.md) for every existing role whose data changed.
+- [Invoke procedure: review a completed round](../v-review-round/SKILL.md) only for an interview confirmed completed.
 Reuse existing artifacts and confirmations. Route ambiguous duplicates to the unresolved set instead of creating or dropping them. Never invent a status. Never send anything anywhere.
 
 ## 4. Leaf step contract
@@ -29,9 +31,9 @@ Display every [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-o
 Run every leaf skill in the selected executor session with the inherited model and effort. Keep any leaf writes local and return the dependencies produced by each step (paths, artifacts, confirmations). Defer repeated builds to step 5.
 
 ## 5. Rebuild and verify, strictly in order
-1. v-refresh-analytics
-2. exactly one v-rebuild-html run
-3. v-audit — verify the rebuild output.
+1. [Invoke procedure: refresh analytics](../v-refresh-analytics/SKILL.md).
+2. [Invoke procedure: rebuild HTML](../v-rebuild-html/SKILL.md) once.
+3. [Invoke procedure: audit the result](../v-audit/SKILL.md) to verify the rebuild output.
 
 If a commit is authorized, apply one final commit gate after consolidated verification. Follow the shared verification handoff for a delegated run and run the project's pre-commit hooks.
 

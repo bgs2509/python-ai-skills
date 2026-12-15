@@ -1,0 +1,38 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "analytics_scope": [
+      "record",
+      "Confirmed master changes, affected profile and derived-data dependencies."
+    ]
+  },
+  "evidence": {
+    "analytics_receipt": [
+      "record",
+      "Recomputed paths and observed consistency checks."
+    ]
+  },
+  "effects": {
+    "write": "Update authorized aggregate records.",
+    "subprocess": "Run project-supported checks when required."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Return unresolved dependencies without claiming derived data is current.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

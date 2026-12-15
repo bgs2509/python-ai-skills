@@ -6,6 +6,8 @@ description: >-
 
 # v-prepare-final
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 Prepare for an upcoming interview with the hiring manager, the team, or a final-round interviewer — NOT a technical assessment.
@@ -28,7 +30,7 @@ Rules: no unsupported details. Anything not found in these sources is stated as 
 ## Boundaries
 
 - Confirm the interview type (hiring manager / team / final) and the date boundary before drafting. If the type is unclear and changes the preparation, ask for clarification. Label an unknown date as unconfirmed and continue preparing from the available evidence.
-- Research through `v-research` only when a specific fact is missing. In this skill's call, `v-research` runs read-only unless the user explicitly authorizes saving research separately.
+- Apply the [Inline procedure: research the vacancy](../v-research/SKILL.md) only when a specific fact is missing. Keep it read-only unless the user separately authorizes saving research.
 - Writes go into a verified separate worktree, never the live checkout.
 
 ## Steps

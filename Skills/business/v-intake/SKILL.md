@@ -6,9 +6,11 @@ description: >-
 
 # /v-intake — incoming job offer analysis (ML_CAREER_2026)
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
-> Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
+> Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy. The [historical skeletons](template.md) apply only as examples for identifying older records.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 
 ## Preconditions
@@ -26,7 +28,7 @@ Separate: recruiter message / vacancy text / the owner's own reply / **restateme
 
 Identify each distinct vacancy in the input before choosing destinations. Complete step 2 for all vacancies in the input before writing. Run steps 3–8 for each confirmed vacancy. If one message covers several vacancies, preserve a verbatim copy in each relevant `raw/` and cite the relevant lines in each master. Market research or a contact without a concrete vacancy gets no folder under `inbound_offers/`.
 
-When a concrete vacancy arrives only as a recruiter's letter (or other short message) and the full text is needed, invoke the `v-fetch-description` skill and follow its rules. Retrieval is read-only: the exact recruiter link is fetched as-is; there is no login to LinkedIn. The original source is archived into `raw/` only after the duplicate check passes and the role folder is confirmed. If the full original cannot be obtained, record the open alert in §11.2 only after the vacancy folder is confirmed. While placement is unresolved, report it without writing with the exact wording required by the authoritative AGENTS.md rules, then continue collecting the facts that do not depend on the full text.
+When a concrete vacancy arrives only as a recruiter's letter (or other short message) and the full text is needed, apply the [Inline procedure: retrieve the exact description](../v-fetch-description/SKILL.md) within the existing source and privacy scope. Retrieval is read-only: the exact recruiter link is fetched as-is; there is no login to LinkedIn. The original source is archived into `raw/` only after the duplicate check passes and the role folder is confirmed. If the full original cannot be obtained, record the open alert in §11.2 only after the vacancy folder is confirmed. While placement is unresolved, report it without writing with the exact wording required by the authoritative AGENTS.md rules, then continue collecting the facts that do not depend on the full text.
 
 ### 2. Duplicate alarm — before anything is written
 
@@ -167,7 +169,7 @@ End the user-facing result of every invocation with the [shared token savings re
 
 ## Extensions — only on request
 
-Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, salary range, company research, hidden client hypothesis, technology-to-project hypotheses, test task → `reference.md`.
+Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, salary range, company research, hidden client hypothesis, technology-to-project hypotheses, test task → [Inline procedure: requested intake extensions](reference.md).
 
 ## Rules
 

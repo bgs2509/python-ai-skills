@@ -1,0 +1,33 @@
+{
+  "role": "utility",
+  "operation": "presentation",
+  "inputs": {
+    "change_evidence": [
+      "record",
+      "Verified scope, actual checks, decision and task records, outstanding work."
+    ]
+  },
+  "evidence": {
+    "completion_report": [
+      "path",
+      "Linked report grounded in verified results and open items."
+    ]
+  },
+  "effects": {
+    "write": "Write the authorized repository report."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Label missing proof as pending rather than reporting completion.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../AGENTS.md"
+    }
+  ]
+}

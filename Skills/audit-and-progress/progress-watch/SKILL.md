@@ -13,6 +13,8 @@ argument-hint: "[target: file | pid | task id | command] [--every 10m] [--once] 
 
 # /progress-watch — periodic four-line progress report
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > **Utility skill. Report-first, read-only, self-terminating.**
 > It does NOT auto-transition to other skills. It owns exactly one scheduled job
 > per watched target and deletes that job itself when watching is over.

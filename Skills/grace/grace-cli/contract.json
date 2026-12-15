@@ -1,0 +1,31 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "cli_request": [
+      "record",
+      "Requested GRACE inspection, target and applicable lint scope."
+    ]
+  },
+  "evidence": {
+    "cli_result": [
+      "record",
+      "Command, actual output and supported capability."
+    ]
+  },
+  "effects": {
+    "subprocess": "Run supported read-only GRACE diagnostics."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Report unavailable binary, unsupported arguments or failing exit status.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "GRACE artifact and CLI workflow",
+      "reason": "Provide compatibility through dependent migrations, then retire from active discovery."
+    }
+  ]
+}

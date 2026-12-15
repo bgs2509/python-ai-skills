@@ -1,0 +1,32 @@
+{
+  "role": "utility",
+  "operation": "verification",
+  "inputs": {
+    "monitor_scope": [
+      "record",
+      "Specified target, interval, stop condition and available monitoring capability."
+    ]
+  },
+  "evidence": {
+    "observations": [
+      "records",
+      "Observed state changes and terminal condition with timestamps."
+    ]
+  },
+  "effects": {
+    "read": "Read status data without changing monitored work.",
+    "subprocess": "Run scoped polling or an available authorized scheduler."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Stop on completion or unsupported probes and report the last observation.",
+  "dependencies": [],
+  "legacy": [
+    {
+      "package": "W10",
+      "reference": "Legacy scheduling and tracker probes",
+      "reason": "Use existing bounded observation until scheduler capability handling is migrated."
+    }
+  ]
+}

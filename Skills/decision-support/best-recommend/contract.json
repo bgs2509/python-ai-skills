@@ -1,0 +1,35 @@
+{
+  "role": "utility",
+  "operation": "presentation",
+  "inputs": {
+    "analysis": [
+      "record",
+      "Analyzed candidates, audience, estimates and decision evidence."
+    ]
+  },
+  "evidence": {
+    "recommendation": [
+      "record",
+      "One audience-appropriate recommendation with supporting evidence and uncertainty."
+    ]
+  },
+  "effects": {
+    "read": "Apply the governing decision and presentation policy to supplied evidence."
+  },
+  "callers": [
+    "user",
+    "best-approach",
+    "best-questions",
+    "best-rank",
+    "do-autopilot",
+    "do-feature",
+    "do-multiagent"
+  ],
+  "on_failure": "Return missing inputs or characterize uncertainty without inferring authority.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/CLAUDE.md"
+    }
+  ]
+}

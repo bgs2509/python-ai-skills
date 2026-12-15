@@ -1,0 +1,33 @@
+{
+  "role": "worker",
+  "operation": "presentation",
+  "inputs": {
+    "customer_material": [
+      "record",
+      "Raw customer input, audience, scope and confirmed constraints."
+    ]
+  },
+  "evidence": {
+    "customer_spec": [
+      "path",
+      "Russian customer requirements with source references and open questions."
+    ]
+  },
+  "effects": {
+    "write": "Write the single requested customer document only."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Mark unresolved facts and get approval before redefining scope.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../AGENTS.md"
+    },
+    {
+      "kind": "data",
+      "target": "template.md"
+    }
+  ]
+}

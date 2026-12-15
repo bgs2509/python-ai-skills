@@ -1,15 +1,14 @@
 ---
 name: http
 description: >
-  Python HTTP clients (httpx AsyncClient, timeout, retry, Circuit Breaker,
-  centralized logging).
-  TRIGGER when: integrating an external API, configuring an httpx client,
-  timeout/retry/circuit-breaker on transport, client-side request logging.
-  SKIP when: server-side endpoint error mapping (use error-handling),
-  caching responses (use caching), database access (use database).
+  Design or repair outbound HTTP transport where timeout, retry, idempotency, or connection
+  behavior affects callers. Use error-handling for application exception mapping and
+  security for authentication or exposure boundaries.
 ---
 
 # HTTP Clients
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Single base HTTP client (DRY, SSoT). All outgoing calls go through it.
 

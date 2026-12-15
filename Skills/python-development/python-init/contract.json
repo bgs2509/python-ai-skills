@@ -1,0 +1,30 @@
+{
+  "role": "utility",
+  "operation": "implementation",
+  "inputs": {
+    "bootstrap_request": [
+      "record",
+      "Explicit project root and supported Python stack with existing file ownership."
+    ]
+  },
+  "evidence": {
+    "bootstrap_result": [
+      "record",
+      "Created or preserved paths and actual validation results."
+    ]
+  },
+  "effects": {
+    "write": "Scaffold within the approved project root.",
+    "subprocess": "Run bootstrap and local validation only."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Reject ambiguous ownership and record partial or failed creation safely.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "bootstrap.py"
+    }
+  ]
+}

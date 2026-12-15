@@ -10,6 +10,8 @@ description: >
 
 # Linters and Static Analysis
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 > Configuration in `pyproject.toml` (SSoT). Ruff replaces flake8 + isort + black.
 
 ## Tools
@@ -38,7 +40,7 @@ make ci                   # All checks
 ## CI Pipeline Order
 
 ```
-lint → format → typecheck → dead code → tests → coverage (≥90%) → security
+lint → format → typecheck → dead code → tests → project coverage gate → security
 ```
 
 Fast checks first — saves time when errors occur.

@@ -1,0 +1,45 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "branch_scope": [
+      "record",
+      "Repository, requested report and any separately authorized local cleanup scope."
+    ]
+  },
+  "evidence": {
+    "branch_evidence": [
+      "record",
+      "Observed checkout status, reachability, ownership and actions performed."
+    ]
+  },
+  "effects": {
+    "subprocess": "Inspect branch and worktree state.",
+    "git": "Apply only confirmed local branch operations."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold uncertain branch or worktree ownership and keep the observed report.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/worktree-lifecycle.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../claude-home/scripts/git-worktree-state.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W08",
+      "reference": "Current installed worktree inspector and execution paths",
+      "reason": "Keep report-first behavior while portable inspection migrates."
+    }
+  ]
+}

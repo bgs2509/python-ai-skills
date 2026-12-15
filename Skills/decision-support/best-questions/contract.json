@@ -1,0 +1,41 @@
+{
+  "role": "worker",
+  "operation": "planning",
+  "inputs": {
+    "decisions": [
+      "records",
+      "Unresolved decision questions with scope and known constraints."
+    ]
+  },
+  "evidence": {
+    "question_results": [
+      "records",
+      "Ordered decision questions, alternatives, evidence and unresolved choices."
+    ]
+  },
+  "effects": {
+    "read": "Inspect bounded project context.",
+    "network-read": "Collect authorized public evidence only when needed."
+  },
+  "callers": [
+    "user",
+    "do-autopilot",
+    "do-feature",
+    "do-multiagent"
+  ],
+  "on_failure": "Return the unresolved item and preserve the decision queue.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../best-research/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../best-recommend/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/CLAUDE.md"
+    }
+  ]
+}

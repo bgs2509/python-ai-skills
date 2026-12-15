@@ -1,0 +1,82 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "audit_scope": [
+      "record",
+      "Authorized repository, base, audit limits and resume state."
+    ]
+  },
+  "evidence": {
+    "audit_result": [
+      "record",
+      "Validated findings, round results, commits and outstanding work."
+    ]
+  },
+  "effects": {
+    "write": "Write authorized round artifacts and fixes.",
+    "git": "Run scoped commits and use authorized worktrees.",
+    "subprocess": "Run approved audit and verification commands."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Persist bounded resume information and stop on stale, invalid or stagnant audit evidence.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "example",
+      "target": "test/fixture/README.md"
+    },
+    {
+      "kind": "data",
+      "target": "config.toml.template"
+    },
+    {
+      "kind": "data",
+      "target": "reference/state-schema.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/codex-prompt.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/round-summary.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/round-md-template.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/final-report.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/budget.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/lock.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/codex_parse.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/stagnation.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W10",
+      "reference": "Claude-based round controller, GRACE fix and refresh, and best-questions follow-up dispatch",
+      "reason": "Replace the controller and validate bounded evidence before retiring legacy transitions."
+    }
+  ]
+}

@@ -14,6 +14,10 @@ argument-hint: "[plan path | epic id] [--update <artifact url>]"
 
 # /plan-progress-page — proportional HTML progress page of a plan
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Use the [renderer](scripts/render.py) with the verified page inputs.
+
 > **Utility skill.** Builds or updates one page; does NOT auto-transition to other skills.
 > The layout is fixed by `assets/template.html` — a copy of the owner-approved reference
 > (Sinayara-Isuzu release 0, Artifact `UvmCnuPtSDU8C4ShuoGXha` v6, bd `python-ai-skills-29g`)
@@ -35,7 +39,7 @@ One-off scripts go to `$TMPDIR`, run with `python3 -I`, and are not committed.
 2. **Sub-stages** — task headings of the sub-plans (`grep -n '^### Task\|^## Задача'`),
    acceptance-section items. Group tasks (P1–P11) when a stage has more than ~15 and the
    plan already groups them.
-3. **Plan start and actual hours** — `scripts/session_hours.py`, never the owner's memory:
+3. **Plan start and actual hours** — [scripts/session_hours.py](scripts/session_hours.py), never the owner's memory:
    ```bash
    python3 -I scripts/session_hours.py start --project <workdir> \
      --pattern '<plan keywords, e.g. Р-45|выпуск|release>' --since "<YYYY-MM-DD HH:MM>" --top 5
@@ -73,7 +77,7 @@ One-off scripts go to `$TMPDIR`, run with `python3 -I`, and are not committed.
 Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to assemble draft page data from verified figures and forecasts already calculated by the calling agent. Resolve the installed skill's symlink before following the link. The calling agent checks the data and renders, verifies, and publishes the page as specified below.
 
 Keep it next to the page in `$TMPDIR` (e.g. `$TMPDIR/<plan-slug>-progress.json`).
-`assets/example-plan.json` is a complete 4-stage example — copy it and replace values.
+[assets/example-plan.json](assets/example-plan.json) is a complete 4-stage example — copy it and replace values.
 
 ```json
 {

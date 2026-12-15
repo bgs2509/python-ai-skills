@@ -1,0 +1,38 @@
+{
+  "role": "worker",
+  "operation": "collection",
+  "inputs": {
+    "target_criteria": [
+      "record",
+      "Explicit outbound prospect criteria and collection boundaries."
+    ]
+  },
+  "evidence": {
+    "target_evidence": [
+      "records",
+      "Dated relevant prospects and verified public source citations."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized criteria.",
+    "network-read": "Use public privacy-safe queries only.",
+    "write": "When explicitly requested, save the scoped prospect research to the location designated by the project in a verified separate worktree."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Report coverage and uncertain matches and hold ambiguous ownership.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

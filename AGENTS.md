@@ -16,7 +16,7 @@ project_type: dev
 | error-handling | `/error-handling` | Exception hierarchy, HTTP mapping, retry; not logging or HTTP-client transport |
 | security | `/security` | OWASP Top 10, validation, secrets; not general quality or linter setup |
 | logging | `/logging` | Structured logging, Correlation ID, sanitization; not exception design |
-| testing | `/testing` | 3 test levels, coverage ≥90%, pytest; not linters or quality review |
+| testing | `/testing` | Test selection, acceptance evidence, pytest; not linters or quality review |
 | database | `/database` | Repository pattern, migrations, transactions; not caching or HTTP |
 | architecture | `/architecture` | DDD, Hexagonal, monolith vs microservices; not a single tech choice (adr) |
 | linters | `/linters` | Ruff, Mypy, Bandit, pre-commit, CI; not tests or principle-level review |
@@ -29,7 +29,7 @@ project_type: dev
 | python-init | `/python-init` | New project initialization (slash-only, no model auto-invoke) |
 | py-supervisor | (agent) | Post-hoc pipeline compliance audit |
 
-> **SSoT for invocation:** the `TRIGGER`/`SKIP` lines in each `SKILL.md` frontmatter are the single source of truth for when a skill fires. The `not …` hints above are a compact routing aid, not a duplicate of those lines.
+> **Skill activation:** use the native `description` in each `SKILL.md` as the authoritative trigger and exclusion text. The linked [procedure contract](docs/skill-contracts.md) records typed boundaries and dependencies.
 
 ### Workflow, GRACE & utility skills (35)
 
@@ -49,12 +49,12 @@ project_type: dev
 
 | Task | Skills |
 |------|--------|
-| Writing code | code-quality, error-handling |
-| Code review | code-quality, security, linters |
-| Database work | database, error-handling |
-| HTTP integrations | http, caching |
+| Writing code | code-quality. Use error-handling when the failure contract changes. |
+| Code review | code-quality. Use security for affected trust boundaries and linters for affected check configuration. |
+| Database work | database. Use error-handling when failure ownership changes. |
+| HTTP integrations | http. Use caching when a cache boundary is in scope. |
 | CI setup | linters |
-| Deployment | docker, security |
+| Deployment | docker. Use security when authority or exposure changes. |
 | Testing | testing |
 | New project | python-init, architecture |
 | Architecture decision | architecture, adr |
@@ -95,7 +95,7 @@ Source skills live in `Skills/<topic>/<name>/` and install as `skills/<name>/`. 
 - `make install-symlinks` reconciles the Codex profile selected by `CODEX_HOME` or the default `~/.codex`. Pi requires an explicit absolute profile supplied to `scripts/install_skills.py`.
 - See the [installation instructions](README.md#installation) for the read-only preview, previous-release evidence and journal-backed rollback.
 - The historical Claude bootstrap renders `settings.json` from `claude-home/settings.json.template` for disposable compatibility profiles. Its render carries over runtime-owned keys such as `model` and `enabledPlugins`.
-- The commit gate uses `.pre-commit-config.yaml`. `make test` runs the full test suite, including the portable installation tests and the compatibility suite.
+- The commit gate uses `.pre-commit-config.yaml`. Run `make check-skills` to validate procedure contracts and dependencies. `make test` also runs the synthetic graph, portable installation, and compatibility tests.
 
 > Edits reach installed sources through the symbolic links. Reapply the installer when a committed release changes the set of linked skills.
 

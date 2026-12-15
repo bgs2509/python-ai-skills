@@ -79,8 +79,7 @@ NEVER executes this part — its STOP gates require user interaction, which suba
 
 **Scope note:** Discovery researches the PROBLEM space only (best practices, common mistakes,
 requirements) — it does NOT generate solution approaches. Generating and comparing 2–3 architecture
-approaches is Step 4 Brainstorming's job (via `/best-approach`'s engine indirectly, through
-`superpowers:brainstorming`). Running solution-space research twice — once here, once in Step 4 —
+approaches belongs to Step 4. The coordinator controls decision analysis and presentation at the Research Subagent Pattern in `SKILL.md`. Running solution-space research twice — once here, once in Step 4 —
 duplicates the most expensive work and, worse, happens before the Step 3 requirements gate, so a
 scope change at that gate throws it away. If Discovery surfaces an obvious prior-art pattern already
 in the project, cite it (`file:line`) as evidence — don't design around it yet.
@@ -184,14 +183,14 @@ Present Design Document. Ask: "Approve design? (yes / changes needed)"
 
 **Dispatch:** per Model Routing Matrix.
 
-**Tools:** `grace-plan` + `Context7` + `~/.claude/skills/code-quality/principles.md` + `logging`
+**Tools:** `grace-plan` + `Context7` + `~/.claude/skills/code-quality/principles.md`
 
 **Process:**
 1. `grace-plan` — creates/updates MODULE_CONTRACTs, knowledge-graph.xml, development-plan.xml, verification-plan.xml
 2. `Context7` — verify library APIs for contract INPUTS/OUTPUTS. Append each confirmed
    `library==version` to `design.md`'s `context7_verified:` frontmatter list (same key Step 4 writes).
 3. Validate contracts against `~/.claude/skills/code-quality/principles.md` — read the file; do not invoke the `code-quality` skill (it forks into a subagent). A contract field, parameter or dependency no FR needs is removed
-4. `logging` — plan log anchors in each contract (events, correlation IDs, decision points)
+4. If diagnostics or redaction change, apply the [Inline procedure: logging guidance](../../python-development/logging/SKILL.md) within the affected boundary. Preserve trace anchors when the active project requires them.
 
 **Output:**
 - Updated MODULE_CONTRACTs in source files
@@ -222,22 +221,9 @@ Present Design Document. Ask: "Approve design? (yes / changes needed)"
 
 **Dispatch:** per Model Routing Matrix.
 
-**Tools:** `superpowers:writing-plans`
-
 **Process:**
-1. writing-plans reads contracts from development-plan.xml + Design Document
-2. Creates step-by-step tasks (2-5 min each) with TDD, exact code, commands — per the writing-plans convention the plan is written for an executor with zero context: each task carries complete test code (RED) and implementation code (GREEN)
-3. Self-review checklist:
-   - [ ] Every MODULE_CONTRACT → has task(s)
-   - [ ] Every FR from Discovery → covered by task
-   - [ ] Every NFR → has verification step
-   - [ ] Verification plan → every test/trace reflected
-   - [ ] Log anchors from logging → included in tasks
-   - [ ] ADR decisions → implemented in plan
-   - [ ] Task order respects DEPENDS
-   - [ ] No placeholders (scan)
-   - [ ] Reverse traceability: every task, function, parameter and config key traces to a named FR, NFR or contract item — no trace, no task
-   - [ ] Excess-code check of `~/.claude/skills/code-quality/principles.md` passes on the plan's GREEN code: the minimal implementation that makes each RED test pass, no speculative options, single-implementation abstractions or guards against states internal callers cannot produce
+1. Apply the [Inline procedure: plan preparation](../procedures/prepare-plan.md) to the approved Design Document and current contracts. Include contract boundaries, dependency order, any project-required trace checks and ADR decisions. Describe the minimum intended changes instead of embedding complete test and implementation bodies.
+2. Before the plan approval gate, confirm every FR/NFR and contract has a planned check or a recorded gap, every task identifies its permitted files, and no placeholder can be mistaken for an implementation step. Apply the [code principles](../../python-development/code-quality/principles.md) to the proposed changes.
 
 **Output:**
 - `docs/superpowers/plans/YYYYMMDD-{feature}-plan.md` (SSoT for execution)
@@ -252,6 +238,8 @@ Present implementation plan. Ask: "Approve plan and start coding? (yes / changes
 **Auto-approve handling:** same matrix. Risk inherits from the design (Step 5). Evidence = `strong` only if the plan's self-review checklist (FR/NFR coverage, no placeholders, every contract has tasks) passes and every external library in the plan was Context7-verified during Steps 4 or 7.
 
 ## Step 11: EXECUTION
+
+Use the [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution) for each approved step and return its criterion-level evidence to the controller.
 
 **Goal:** Implement the plan with TDD discipline.
 
@@ -272,7 +260,7 @@ Present implementation plan. Ask: "Approve plan and start coding? (yes / changes
 When following an approved plan with pre-verified APIs — Context7 not required.
 
 **Advisory gate — deviation detection:**
-If any step diverges from the approved plan (new module not in plan, different approach than designed, unexpected dependency, code beyond the plan's GREEN — an extra function, parameter, option or layer), the worker MUST NOT proceed silently and MUST NOT ask the user directly (it can't) — it pauses that step and returns the deviation to the controller. The controller classifies it via the risk × evidence matrix:
+If any step diverges from the approved plan (new module not in plan, different approach than designed, unexpected dependency, a function, parameter, option or layer beyond the approved scope), the worker MUST NOT proceed silently and MUST NOT ask the user directly (it can't) — it pauses that step and returns the deviation to the controller. The controller classifies it via the risk × evidence matrix:
 - `low + strong` (e.g. rename within one module, add log anchor matching `logging` rules) → auto-approve, one-line flag in commit body: `Deviation auto-approved: <reason>`.
 - `low + weak` → auto-approve + log open question.
 - `medium / high` → **always ask the user**, regardless of flag. Destructive deviations (delete module not in plan, change DB schema, drop API) are `high` by definition.
@@ -284,7 +272,7 @@ If any step diverges from the approved plan (new module not in plan, different a
    - Context7 check on any of the 4 library triggers (see above)
    - Deviation check vs plan — return to controller if diverged
    - Implement log anchors per contract
-   - **Self-check against the packet (no extra dispatch):** matches contract? within write scope? log anchors present? tests pass? nothing beyond the plan's GREEN code (excess-code check of `~/.claude/skills/code-quality/principles.md`)?
+   - **Self-check against the packet (no extra dispatch):** matches contract? within write scope? log anchors present? tests pass? nothing beyond the plan scope (excess-code check of `~/.claude/skills/code-quality/principles.md`)?
    - Commit: `<type>(<MODULE_ID>): <description>`
    - Return graph/verification delta proposals to the controller
 3. Controller, at each phase boundary: apply accumulated graph/verification deltas + dispatch a scoped `grace-reviewer` review of the phase
@@ -294,6 +282,8 @@ If any step diverges from the approved plan (new module not in plan, different a
 
 ## Step 12: REVIEW
 
+Follow the [Inline procedure: code review](../../python-development/code-quality/reference/review.md) when assembling the review packet and interpreting the result.
+
 **Goal:** Verify quality before finalizing.
 
 **Dispatch:** outward, per Model Routing Matrix — the code review runs on a non-Anthropic model through `model-run.sh --role reviewer` (registry order: GPT first, GLM on failure, Anthropic last as a logged fallback). Plans and designs stay on Anthropic; only the review leaves. Decision and evidence: `docs/adr/ADR-003-external-review-step-12.md` (supersedes the Step 12 part of ADR-002).
@@ -302,7 +292,7 @@ If any step diverges from the approved plan (new module not in plan, different a
 
 **Code review procedure (orchestrator, inline):**
 1. Create a throwaway tree at the reviewed commit: `git worktree add --detach <tmp>/review-wt HEAD` — the reviewer's Bash may write in its working directory, so only a separate tree guarantees the real one stays untouched.
-2. Fill `~/.claude/skills/do-feature/reviewer-prompt.md` into a task file: `{RANGE}` (the feature's commits), `{FEATURE}`, `{BD_ID}`, `{FILES}`, `{DISCOVERY}`/`{DESIGN}`/`{PLAN}` paths, `{PHASE_VERDICTS}` (Step 11 phase-review summary), `{PRINCIPLES}` (the content of `~/.claude/skills/code-quality/principles.md`, inlined — the external reviewer does not read `~/.claude`).
+2. Fill `~/.claude/skills/do-feature/reviewer-prompt.md` into a task file: `{RANGE}` (the feature's commits), `{FEATURE}`, `{BD_ID}`, `{FILES}`, `{DISCOVERY}`/`{DESIGN}`/`{PLAN}` paths, `{PHASE_VERDICTS}` (Step 11 phase-review summary), `{PRINCIPLES}` (the contents of `~/.claude/skills/code-quality/principles.md`) and `{REVIEW_PROCEDURE}` (the contents of the linked review procedure). Inline both resources so the reviewer receives them with the bounded packet.
 3. From inside the worktree run `~/.claude/scripts/model-run.sh --role reviewer --task <task> --out <review.md> --expect '^(READY|READY WITH FIXES|NOT READY)$'` (runs up to 30 min; run it in the background and WAIT for it to finish before step 4 — removing the worktree under a running reviewer breaks the review). Exit 0 = a review was delivered to `<review.md>`; exit 1 = every reviewer failed (stop and tell the user); exit 2 = usage error. A codex reviewer's answer is its final message only (the runner's answer file), not its log.
 4. After the runner has exited: `git worktree remove --force <tmp>/review-wt` (always, whatever the exit code).
 5. If the journal line of the answering attempt names an Anthropic model, log it as a routing exception (`bd update <epic> --notes`).

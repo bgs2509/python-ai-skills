@@ -6,6 +6,8 @@ description: >-
 
 # Draft a Reply to a Recruiter (v-draft-reply)
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 **Trigger:** the user asks to draft an answer to a recruiter about one existing vacancy in ML_CAREER_2026. Do not trigger for new vacancies (that is `v-intake`), for sending messages, or for a full vacancy update unless the user asks.

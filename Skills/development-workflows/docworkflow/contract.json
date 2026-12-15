@@ -1,0 +1,37 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "legacy_task": [
+      "record",
+      "Explicit request for a TASK-numbered project and the current documents."
+    ]
+  },
+  "evidence": {
+    "legacy_documents": [
+      "record",
+      "TASK requirements, plan, artifacts and their verification state."
+    ]
+  },
+  "effects": {
+    "write": "Update only authorized legacy task documents.",
+    "git": "Commit only when the legacy and project policies authorize it."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold if the legacy document conventions or authority cannot be confirmed.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "Legacy TASK-numbered pipeline and templates",
+      "reason": "Explicit legacy use only until the actual TASK consumers are inventoried."
+    }
+  ]
+}

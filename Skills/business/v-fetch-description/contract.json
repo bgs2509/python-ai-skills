@@ -1,0 +1,41 @@
+{
+  "role": "worker",
+  "operation": "collection",
+  "inputs": {
+    "source": [
+      "url",
+      "Exact authorized recruiter or vacancy URL."
+    ]
+  },
+  "evidence": {
+    "description_evidence": [
+      "record",
+      "Source text, retrieval provenance and incomplete-source status."
+    ]
+  },
+  "effects": {
+    "network-read": "Read the approved source without bypassing restrictions or submitting data.",
+    "read": "Inspect project rules and confirm the exact vacancy before any write.",
+    "write": "Once exact placement and write authority are verified, preserve the complete original under raw/ and record source URL, date and §11.2 for that vacancy only."
+  },
+  "callers": [
+    "user",
+    "v-intake",
+    "v-review-round",
+    "v-update"
+  ],
+  "on_failure": "Return an explicit alarm when complete original text cannot be obtained.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

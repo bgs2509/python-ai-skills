@@ -1,15 +1,14 @@
 ---
 name: security
 description: >
-  Python application security: OWASP Top 10 checklist, validation, CORS, rate limiting,
-  secrets management (Pydantic Settings, .env.example).
-  TRIGGER when: security review/audit, OWASP Top 10 check, input validation, CORS/rate limiting,
-  secrets management (.env.example, Pydantic Settings).
-  SKIP when: general code-quality review (use code-quality), Bandit/linter setup (use linters),
-  app exception design (use error-handling).
+  Review or change a concrete trust boundary, input validation, authorization, privacy,
+  credentials handling or data exposure. Use linters for scanner setup alone and code-
+  quality for a general code review.
 ---
 
 # Security
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Security at all levels — from input to logs. Secrets via environment variables (SSoT).
 

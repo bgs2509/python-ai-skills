@@ -1,0 +1,48 @@
+{
+  "role": "worker",
+  "operation": "analysis",
+  "inputs": {
+    "completed_round": [
+      "record",
+      "Verified vacancy and round with authorized transcript, recording or feedback."
+    ]
+  },
+  "evidence": {
+    "round_findings": [
+      "record",
+      "Attributed categories, source references, affected paths and unresolved issues."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized completed-round evidence.",
+    "write": "In an authorized isolated worktree, preserve the confirmed round recording and derived transcript when needed and apply only independently confirmed authorized round-related changes.",
+    "subprocess": "Use the authorized local transcription tool only for the confirmed recording with no suitable transcript.",
+    "network-read": "Under an independently authorized vacancy update scope, retrieve only an exact description already within that scope."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Hold ambiguous completion and report missing source separately from verified findings.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../v-transcribe/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-update/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 name: do-multiagent
 description: >
   Team-lead orchestrator that runs a TEAM of subagents to execute work in parallel,
-  each in its own git worktree, via `do-feature --auto-approve` per bead. Accepts EITHER
+  each in its own git worktree, via `do-feature` per bead. Accepts EITHER
   free-form work / a draft (which it first decomposes into a bd dependency graph and asks
   you to approve) OR an existing bead queue. Before execution it analyses fork-points and
   uncertainties for every bead via `best-questions` and waits for your decisions. The
@@ -14,22 +14,22 @@ description: >
   SKIP when: a single feature (use /do-feature), a sequential draft→chain build with context
   resets (use /do-autopilot), or a non-dev project.
 argument-hint: "<free-text work | path-to-draft.md | bd-id ... | --ready> [--max-parallel N] [--resume <epic-slug>]"
-role: orchestrator
 ---
 
 # /do-multiagent — Team-Lead Orchestration of Subagents over a Bead Graph
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > You play the **team lead**. Input: any work (free text / draft) OR an existing bead queue.
 > Output: all beads implemented by a team of subagents working in parallel git worktrees,
 > each branch verified and merged into master by you (the controller), branches deleted, bd closed.
 > Cycle: decompose → [APPROVAL] → fork-analysis (best-questions) → waves of worktree subagents
-> (each runs `do-feature --auto-approve`) → independent re-verify → serialised merge → reassess → repeat.
+> (each runs `do-feature`) → independent re-verify → serialised merge → reassess → repeat.
 
 ## 0. Scope and Boundaries
 
 1. **Dev-projects only** (`project_type: dev`). Refuse in life-projects with a clear message.
-2. **Orchestrator role** — MAY invoke `do-feature`, `best-questions`, `best-approach`. Sub-skills
-   MUST NOT auto-transition; this skill drives the loop.
+2. **Orchestrator role** — dispatches the declared procedures in the wave loop and collects their evidence or holds.
 3. **Boundary vs siblings (do NOT duplicate):**
    - `do-feature` — ONE feature end-to-end. This skill calls it once per bead/group.
    - `do-autopilot` — a draft → **sequential** chain with `/clear` between chunks, unit = step-NN.
@@ -37,7 +37,7 @@ role: orchestrator
      isolation and a controller-owned merge queue. Different execution model on purpose.
 4. **Decomposition SSoT** — this skill owns its own decomposition logic but obeys the shared
    **Plan Sizing** rule in `~/.claude/CLAUDE-APPENDIX.md` → Dev-project rules. It does NOT share code with `do-autopilot`
-   (rule of three — extract a shared engine only once a third, identical consumer appears).
+   for scheduler-specific grouping. Shared plan preparation is used by both workflows.
 5. **Cross-reference key** — `bd_id` per bead, used in branch names, commit trailers, and notes.
 
 ## 1. Inputs
@@ -56,6 +56,10 @@ Optional flags:
 
 ## 2. The Three Stages
 
+At decomposition use the [Inline procedure: plan preparation](../procedures/prepare-plan.md). At fork analysis, [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md) for the unresolved queue. For a single new fork revealed by a completed wave, [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md) if evidence is missing, then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md) before applying the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers). Required approvals still apply.
+
+For each approved dispatch, [Invoke procedure: single change](../do-feature/SKILL.md) with its assigned scope.
+
 ```
 Stage 1  DECOMPOSE      (only if input is work/draft, not beads)
          1.1  Cut the work into bd issues with explicit dependencies (bd dep)
@@ -69,7 +73,7 @@ Stage 3  ORCHESTRATE (wave loop)
          For each wave W (beads/groups whose deps are all closed AND write-scope disjoint):
            3.1  reassess: any NEW fork revealed by closed beads? → targeted /best-questions
            3.2  register the worktree and dispatch one fresh subagent per bead/group
-           3.3  subagent runs `do-feature --auto-approve` per its bead(s); implements + commits in-branch
+           3.3  subagent runs `do-feature` per its bead(s) under the gate policy; implements + commits in-branch
            3.4  subagent reports back (changed files, branch, in-branch verification) — bd-stateless
            3.5  controller INDEPENDENTLY re-verifies the branch (tests + lint + grace lint) — Trust=0%
            3.6  controller MERGE QUEUE: rebase branch on fresh master → re-test → merge → verify integration → reconcile cleanup
@@ -111,10 +115,7 @@ USER APPROVAL (Stage 1.4) presents:
 4. Each subagent is **fresh** (no session reuse across beads). Give it a compact packet:
    its bead(s), the approved fork-decisions relevant to it, its branch/worktree path, exact
    write-scope, and the success criteria (what "done" means + verification commands).
-5. The subagent runs the inner `do-feature <bd_id> --auto-approve`. Its three USER APPROVAL gates
-   (Discovery/Design/Plan) are auto-approved by `do-feature`'s own risk×evidence matrix; a
-   `high`-risk bead still falls back to ask (surfaced up to you), and quality gates are never
-   bypassed (`~/.claude/skills/do-feature/SKILL.md` Flags section).
+5. Pass the approved tuple of scope, evidence and authority to the inner `do-feature`. An inner hold returns to the controller for resolution.
 
 ## 5. Approval Model
 
@@ -122,8 +123,7 @@ USER APPROVAL (Stage 1.4) presents:
    waves before any execution. This is a mandatory USER APPROVAL gate (not auto-approved).
 2. **Stage 2 fork-analysis — INTERACTIVE.** `best-questions` collects your decisions on every
    fork upfront; targeted follow-ups appear per wave on newly-revealed forks (§3.1).
-3. **Per-bead `do-feature` gates — AUTO-APPROVED** via `--auto-approve`. High-risk beads fall back
-   to ask through `do-feature`'s matrix. Your human control points are (1) and (2), not 3×N prompts.
+3. **Per-bead `do-feature` gates** follow the [governing approval rules](../../../claude-home/CLAUDE.md#dev-project-workflow-dev-projects-only) and the inner risk and evidence matrix. Record the authority for each automatic approval. High-risk gates remain interactive.
 4. **Quality gates are never auto-approved away** — tests, linters, `grace lint`, pre-commit, and
    the controller's independent re-verify (§7) all remain mandatory.
 
@@ -144,7 +144,7 @@ The controller is the **sole owner of master** and merges **one branch at a time
 
 ## 7. "Ready-to-Merge" Gate (Trust = 0%)
 
-A branch is merge-ready only when BOTH hold:
+Use the [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution) for the controller checks. A branch is merge-ready only when BOTH hold:
 
 1. The inner `do-feature` reached **Finish** with **Step 12 Review** passed and its tests green.
 2. The **controller independently re-runs** an objective gate **in the branch/worktree, before merge**:

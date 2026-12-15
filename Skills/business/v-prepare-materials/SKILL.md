@@ -6,6 +6,8 @@ description: >-
 
 # v-prepare-materials
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 Prepare application materials for one specific vacancy: a CV tailored to the owner's legends, a cover letter, or references. Every output is a new **draft** artifact; this skill never sends anything.

@@ -1,0 +1,25 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "sync_scope": [
+      "record",
+      "Repositories, existing Beads store, check mode and sync authority."
+    ]
+  },
+  "evidence": {
+    "sync_receipt": [
+      "record",
+      "Store mode, per-repository divergence and confirmed sync result."
+    ]
+  },
+  "effects": {
+    "subprocess": "Inspect supported local Beads and Git state.",
+    "remote-write": "Apply separately authorized issue-store synchronization only."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unsupported storage modes and report any repository that failed to synchronize.",
+  "dependencies": []
+}

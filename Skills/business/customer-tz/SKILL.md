@@ -5,6 +5,10 @@ description: Use when a customer (marketer, business owner, finance, analyst) pr
 
 # /customer-tz — Customer-Friendly TZ Builder
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Write for the customer in Russian. Use the project's [documentation language rules](../../../AGENTS.md#language-standards) for engineering artifacts prepared separately.
+
 ## Назначение
 
 Скил превращает сырой мультимодальный ввод заказчика (текст, переписка, voice, картинки, схемы) в **один Markdown-файл на русском** — френдли ТЗ, которое разработчик обсуждает с заказчиком ДО старта `do-feature` Discovery.
@@ -344,7 +348,7 @@ Q-NN     открытый вопрос                 (раздел 13)
 
 ### 13 разделов
 
-См. `template.md` — там готовый шаблон с placeholder-ами всех разделов на русском.
+См. [template.md](template.md) — там готовый шаблон с placeholder-ами всех разделов на русском.
 
 Краткий состав:
 1. **Краткое описание** — что просим сделать + зачем (underlying job)

@@ -6,6 +6,8 @@ description: >-
 
 # Rebuild vacancy HTML snapshots
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
 
 ## When to use

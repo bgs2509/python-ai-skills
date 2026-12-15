@@ -3,6 +3,8 @@ name: grace-execute
 description: Execute the full GRACE development plan step by step with controller-managed context packets, verification-plan excerpts, scoped reviews, level-based verification, and commits after validated sequential steps.
 ---
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
 Execute the development plan step by step, generating code for each pending module with validation and commits.
 
 ## Prerequisites
