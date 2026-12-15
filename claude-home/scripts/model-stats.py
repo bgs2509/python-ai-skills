@@ -6,13 +6,10 @@
   3. How much work stayed off the scarce Anthropic pool?
   4. Which models are penalised right now?
 
-Facts only: every number here is counted from journal lines written by
-model-run.sh. Nothing is scored, judged, or estimated. Outcome names are
-whatever model-run.sh writes (ok, unavailable, context_overflow, timeout,
-check_failed, error) — this module counts and renders them generically and
-never special-cases one, so a new outcome value needs no change here.
+Historical rows preserve their recorded outcomes. Operation receipts expose
+delivery, independent acceptance and measured usage separately.
 
-  model-stats.py [--journal PATH] [--penalties PATH] [--since HOURS] [--json]
+  model-stats.py [--journal PATH] [--penalties PATH] [--operations PATH] [--since HOURS] [--json]
 """
 
 from __future__ import annotations
@@ -25,6 +22,10 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from operation_usage import delivery_line, delivery_summary, in_window, operation_attempts, operation_summary, usage_line
 
 SCARCE_POOL = "anthropic"
 
@@ -49,13 +50,8 @@ def read_journal(path: Path, since_hours: float | None) -> list[dict]:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue  # a truncated tail line must not break the report
-        if cutoff is not None:
-            try:
-                if datetime.fromisoformat(row["ts"]) < cutoff:
-                    continue
-            except (KeyError, ValueError):
-                continue
-        rows.append(row)
+        if isinstance(row, dict) and in_window(row.get("ts"), cutoff):
+            rows.append(row)
     return rows
 
 
@@ -92,7 +88,7 @@ def summarize(rows: list[dict]) -> dict:
 
         by_pool[pool]["calls"] += 1
         by_role[role]["calls"] += 1
-        if outcome == "ok":
+        if outcome == "ok" or row.get("output_delivered") is True:
             by_pool[pool]["ok"] += 1
             by_role[role]["ok"] += 1
 
@@ -100,6 +96,8 @@ def summarize(rows: list[dict]) -> dict:
     scarce_calls = by_pool.get(SCARCE_POOL, {}).get("calls", 0)
     return {
         "total_attempts": total,
+        **delivery_summary(rows),
+        "historical_ok": sum(row.get("outcome") == "ok" and "output_delivered" not in row for row in rows),
         "by_model": {
             name: {
                 "pool": data["pool"],
@@ -114,8 +112,8 @@ def summarize(rows: list[dict]) -> dict:
         "by_role": {name: dict(data) for name, data in by_role.items()},
         "off_scarce_pool_pct": round(100 * (total - scarce_calls) / total, 1) if total else 0.0,
         "window": {
-            "first": min((r.get("ts", "") for r in rows), default=""),
-            "last": max((r.get("ts", "") for r in rows), default=""),
+            "first": min((r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""),
+            "last": max((r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""),
         },
     }
 
@@ -127,11 +125,13 @@ def active_penalties(path: Path) -> dict[str, dict]:
         data = json.loads(path.read_text())
     except json.JSONDecodeError:
         return {}
+    if not isinstance(data, dict):
+        return {}
     now = time.time()
     return {
         model: {"reason": body.get("reason", "?"), "minutes_left": round((body["until"] - now) / 60)}
         for model, body in data.items()
-        if isinstance(body, dict) and body.get("until", 0) > now
+        if isinstance(body, dict) and type(body.get("until")) in (float, int) and body["until"] > now
     }
 
 
@@ -142,7 +142,10 @@ def render(stats: dict, penalties: dict[str, dict]) -> str:
     out = []
     w = stats["window"]
     out.append(f"attempts: {stats['total_attempts']}   window: {w['first'][:19]} .. {w['last'][:19]}")
-    out.append(f"kept off the {SCARCE_POOL} pool: {stats['off_scarce_pool_pct']}% of attempts")
+    out.append(f"Other pools account for {stats['off_scarce_pool_pct']}% of {stats['total_attempts']} recorded attempts.")
+    out.append(delivery_line(stats))
+    if "operations" in stats:
+        out.append(usage_line(stats["operations"]))
     out.append("")
 
     out.append(f"{'model':<18}{'pool':<11}{'calls':>6}{'median':>8}{'p90':>7}  outcomes")
@@ -178,12 +181,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--journal", type=Path, default=default_path("MODEL_JOURNAL", "~/.claude/model-journal.jsonl"))
     parser.add_argument("--penalties", type=Path, default=default_path("MODEL_PENALTIES", "~/.claude/model-penalties.json"))
+    parser.add_argument("--operations", type=Path, help="directory of durable operation receipts")
     parser.add_argument("--since", type=float, metavar="HOURS", help="only attempts newer than this")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
     rows = read_journal(args.journal, args.since)
-    stats = summarize(rows)
+    operations = []
+    if args.operations is not None:
+        if not args.operations.is_dir():
+            parser.error("--operations requires a readable directory")
+        cutoff = datetime.now().astimezone() - timedelta(hours=args.since) if args.since is not None else None
+        operations = operation_attempts(args.operations, cutoff)
+    stats = summarize(rows + operations)
+    if args.operations is not None:
+        stats["operations"] = operation_summary(operations)
     penalties = active_penalties(args.penalties)
 
     if args.json:

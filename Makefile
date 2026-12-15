@@ -12,7 +12,7 @@ check-skills:
 # full-audit and project-sync each run from their own directory for pytest.ini.
 # The commit-time gate runs only scoped suites (see .pre-commit-config.yaml): hooks on claude-home/hooks/,
 # portable checks on bootstrap or shared glossary changes, scripts on claude-home/scripts/,
-# routing validation on policy and resolver changes,
+# routing validation and offline execution on policy and runner changes,
 # and the principles guard on maintained Markdown.
 test:
 	@python3 -m pytest claude-home/hooks/test_block_no_verify.py \
@@ -41,6 +41,7 @@ test:
 	                   scripts/test_skill_inventory.py \
 	                   scripts/test_skill_contracts.py \
 	                   scripts/test_routing_acceptance.py \
+	                   scripts/test_run_operation.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \
 	                   scripts/test_pi_orca_transport.py \

@@ -6,9 +6,12 @@ snippets, so no real model, network, or quota is touched.
 
 import json
 import os
+import shlex
+import shutil
 import signal
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -29,8 +32,9 @@ def registry(models, roles, penalty_seconds=3600, policy=None):
 
 
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path, monkeypatch):
     """Isolated registry/journal/penalties trio plus a task file."""
+    monkeypatch.setenv("MODEL_RUN_FIXTURE_TEMPLATES", "1")
     task = tmp_path / "task.txt"
     task.write_text("do the thing\n")
     return {
@@ -50,7 +54,6 @@ def run(env, *args):
         MODEL_REGISTRY=str(env["registry"]),
         MODEL_JOURNAL=str(env["journal"]),
         MODEL_PENALTIES=str(env["penalties"]),
-        MODEL_RUN_SESSION="test",
     )
     return subprocess.run(
         ["bash", str(SCRIPT), "--task", str(env["task"]), *args],
@@ -616,6 +619,11 @@ def test_failed_move_to_out_is_not_success_and_keeps_answer(env, tmp_path):
     kept = list(outputs_dir(env).glob("*.out"))
     assert len(kept) == 1 and kept[0].read_text().strip() == "ANSWER"
     assert str(kept[0]) in result.stderr
+    attempt, = journal_lines(env)
+    assert attempt["outcome"] == "delivery_failed"
+    assert attempt["model_finished"] is True
+    assert attempt["output_delivered"] is False
+    assert "session" not in attempt
 
 
 def test_kept_output_is_private_and_ok_answer_leaves_no_file(env):
@@ -675,7 +683,6 @@ def test_sigterm_during_attempt_is_journalled_as_interrupted(env):
         MODEL_REGISTRY=str(env["registry"]),
         MODEL_JOURNAL=str(env["journal"]),
         MODEL_PENALTIES=str(env["penalties"]),
-        MODEL_RUN_SESSION="test",
     )
     proc = subprocess.Popen(
         ["bash", str(SCRIPT), "--task", str(env["task"]), "--role", "executor", "--out", str(env["out"])],
@@ -796,7 +803,8 @@ def test_role_timeout_must_be_a_json_positive_integer(bad, env):
 
 def test_preview_policy_stays_out_of_the_legacy_role_runner(env):
     data = registry(
-        {"legacy": model("printf 'LEGACY ROLE\\n'"), "other": model("printf 'WRONG ROUTE\\n'")},
+        {"legacy": model(review_command(complete_review("READY"))),
+         "other": model("printf 'WRONG ROUTE\\n'")},
         {"reviewer": {"models": ["legacy"]}},
     )
     data["routing_preview"] = {"dispatch": False, "review_order": {"standard": ["other"]}}
@@ -806,7 +814,7 @@ def test_preview_policy_stays_out_of_the_legacy_role_runner(env):
     result = run(env, "--role", "reviewer", "--out", str(env["out"]))
 
     assert result.returncode == 0, result.stderr
-    assert env["out"].read_text().strip() == "LEGACY ROLE"
+    assert env["out"].read_text() == complete_review("READY")
     assert [row["model"] for row in journal_lines(env)] == ["legacy"]
 
 
@@ -950,6 +958,64 @@ def test_empty_answer_file_falls_back_to_stdout(env):
     assert env["out"].read_text().strip() == "STDOUT ANSWER"
 
 
+@pytest.mark.parametrize("answer", [
+    "READY\n## Verdict\nINCOMPLETE\n",
+    "NOT READY\n## Verdict\nREADY\n",
+    "## Verdict\nREADY\n",
+    "",
+])
+def test_reviewer_rejects_embedded_incomplete_or_diagnostic_verdicts(env, answer):
+    write_registry(env, registry({"candidate": model(review_command(answer))}, {"reviewer": {"models": ["candidate"]}}))
+    result = run(env, "--role", "reviewer", "--expect", "^(READY|READY WITH FIXES|NOT READY)$")
+    assert result.returncode == 1
+    assert journal_lines(env)[0]["outcome"] == "check_failed"
+
+
+def complete_review(verdict):
+    return (
+        "## Findings\n### Critical\nnone\n### Important\nnone\n"
+        "### Minor\nnone\n## Not proven by tests\nnone\n## Verdict\n" + verdict + "\n"
+    )
+
+
+def review_command(answer):
+    return "cat >/dev/null; echo READY >&2; printf %s " + shlex.quote(answer) + ' > "$MODEL_RUN_ANSWER_FILE"'
+
+
+def test_complete_negative_review_is_delivered_without_substitution(env):
+    answer = complete_review("NOT READY")
+    write_registry(env, registry(
+        {"first": model(review_command(answer)), "spare": model(review_command(complete_review("READY")))},
+        {"reviewer": {"models": ["first", "spare"]}},
+    ))
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]),
+                 "--expect", "^(READY|READY WITH FIXES|NOT READY)$")
+    assert result.returncode == 0
+    assert env["out"].read_text() == answer
+    first, = journal_lines(env)
+    assert first["model"] == "first"
+    assert first["accepted"] is None
+
+
+@pytest.mark.parametrize("verdict", ["NOT READY", "READY WITH FIXES"])
+def test_expect_rejection_keeps_negative_review_without_substitution(env, verdict):
+    answer = complete_review(verdict)
+    write_registry(env, registry(
+        {"first": model(review_command(answer)), "spare": model(review_command(complete_review("READY")))},
+        {"reviewer": {"models": ["first", "spare"]}},
+    ))
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]), "--expect", "^READY$")
+    assert result.returncode == 1
+    assert verdict in result.stderr
+    assert not env["out"].exists()
+    first, = journal_lines(env)
+    assert first["model"] == "first"
+    assert first["outcome"] == "verdict_rejected"
+    assert first["review_verdict"] == verdict
+    assert first["output_delivered"] is False
+    assert Path(first["out_path"]).read_text() == answer
+
+
 def test_non_ok_attempt_keeps_the_log_and_no_answer_file(env):
     write_registry(
         env,
@@ -1016,3 +1082,99 @@ def test_shipped_agent_work_types_point_at_known_tiers_and_roles():
 def test_shipped_haiku_entry_describes_haiku_5_5_window():
     shipped = json.loads((SCRIPT.resolve().parent.parent / "model-registry.json").read_text())
     assert shipped["models"]["haiku"]["context_tokens"] == 1000000
+
+
+def fixture_command(tmp_path, monkeypatch, name, source):
+    directory = tmp_path / "synthetic-bin"
+    directory.mkdir(exist_ok=True)
+    file = directory / name
+    with os.fdopen(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o700), "w") as stream:
+        stream.write(source)
+    monkeypatch.setenv("PATH", str(directory) + os.pathsep + os.environ["PATH"])
+
+
+def penalty_helper(tmp_path, monkeypatch):
+    jq = shlex.quote(shutil.which("jq"))
+    fixture_command(tmp_path, monkeypatch, "jq", f"""#!/bin/bash
+if [[ "$*" == *' = {{until:'* ]]; then
+    if [[ "${{FIXTURE_JQ_FAIL:-0}}" = 1 ]]; then
+        printf '{{partial'
+        exit 44
+    fi
+    {jq} "$@"
+    code=$?
+    sleep 0.3
+    exit "$code"
+fi
+exec {jq} "$@"
+""")
+
+
+def test_two_penalty_writers_keep_independent_expiry(env, tmp_path, monkeypatch):
+    penalty_helper(tmp_path, monkeypatch)
+    first = env
+    second = env | {"registry": tmp_path / "second-registry.json"}
+    write_registry(first, registry(
+        {"one": model("echo 'rate limit' >&2; exit 1")}, {"executor": {"models": ["one"]}},
+        penalty_seconds=10,
+    ))
+    write_registry(second, registry(
+        {"two": model("echo 'rate limit' >&2; exit 1")}, {"executor": {"models": ["two"]}},
+        penalty_seconds=120,
+    ))
+    env["penalties"].write_text("{}")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda value: run(value, "--role", "executor"), [first, second]))
+    assert [result.returncode for result in results] == [1, 1]
+    penalties = json.loads(env["penalties"].read_text())
+    assert set(penalties) == {"one", "two"}
+    assert penalties["two"]["until"] - penalties["one"]["until"] >= 105
+    from test_model_stats import model_stats
+
+    monkeypatch.setattr(model_stats.time, "time", lambda: penalties["one"]["until"] + 1)
+    assert set(model_stats.active_penalties(env["penalties"])) == {"two"}
+
+
+def test_penalty_helper_failure_preserves_state_and_blocks_fallback(env, tmp_path, monkeypatch):
+    penalty_helper(tmp_path, monkeypatch)
+    monkeypatch.setenv("FIXTURE_JQ_FAIL", "1")
+    write_registry(env, registry(
+        {"broken": model("echo 'rate limit' >&2; exit 1"), "spare": model("echo SPARE")},
+        {"executor": {"models": ["broken", "spare"]}},
+    ))
+    existing = {"other": {"until": int(time.time()) + 600, "reason": "unavailable"}}
+    env["penalties"].write_text(json.dumps(existing))
+    failure = run(env, "--role", "executor")
+    assert failure.returncode == 2 and "cannot update penalty state" in failure.stderr
+    assert json.loads(env["penalties"].read_text()) == existing
+    assert [row["model"] for row in journal_lines(env)] == ["broken"]
+    assert not list(tmp_path.glob("penalties.json.??????"))
+    monkeypatch.delenv("FIXTURE_JQ_FAIL")
+    recovered = run(env, "--role", "executor")
+    assert recovered.returncode == 0 and recovered.stdout.strip() == "SPARE"
+    assert set(json.loads(env["penalties"].read_text())) == {"broken", "other"}
+
+
+def test_legacy_named_arguments_are_not_shell_code(env, tmp_path, monkeypatch):
+    marker = tmp_path / "shell-side-effect"
+    model_arg = f"synthetic; touch {shlex.quote(str(marker))}"
+    fixture_command(tmp_path, monkeypatch, "codex", """#!/bin/bash
+printf '%s\n' "$@" > "$MODEL_RUN_ANSWER_FILE"
+""")
+    write_registry(env, registry({
+        "synthetic": {"pool": "openai", "runner": "codex", "model_arg": model_arg, "timeout_seconds": 10},
+    }, {"executor": {"models": ["synthetic"]}}))
+    result = run(env, "--role", "executor")
+    assert result.returncode == 0
+    assert model_arg in result.stdout.splitlines()
+    assert not marker.exists()
+
+
+def test_codex_diagnostics_cannot_replace_its_final_answer(env, tmp_path, monkeypatch):
+    fixture_command(tmp_path, monkeypatch, "codex", "#!/bin/bash\necho READY\necho READY >&2\n")
+    write_registry(env, registry({
+        "synthetic": {"pool": "openai", "runner": "codex", "model_arg": "synthetic", "timeout_seconds": 10},
+    }, {"executor": {"models": ["synthetic"]}}))
+    result = run(env, "--role", "executor", "--expect", "^READY$")
+    assert result.returncode == 1
+    assert journal_lines(env)[0]["outcome"] == "check_failed"

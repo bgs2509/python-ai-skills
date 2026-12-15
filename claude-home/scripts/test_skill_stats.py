@@ -419,3 +419,24 @@ def test_plain_scheduled_progress_watch_check_counts_as_invocation(tmp_path):
     r = row(run(tmp_path), "progress-watch")
     assert r["calls"] == 1 and r["scheduled_calls"] == 1
     assert r["tokens_low"] == 100
+
+
+def test_measured_operation_usage_remains_distinct_from_transcript_estimates(tmp_path, capsys):
+    projects = tmp_path / "projects"
+    write(projects / "p/s1.jsonl", [assistant(T.format(1), "m1", tool="do-feature", inp=0, cr=11, out=0)])
+    operations = tmp_path / "operations"
+    state_path = operations / "operation-1/state.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text(json.dumps({
+        "format": 1, "operation_ref": "operation-1", "skill": "do-feature", "operation": "retrieval",
+        "attempts": [{"attempt": 1, "started": True, "outcome": "rejected",
+                      "output_delivered": True, "verified": True, "rejected": True, "usage": {"cache_read": 7}}],
+    }))
+    assert skill_stats.main(["--projects", str(projects), "--operations", str(operations), "--json"]) == 0
+    stats = json.loads(capsys.readouterr().out)
+    assert stats["totals"]["cache_read"] == 11
+    assert stats["operations"]["by_skill"]["do-feature"]["rejected"] == 1
+    usage = stats["operations"]["by_skill"]["do-feature"]["usage"]
+    assert usage["totals"] == {"input": None, "cache_read": 7, "cache_write": None, "output": None}
+    assert usage["partial_or_missing_attempts"] == 1
+    assert usage["savings_estimate"] is None

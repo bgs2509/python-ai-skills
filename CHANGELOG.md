@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add [bounded offline operation execution](claude-home/codex-qwen.md#bounded-offline-operation) with isolated provider launch, durable attempt limits, local effect reconciliation, separate delivery and independent acceptance, and measured usage reports.
 - Preview [operation routing](claude-home/codex-qwen.md#read-only-route-preview) against a pinned registry with legacy invocation compatibility, scoped model choices, explicit external tool destinations and independent review exclusions backed by catalog revisions. Give explicit approval flags priority over scoped standing opt-in. Validate registry-only changes through the staged gate. Preview results carry no launch authority.
 - Define and validate the [procedure contracts](docs/skill-contracts.md) for all 71 public skills. Preserve native discovery metadata and report declared dependencies, permitted callers, and remaining compatibility references.
 - Verify the audited skill names and source paths, characterize the legacy instruction collision in a disposable profile, and compare the tests collected by `make test` with independent discovery using `make test-collection`.
@@ -118,6 +119,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `git-finish/SKILL.md`: reworked from "finish the current branch" into "close the work of the current session" (bd `python-ai-skills-hx9`). Two new unconditional guarantees. (1) Phase 1 — documentation AND the session's plans — runs first under any conditions: on the base branch, in detached HEAD, outside git, with any flag; plans are plan files (completed steps marked done, drift recorded as "deviated, see commit X"), bd issues (close / notes / create for leftovers) and the harness task list (open items moved to bd). The session's own uncommitted changes are committed there; another session's changes in the same checkout are reported and left alone. (2) Phase 6 always ends the run with an uppercase verdict as the last line: `РАБОТА В СЕССИИ ЗАВЕРШЕНА`, or `РАБОТА В СЕССИИ НЕ ЗАВЕРШЕНА: <ПРИЧИНА>` on any stop — never a "finished" verdict over a stop. Merge, branch/worktree deletion and push now depend on a mode detected in Phase 2 (`branch` → full sequence; `base` → push only; `detached` / `no-git` → straight to the verdict) instead of stopping on the base branch as before. Trigger phrases "закрой сессию" / "заверши работу в сессии" added; SKIP pointers in `git-commit` and `git-branch` and the `CLAUDE.md` grouped list updated to match
 
 ### Fixed
+- Require a complete terminal review and successful delivery in the legacy model launcher. Keep undelivered answers recoverable and serialize penalty updates through replacement.
 - Honor `--no-push` for remote branch deletion in `git-finish`.
 - Keep `git-finish` on a delegated executor while the run is progressing. Verify its final verdict and check Git state before resuming an interrupted run.
 - Refuse a Pi profile that resolves to the same directory as Claude Code or Codex, preserving its user-managed instructions.

@@ -5,8 +5,6 @@ import json
 import time
 from pathlib import Path
 
-import pytest
-
 SPEC = importlib.util.spec_from_file_location(
     "model_stats", Path(__file__).resolve().parent / "model-stats.py"
 )
@@ -173,3 +171,47 @@ def test_lines_with_and_without_new_keys_both_parse(tmp_path):
     stats = model_stats.summarize(rows)
     assert stats["total_attempts"] == 2
     assert stats["by_model"]["glm-4.7"]["outcomes"] == {"ok": 1, "check_failed": 1}
+
+
+def test_mixed_journals_distinguish_measured_usage_delivery_and_acceptance(tmp_path, capsys):
+    journal = tmp_path / "legacy.jsonl"
+    write_journal(journal, [
+        entry(),
+        entry(outcome="delivery_failed") | {"model_finished": True, "output_delivered": False},
+    ])
+    root = tmp_path / "operations"
+    folder = root / "operation-1"
+    folder.mkdir(parents=True)
+    identity = {"model": "fixture-model", "provider": "openai"}
+    attempts = [
+        {"attempt": 1, "started": True, "requested": identity, "outcome": "check_failed",
+         "usage": {"input": 10, "cache_read": 5, "output": 3}},
+        {"attempt": 2, "started": True, "requested": identity, "outcome": "delivered",
+         "observed": identity, "usage": {"input": 20, "cache_read": 6, "cache_write": 0, "output": 7},
+         "model_finished": True, "output_delivered": True, "verified": True, "accepted": True},
+        {"attempt": 3, "started": True, "requested": identity, "outcome": "delivery_failed",
+         "model_finished": True, "output_delivered": False},
+        {"attempt": 4, "started": True, "requested": identity, "outcome": "rejected",
+         "model_finished": True, "output_delivered": True, "verified": True, "rejected": True},
+        {"attempt": 5, "started": False, "requested": identity, "outcome": "launch_failed"},
+    ]
+    state = {"format": 1, "operation_ref": folder.name, "skill": "do-feature",
+             "operation": "retrieval", "attempts": [*attempts, attempts[1]]}
+    (folder / "state.json").write_text(json.dumps(state))
+    assert model_stats.main(["--journal", str(journal), "--operations", str(root),
+                             "--penalties", str(tmp_path / "none.json"), "--json"]) == 0
+    stats = json.loads(capsys.readouterr().out)["stats"]
+    assert stats["total_attempts"] == 6
+    assert stats["accepted"] == 1
+    assert stats["rejected"] == 1
+    assert stats["delivered"] == 2
+    assert stats["delivery_failed"] == 2
+    assert stats["historical_ok"] == 1
+    assert stats["operations"]["usage"]["totals"] == {
+        "input": 30, "cache_read": 11, "cache_write": 0, "output": 10,
+    }
+    assert stats["operations"]["usage"]["measured_attempts"] == {
+        "input": 2, "cache_read": 2, "cache_write": 1, "output": 2,
+    }
+    assert stats["operations"]["usage"]["partial_or_missing_attempts"] == 3
+    assert stats["operations"]["usage"]["savings_estimate"] is None

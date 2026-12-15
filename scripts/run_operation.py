@@ -1,0 +1,822 @@
+#!/usr/bin/env python3
+"""Execute an explicitly authorized W04 route with one durable operation budget."""
+
+import argparse
+import fcntl
+import json
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from pathlib import Path
+
+import operation_io as io
+from operation_receipts import (
+    FORMAT,
+    REVISIONS,
+    decode,
+    usage_counters,
+    validate_answer,
+    validate_identity,
+    validate_review,
+    verified_checks,
+    identifier,
+)
+from resolve_route import (
+    DEFAULT_REGISTRY,
+    Policy,
+    names,
+    preview,
+    read_object,
+    record,
+    require,
+    sequence,
+    text,
+    validate_policy,
+)
+
+MAX_ATTEMPTS = 3
+MAX_PAYLOAD = 16 * 1024 * 1024
+COORDINATES = ("provider", "runner", "profile", "model", "effort")
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+ROOT = Path(__file__).resolve().parents[1]
+RETRYABLE = {"unavailable", "timeout", "check_failed"}
+FINALIZED = {"accepted", "rejected"}
+
+
+def digest(value, label) -> str:
+    require(
+        isinstance(value, str) and SHA256.fullmatch(value), f"Invalid {label} digest"
+    )
+    return value
+
+
+def positive(value, label, maximum=math.inf):
+    require(
+        type(value) in (float, int) and 0 < value <= maximum and math.isfinite(value),
+        f"Invalid {label}",
+    )
+    return value
+
+
+def integer(value, label, maximum):
+    require(type(value) is int, f"Invalid {label}")
+    return positive(value, label, maximum)
+
+
+def unique_names(value, label):
+    result = names(value, label)
+    require(len(set(result)) == len(result), f"Duplicate {label}")
+    return result
+
+
+def entries(authority: dict, key: str) -> list[dict]:
+    items = sequence(authority.get(key, []), key)
+    for item in items:
+        record(item, key)
+        io.relative(text(item.get("path"), key))
+        digest(item.get("sha256"), key)
+        if key == "actions":
+            identifier(item.get("id"), "action id")
+    if key == "actions":
+        unique_names([item["id"] for item in items], "action ids")
+    return items
+
+
+def coverage(authority: dict, operation: str) -> list[str]:
+    if operation != "review":
+        require(
+            "review" not in authority, "Review authority requires a review operation"
+        )
+        return []
+    review = record(authority.get("review"), "review authority")
+    paths = unique_names(review.get("paths"), "review paths")
+    require(paths, "A review needs the full change path list")
+    for path in paths:
+        io.relative(path)
+    evidence = record(review.get("phase_evidence", {}), "phase evidence")
+    fully_proven = True
+    for path in paths:
+        phase = record(evidence.get(path, {}), "phase receipt")
+        if not (
+            phase.get("verified") is True
+            and all(
+                phase.get(key) == authority[key]
+                for key in ("base_revision", "plan_revision", "change_revision")
+            )
+            and isinstance(phase.get("reference"), str)
+            and phase["reference"].strip()
+        ):
+            fully_proven = False
+    return [] if fully_proven else paths
+
+
+def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict]]:
+    contents = io.read_file(registry)
+    policy = Policy(read_object(contents, "registry"), io.sha256(contents))
+    require(
+        authority.get("policy_digest") == policy.digest,
+        "Pinned policy differs from the loaded policy",
+    )
+    validate_policy(policy)
+    route = record(authority.get("route_request"), "route request")
+    require(
+        route.get("entrypoint") == authority["skill"], "Route and approved skill differ"
+    )
+    decision = preview(policy, route)
+    require(
+        decision["status"] == "preview", decision["reason"] or "Route is unavailable"
+    )
+    require(
+        decision["selection"] == authority.get("selection"),
+        "Pinned selection differs from the current route",
+    )
+    require(decision["data"], "Task data classification must be declared")
+    require(
+        set(decision["permitted_tools"]) <= {"read-files"},
+        "Required tools cannot be isolated by this adapter",
+    )
+    if decision["operation"] == "review":
+        require(
+            authority["effect"] == "read-only", "Independent review must be read-only"
+        )
+        revisions = record(route.get("review"), "review revisions")
+        plan_only = decision["review"]["material"] == "plan"
+        keys = REVISIONS[1:-1] if plan_only else REVISIONS[1:]
+        require(
+            all(revisions.get(key) == authority[key] for key in keys),
+            "Review route revisions differ from operation authority",
+        )
+        require(
+            not plan_only or authority["change_revision"] == authority["plan_revision"],
+            "Plan-only review must bind its result to the plan revision",
+        )
+    candidates = [decision, *decision["fallback"]["reserves"]]
+    if authority["effect"] == "consequential":
+        candidates = candidates[:1]
+    adapters = record(authority.get("adapters"), "approved adapters")
+    require(
+        decision["selection"]["binding"] in adapters,
+        "The pinned selection has no approved adapter",
+    )
+    approved = [
+        candidate
+        for candidate in candidates
+        if candidate["selection"]["binding"] in adapters
+    ]
+    return decision, approved
+
+
+class Operation:
+    def __init__(self, authority: dict, registry: Path, state_root: Path):
+        self.authority = authority
+        require(
+            type(authority.get("format")) is int and authority["format"] == FORMAT,
+            "Unknown authority format",
+        )
+        self.ref = identifier(authority.get("operation_ref"), "operation reference")
+        self.skill = identifier(authority.get("skill"), "skill")
+        source = list((ROOT / "Skills").glob(f"*/{self.skill}/SKILL.md"))
+        require(len(source) == 1, "Managed skill source is unavailable")
+        require(
+            io.sha256(io.read_file(source[0])) == authority.get("skill_revision"),
+            "Managed skill revision changed",
+        )
+        digest(authority.get("input_revision"), "input revision")
+        for key in REVISIONS[1:]:
+            identifier(authority.get(key), key)
+        self.effect = authority.get("effect")
+        require(
+            self.effect in ("read-only", "repeatable", "consequential"),
+            "Unknown effect requires a hold",
+        )
+        self.limit = integer(
+            authority.get("output_limit"), "output byte budget", MAX_PAYLOAD
+        )
+        self.input_limit = integer(
+            authority.get("input_limit"), "input byte budget", MAX_PAYLOAD
+        )
+        self.attempt_limit = integer(
+            authority.get("attempt_limit"), "attempt budget", MAX_ATTEMPTS
+        )
+        self.expiry = positive(authority.get("deadline"), "operation deadline")
+        self.inputs = entries(authority, "inputs")
+        self.actions = entries(authority, "actions")
+        require(
+            bool(self.actions) == (self.effect != "read-only"),
+            "The effect needs explicit local file actions",
+        )
+        self.workspace = io.absolute(text(authority.get("workspace"), "workspace"))
+        self.destination = str(
+            io.relative(text(authority.get("destination"), "destination"))
+        )
+        self.outputs = [item["path"] for item in self.actions] + [self.destination]
+        paths = unique_names(
+            [item["path"] for item in self.inputs] + self.outputs, "authorized paths"
+        )
+        require(
+            all(
+                not (self.workspace / path).is_relative_to(state_root) for path in paths
+            ),
+            "Operation data paths cannot include execution state",
+        )
+        self.checks = unique_names(
+            authority.get("required_checks"), "verification checks"
+        )
+        require(self.checks, "Independent checks must be declared")
+        self.route, self.candidates = admissions(registry, authority)
+        require(
+            set(self.route["scope"]["paths"]) == set(paths),
+            "Local files differ from routing scope",
+        )
+        require(
+            not self.inputs or "read-files" in self.route["permitted_tools"],
+            "Input files need authorized read-files capability",
+        )
+        self.review_paths = coverage(authority, self.route["operation"])
+        self.folder = state_root / self.ref
+        self.state_path = self.folder / "state.json"
+        self.interrupted: list[int] = []
+
+    def save(self):
+        io.save_state(self.state_path, self.state)
+
+    def open(self, stack: ExitStack) -> None:
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+        io.private_directory(self.folder)
+        lock = os.open(self.folder / "lock", os.O_CREAT | os.O_RDWR | io.REGULAR, 0o600)
+        stack.callback(os.close, lock)
+        lock_writer(lock)
+        self.lock = lock
+        fingerprint = io.sha256(io.encode(self.authority))
+        instant = time.monotonic()
+        anchor = time.time() - instant
+        monotonic_deadline = self.expiry - anchor
+        try:
+            self.state = read_object(io.read_file(self.state_path), "operation state")
+        except FileNotFoundError:
+            require(
+                instant < monotonic_deadline, "Operation deadline expired before launch"
+            )
+            self.state = {
+                "format": FORMAT,
+                "operation_ref": self.ref,
+                "skill": self.skill,
+                "operation": self.route["operation"],
+                "authority_sha256": fingerprint,
+                "policy_digest": self.authority["policy_digest"],
+                "clock_anchor": anchor,
+                "monotonic_deadline": monotonic_deadline,
+                "attempts": [],
+            }
+            self.save()
+        else:
+            require(
+                self.state["authority_sha256"] == fingerprint,
+                "Operation authority or revision changed",
+            )
+            require(
+                abs(anchor - self.state["clock_anchor"]) <= 2,
+                "Operation clock origin changed",
+            )
+            monotonic_deadline = min(
+                monotonic_deadline, self.state["monotonic_deadline"]
+            )
+        self.deadline = monotonic_deadline
+        self.targets = lock_targets(stack, self.workspace, self.outputs)
+
+    def budget(self):
+        require(not self.interrupted, "Operation interrupted")
+        require(time.monotonic() < self.deadline, "Operation deadline expired")
+
+    def delivery_budget(self):
+        self.budget()
+        self.snapshot_inputs()
+        self.budget()
+
+    def snapshot_inputs(self) -> list[bytes]:
+        sources = []
+        remaining = self.input_limit
+        for item in self.inputs:
+            path = io.relative(item["path"])
+            with io.directory(self.workspace, path.parts[:-1]) as parent:
+                data = io.read_at(parent, path.name, remaining)
+            require(
+                io.sha256(data) == item["sha256"], "Authorized input revision changed"
+            )
+            remaining -= len(data)
+            sources.append(data)
+        return sources
+
+    def adapter(self, candidate: dict) -> tuple[bytes, float]:
+        selection = candidate["selection"]
+        approval = record(
+            self.authority["adapters"][selection["binding"]], "adapter approval"
+        )
+        require(
+            approval.get("selection") == selection,
+            "Adapter selection lacks matching caller authority",
+        )
+        destination = candidate["data_destination"]
+        require(
+            approval.get("destination") == destination,
+            "Adapter destination lacks caller authority",
+        )
+        simulation = self.authority.get("simulation", False)
+        require(type(simulation) is bool, "Invalid simulation authorization")
+        require(
+            destination == "local"
+            or simulation
+            and self.route["data"] == ["synthetic"],
+            "Remote provider capability is unavailable in the offline adapter",
+        )
+        require(Path(io.BWRAP).is_file(), "Bubblewrap isolation is unavailable")
+        path = io.absolute(text(approval.get("executable"), "adapter executable"))
+        data = io.read_file(path)
+        require(
+            io.sha256(data) == digest(approval.get("sha256"), "adapter"),
+            "Adapter revision changed",
+        )
+        return data, positive(approval.get("timeout_seconds"), "adapter timeout")
+
+    def probe(self, path: str) -> str | None:
+        parent, name = self.targets[path]
+        with io.directory(self.workspace, io.relative(path).parts[:-1]) as current:
+            old_stat, new_stat = os.fstat(parent), os.fstat(current)
+            require(
+                os.path.samestat(old_stat, new_stat),
+                "Authorized destination directory changed",
+            )
+        return io.probe(parent, name, self.limit)
+
+    def report(self, status: str, reason: str = "") -> dict:
+        if status == "rejected":
+            reason = "The review verdict blocks acceptance"
+        return {
+            "status": status,
+            "reason": reason,
+            "operation_ref": self.ref,
+            "attempts": self.state["attempts"],
+            "remaining_attempts": max(
+                0, self.attempt_limit - len(self.state["attempts"])
+            ),
+            "last_checkpoint": self.state.get("checkpoint", "authorized"),
+            "verification": self.state.get("verification"),
+            "outstanding_approvals": self.route.get("approval", {}).get("pending", []),
+            "answer_sha256": self.state.get("answer_sha256"),
+            "recoverable_attempt": self.state.get("prepared"),
+            "revisions": {key: self.authority[key] for key in REVISIONS},
+        }
+
+    def run(self, task_path: Path) -> dict:
+        task = io.read_file(task_path, self.input_limit)
+        require(
+            io.sha256(task) == self.authority["input_revision"],
+            "Task input revision changed",
+        )
+        if self.state.get("checkpoint") in {"prepared", "delivered", *FINALIZED}:
+            return self.reconcile()
+        if self.state["attempts"]:
+            last = self.state["attempts"][-1]
+            require(
+                last["outcome"] not in {"launching", "started", "effect_unknown"},
+                "Previous executor or effect is uncertain",
+            )
+            require(
+                self.effect != "consequential" and last["outcome"] in RETRYABLE,
+                "Previous outcome requires a new authorized decision",
+            )
+        self.budget()
+        inputs = self.snapshot_inputs()
+        require(
+            len(task) + sum(map(len, inputs)) <= self.input_limit,
+            "Inputs exceed the operation byte budget",
+        )
+        for path in self.outputs:
+            require(self.probe(path) is None, "Authorized output already exists")
+        require(
+            self.candidates, "No approved offline adapter for the eligible selection"
+        )
+        attempted = {item["binding"] for item in self.state["attempts"]}
+        reviewer_families = {
+            item["reviewer_family"]
+            for item in self.state["attempts"]
+            if "reviewer_family" in item
+        }
+        for candidate in self.candidates:
+            selection = candidate["selection"]
+            family = reviewer_family(self.route["operation"], selection)
+            if selection["binding"] in attempted or family in reviewer_families:
+                continue
+            if (
+                len(self.state["attempts"]) >= self.attempt_limit
+                or time.monotonic() >= self.deadline
+            ):
+                break
+            self.budget()
+            self.attempt(task.decode(), inputs, candidate)
+            if family is not None:
+                reviewer_families.add(family)
+            if self.state.get("checkpoint") == "prepared":
+                return self.reconcile()
+            if (
+                self.effect == "consequential"
+                or self.state["attempts"][-1]["outcome"] not in RETRYABLE
+            ):
+                break
+        return self.report(
+            "hold", "No valid result within the authorized attempts and deadline"
+        )
+
+    def attempt(self, task: str, inputs: list[bytes], candidate: dict):
+        selection = candidate["selection"]
+        number = len(self.state["attempts"]) + 1
+        attempt = {
+            "attempt": number,
+            "binding": selection["binding"],
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "requested": {key: selection[key] for key in COORDINATES},
+            "destination": candidate["data_destination"],
+            "executed_destination": "local",
+            "simulation": self.authority.get("simulation", False),
+            "outcome": "starting",
+        }
+        family = reviewer_family(self.route["operation"], selection)
+        if family is not None:
+            attempt["reviewer_family"] = family
+        if self.state["attempts"]:
+            attempt["switch_reason"] = self.state["attempts"][-1]["outcome"]
+        self.state["attempts"].append(attempt)
+        self.save()
+        start = time.monotonic()
+        folder = self.folder / f"attempt-{number}"
+        try:
+            provider, timeout = self.adapter(candidate)
+            folder.mkdir(mode=0o700)
+            packet = self.packet(task, selection, number)
+            self.budget()
+        except (OSError, ValueError) as error:
+            attempt.update(
+                outcome="launch_failed",
+                started=False,
+                reason=error.strerror if isinstance(error, OSError) else str(error),
+            )
+            self.save()
+            return
+        attempt["outcome"] = "launching"
+        self.save()
+
+        def mark_started():
+            attempt.update(outcome="started", started=True)
+            self.save()
+
+        try:
+            code = io.execute(
+                folder,
+                self.lock,
+                provider,
+                inputs,
+                io.encode(packet),
+                min(self.deadline, start + timeout),
+                self.limit,
+                self.interrupted,
+                mark_started,
+            )
+        except io.LaunchFailed as error:
+            attempt.update(outcome="launch_failed", started=False, reason=str(error))
+            self.save()
+            return
+        attempt.update(
+            seconds=round(time.monotonic() - start, 3),
+            model_finished=code == 0,
+            executor_stopped=True,
+        )
+        self.receipt(folder, attempt, packet, code)
+        self.save()
+
+    def packet(self, task: str, selection: dict, number: int) -> dict:
+        return {
+            "task": task,
+            "operation_ref": self.ref,
+            "attempt": number,
+            "selection": selection,
+            "operation": self.route["operation"],
+            "arguments": self.route["forwarded_arguments"],
+            **{key: self.authority[key] for key in REVISIONS},
+            "inputs": [
+                {**item, "sandbox_path": f"/inputs/{i}"}
+                for i, item in enumerate(self.inputs)
+            ],
+            "actions": self.actions,
+            "review_paths": self.review_paths,
+        }
+
+    def receipt(self, folder: Path, attempt: dict, packet: dict, code: str | int):
+        usage = {}
+        try:
+            answer = read_object(
+                io.read_file(folder / "answer.json", self.limit), "provider answer"
+            )
+        except (OSError, ValueError):
+            answer = {}
+        else:
+            try:
+                validate_identity(answer, packet)
+            except ValueError:
+                pass
+            else:
+                usage = usage_counters(answer.get("usage"))
+        attempt["usage"] = usage
+        if code != 0:
+            attempt["outcome"] = (
+                code
+                if isinstance(code, str)
+                else ("unavailable" if code == 75 else "error")
+            )
+            return
+        attempt["outcome"] = "check_failed"
+        try:
+            self.budget()
+            proposals = validate_answer(answer, packet)
+            validate_review(answer, packet)
+        except (ValueError, KeyError, TypeError) as error:
+            attempt["reason"] = (
+                str(error)
+                if isinstance(error, ValueError)
+                else "Malformed answer fields"
+            )
+            return
+        receipt_path = folder / "result.json"
+        delivered = {
+            key: value
+            for key, value in answer.items()
+            if key not in {"actions", "usage"}
+        }
+        delivered.update(
+            usage=usage,
+            changed_files={item["path"]: item["sha256"] for item in self.actions},
+        )
+        result = io.encode(delivered) + b"\n"
+        if len(result) > self.limit:
+            return
+        try:
+            self.snapshot_inputs()
+        except (OSError, ValueError) as error:
+            reason = error.strerror if isinstance(error, OSError) else str(error)
+            attempt.update(outcome="input_changed", reason=reason)
+            return
+        io.save_state(folder / "proposals.json", proposals)
+        write_private(receipt_path, result)
+        attempt.update(
+            outcome="model_finished",
+            observed={key: answer["observed"][key] for key in COORDINATES},
+            identity_evidence="adapter-reported",
+        )
+        self.state.update(
+            checkpoint="prepared",
+            answer_sha256=io.sha256(result),
+            prepared=attempt["attempt"],
+        )
+
+    def reconcile(self) -> dict:
+        self.snapshot_inputs()
+        paths = [(item["path"], item["sha256"]) for item in self.actions] + [
+            (self.destination, self.state["answer_sha256"]),
+        ]
+        attempt = self.state["attempts"][self.state["prepared"] - 1]
+        try:
+            observed = {path: self.probe(path) for path, _ in paths}
+            require(
+                all(observed[path] in (None, expected) for path, expected in paths),
+                "An authorized effect is unknown",
+            )
+            confirmed = set(self.state.get("confirmed_outputs", []))
+            require(
+                all(observed[paths[index][0]] is not None for index in confirmed),
+                "A confirmed effect is missing",
+            )
+            pending = self.state.get("pending_output")
+            if (
+                self.effect == "consequential"
+                and pending is not None
+                and pending < len(self.actions)
+            ):
+                require(
+                    observed[paths[pending][0]] is not None,
+                    "A consequential effect is uncertain",
+                )
+        except (OSError, ValueError):
+            attempt["effect_unknown"] = True
+            self.save()
+            return self.report("hold", "An authorized effect is unknown")
+        if self.state["checkpoint"] in {"delivered", *FINALIZED}:
+            require(
+                all(observed[path] == expected for path, expected in paths),
+                "A confirmed effect is missing",
+            )
+            return self.report(self.state["checkpoint"])
+        folder = self.folder / f"attempt-{attempt['attempt']}"
+        if any(value is None for value in observed.values()):
+            try:
+                self.deliver(folder, paths, observed)
+            except (OSError, ValueError) as error:
+                reason = error.strerror if isinstance(error, OSError) else str(error)
+                attempt.update(outcome="delivery_failed", output_delivered=False)
+                attempt["delivery_failures"] = attempt.get("delivery_failures", 0) + 1
+                self.save()
+                return self.report("hold", f"Delivery pending: {reason}")
+        attempt.update(outcome="delivered", output_delivered=True)
+        self.state.pop("pending_output", None)
+        self.state["confirmed_outputs"] = list(range(len(paths)))
+        self.state["checkpoint"] = "delivered"
+        self.save()
+        return self.report("delivered")
+
+    def deliver(self, folder: Path, paths, observed):
+        proposals = read_object(
+            io.read_file(folder / "proposals.json", self.limit), "saved proposals"
+        )
+        result = io.read_file(folder / "result.json", self.limit)
+        outputs = {item["path"]: decode(proposals[item["id"]]) for item in self.actions}
+        outputs[self.destination] = result
+        for index, (path, expected) in enumerate(paths):
+            require(
+                io.sha256(outputs[path]) == expected,
+                "Recoverable result revision changed",
+            )
+            if observed[path] is None:
+                parent, name = self.targets[path]
+                self.delivery_budget()
+                require(
+                    self.probe(path) is None, "A destination changed before delivery"
+                )
+                self.state["pending_output"] = index
+                self.save()
+                io.create(parent, name, outputs[path], self.delivery_budget)
+            require(
+                self.probe(path) == expected, "Delivery postcondition is unverified"
+            )
+            self.state["confirmed_outputs"] = list(range(index + 1))
+            self.state.pop("pending_output", None)
+            self.save()
+        require(
+            all(self.probe(path) == expected for path, expected in paths),
+            "Delivery postcondition is unverified",
+        )
+        self.delivery_budget()
+
+    def verify(self, path: Path) -> dict:
+        require(
+            self.state.get("checkpoint") in {"delivered", *FINALIZED},
+            "No delivered result to verify",
+        )
+        result = self.reconcile()
+        require(result["status"] in {"delivered", *FINALIZED}, result["reason"])
+        require(
+            not path.is_relative_to(self.workspace)
+            and not path.is_relative_to(self.folder.parent),
+            "Verification must come from outside worker and operation state paths",
+        )
+        checks = verified_checks(
+            path, self.authority, self.state["answer_sha256"], self.checks
+        )
+        if result["status"] in FINALIZED:
+            require(
+                self.state["verification"]["checks"] == checks,
+                "Verification already has different evidence",
+            )
+            return result
+        verdict = None
+        if self.route["operation"] == "review":
+            parent, name = self.targets[self.destination]
+            answer = io.read_at(parent, name, self.limit)
+            require(
+                io.sha256(answer) == self.state["answer_sha256"],
+                "Delivered review revision changed during verification",
+            )
+            delivered = read_object(answer, "delivered review")
+            verdict = delivered["review"]["verdict"]
+        current = self.reconcile()
+        require(current["status"] == "delivered", current["reason"])
+        self.delivery_budget()
+        rejected = verdict is not None and verdict != "READY"
+        status = "rejected" if rejected else "accepted"
+        self.state.update(
+            checkpoint=status, accepted=not rejected, verification={"checks": checks}
+        )
+        attempt = self.state["attempts"][self.state["prepared"] - 1]
+        attempt.update(verified=True, accepted=not rejected, rejected=rejected)
+        if verdict is not None:
+            attempt["review_verdict"] = verdict
+        if rejected:
+            attempt["outcome"] = "rejected"
+        self.save()
+        return self.report(status)
+
+
+def reviewer_family(operation: str, selection: dict) -> str | None:
+    if operation == "review":
+        return selection["identity"]["family"]
+    return None
+
+
+def lock_writer(fd: int):
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise ValueError("An authorized writer is active") from exc
+
+
+def lock_targets(stack: ExitStack, workspace: Path, paths: list[str]) -> dict:
+    parents = {}
+    locked = set()
+    targets = {}
+    for value in sorted(paths):
+        path = io.relative(value)
+        location = path.parts[:-1]
+        if location not in parents:
+            fd = stack.enter_context(io.directory(workspace, location))
+            metadata = os.fstat(fd)
+            identity = (metadata.st_dev, metadata.st_ino)
+            if identity not in locked:
+                lock_writer(fd)
+                locked.add(identity)
+            parents[location] = fd
+        targets[value] = (parents[location], path.name)
+    return targets
+
+
+def write_private(path: Path, data: bytes):
+    with path.open("xb") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+    with io.directory(path.parent) as parent:
+        os.fsync(parent)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
+    parser.add_argument("--state-dir", required=True, type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("run", "verify"):
+        command = commands.add_parser(name)
+        command.add_argument("authority", type=Path)
+        command.add_argument("material", type=Path)
+    args = parser.parse_args(argv)
+    os.umask(0o077)
+    operation = None
+    status = 0
+    handlers = {}
+    try:
+        root = io.absolute(str(args.state_dir.absolute()))
+        io.private_directory(root)
+        authority = read_object(
+            io.read_file(args.authority.absolute()), "caller authority"
+        )
+        operation = Operation(authority, args.registry.absolute(), root)
+        for sig in io.STOP_SIGNALS:
+            handlers[sig] = signal.signal(
+                sig, lambda caught, _: operation.interrupted.append(caught)
+            )
+        with ExitStack() as stack:
+            operation.open(stack)
+            material = args.material.absolute()
+            result = (
+                operation.run(material)
+                if args.command == "run"
+                else operation.verify(material)
+            )
+        status = {"hold": 1, "rejected": 2}.get(result["status"], 0)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ) as exc:
+        status = 2
+        if isinstance(exc, OSError):
+            reason = exc.strerror or "Local execution failed"
+        elif isinstance(exc, ValueError):
+            reason = str(exc)
+        else:
+            reason = "Execution or receipt did not satisfy the operation contract"
+        result = {"status": "hold", "reason": reason}
+        if operation is not None and hasattr(operation, "state"):
+            result = operation.report("hold", reason)
+    finally:
+        for sig, previous in handlers.items():
+            signal.signal(sig, previous)
+    print(json.dumps(result, sort_keys=True))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

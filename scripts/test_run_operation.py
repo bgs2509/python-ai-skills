@@ -1,0 +1,906 @@
+"""Offline execution cases. All external effect stand-ins live in disposable roots."""
+
+import hashlib
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+import test_routing_acceptance
+import test_skill_inventory
+from test_routing_acceptance import (
+    ROOT,
+    executor_observations,
+    local_session,
+    observed,
+    request,
+    review_context,
+)
+
+safe_tmp_path = test_skill_inventory.safe_tmp_path
+registry_file = test_routing_acceptance.registry_file
+SCRIPT = ROOT / "scripts/run_operation.py"
+VERIFY = {"artifact": "independent-fixture-check"}
+PROVIDER = """
+import json
+import os
+import socket
+import sys
+import time
+
+packet = json.load(sys.stdin)
+task = json.loads(packet["task"])
+mode = task.get("mode")
+binding = packet["selection"]["binding"]
+print("READY", file=sys.stderr, flush=True)
+if mode == "retry" and packet["attempt"] == 1:
+    sys.exit(75)
+if mode == "quiet" or mode == "timeout":
+    time.sleep(task["pause"])
+if mode == "fork":
+    if os.fork() == 0:
+        while True:
+            print("fixture child active", file=sys.stderr, flush=True)
+            time.sleep(0.03)
+    time.sleep(5)
+if mode == "diagnostic":
+    sys.exit(0)
+if mode == "isolation":
+    assert "OPERATION_TEST_ENV" not in os.environ
+    assert not os.path.exists(task["host"])
+    assert not os.path.exists("/bin/sh")
+    for fd in range(3, 32):
+        try:
+            os.fstat(fd)
+        except OSError:
+            continue
+        sys.exit(7)
+    with socket.socket() as connection:
+        connection.settimeout(0.2)
+        assert connection.connect_ex(("192.0.2.1", 443)) != 0
+    assert open(packet["inputs"][0]["sandbox_path"]).read() == "permitted"
+    try:
+        open(packet["inputs"][0]["sandbox_path"], "w")
+    except OSError:
+        pass
+    else:
+        sys.exit(6)
+answer = {
+    "format": 1,
+    **{k: packet[k] for k in (
+        "operation_ref", "attempt", "input_revision", "base_revision", "plan_revision", "change_revision"
+    )},
+    "observed": packet["selection"],
+    "answer": task.get("answer", "The final answer is complete."),
+    "usage": {"input": 9, "cache_read": 3, "output": 5},
+    "actions": {action["id"]: task["proposals"][action["id"]] for action in packet["actions"]},
+}
+if "review" in task:
+    answer["review"] = task["review"]
+if mode == "stale":
+    answer["attempt"] -= 1
+with open("/answer.json", "w") as stream:
+    json.dump(answer, stream)
+"""
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def saved(path, value):
+    path.write_text(json.dumps(value))
+    return path
+
+
+class Operation:
+    def __init__(self, path, registry, *, task=None, choices=None, **options):
+        self.root = path
+        self.registry = registry
+        self.workspace = path / "workspace"
+        self.workspace.mkdir()
+        self.state_dir = path / "operations"
+        self.state_dir.mkdir(mode=0o700)
+        self.task = saved(path / "task.json", task or {})
+        self.authority = path / "authority.json"
+        provider = path / "provider.py"
+        provider.write_text(PROVIDER)
+
+        route = request(
+            registry,
+            **(
+                {"operation": "retrieval", "input_data": ["synthetic"]}
+                | (choices or {})
+            ),
+        )
+        scope = route["scope"]
+        scope["paths"] = [
+            "answer.json",
+            *(
+                item["path"]
+                for group in ("inputs", "actions")
+                for item in options.get(group, [])
+            ),
+        ]
+        route_preview = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(ROOT / "scripts/resolve_route.py"),
+                "--registry",
+                str(registry),
+                "preview",
+                "-",
+            ],
+            input=json.dumps(route),
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=5,
+        )
+        decision = json.loads(route_preview.stdout)
+        candidates = [decision, *decision["fallback"]["reserves"]]
+        self.spec = {
+            "format": 1,
+            "operation_ref": "fixture-operation",
+            "policy_digest": route["policy_digest"],
+            "route_request": route,
+            "selection": decision["selection"],
+            "skill": "do-feature",
+            "skill_revision": digest(
+                (ROOT / "Skills/development-workflows/do-feature/SKILL.md").read_bytes()
+            ),
+            "input_revision": digest(self.task.read_bytes()),
+            "base_revision": "base-v1",
+            "plan_revision": "plan-v1",
+            "change_revision": "change-v1",
+            "effect": "read-only",
+            "deadline": time.time() + 8,
+            "attempt_limit": 3,
+            "input_limit": 16384,
+            "output_limit": 16384,
+            "workspace": str(self.workspace),
+            "destination": "answer.json",
+            "required_checks": list(VERIFY),
+            "simulation": True,
+            "adapters": {
+                candidate["selection"]["binding"]: {
+                    "selection": candidate["selection"],
+                    "destination": candidate["data_destination"],
+                    "executable": str(provider),
+                    "sha256": digest(provider.read_bytes()),
+                    "timeout_seconds": 2,
+                }
+                for candidate in candidates
+                if candidate["selection"] is not None
+            },
+            **options,
+        }
+        self.state_path = self.state_dir / self.spec["operation_ref"] / "state.json"
+
+    def argv(self, *args, script=None):
+        saved(self.authority, self.spec)
+        command = [sys.executable, "-B", str(SCRIPT)] if script is None else script
+        return [
+            *command,
+            "--registry",
+            str(self.registry),
+            "--state-dir",
+            str(self.state_dir),
+            *args,
+        ]
+
+    def run(self, **kwargs):
+        return subprocess.run(
+            self.argv("run", str(self.authority), str(self.task)),
+            text=True,
+            capture_output=True,
+            timeout=12,
+            **kwargs,
+        )
+
+    def state(self):
+        return json.loads(self.state_path.read_bytes())
+
+    def verification(self, **extra):
+        evidence = {
+            "format": 1,
+            "operation_ref": self.spec["operation_ref"],
+            "base_revision": self.spec["base_revision"],
+            "plan_revision": self.spec["plan_revision"],
+            "change_revision": self.spec["change_revision"],
+            "answer_sha256": digest(
+                (self.workspace / self.spec["destination"]).read_bytes()
+            ),
+            "checks": VERIFY,
+            **extra,
+        }
+        evidence_path = saved(self.root / "verification.json", evidence)
+        return subprocess.run(
+            self.argv("verify", str(self.authority), str(evidence_path)),
+            text=True,
+            capture_output=True,
+            timeout=5,
+        )
+
+
+def test_r21_safe_retry_and_independent_acceptance(safe_tmp_path, registry_file):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "retry"})
+    result = op.run()
+    assert result.returncode == 0, (result.stderr, result.stdout)
+    assert json.loads(result.stdout)["status"] == "delivered"
+    attempts = op.state()["attempts"]
+    assert [row["outcome"] for row in attempts] == ["unavailable", "delivered"]
+    assert attempts[0]["requested"] != attempts[1]["requested"]
+    assert not op.state().get("accepted")
+    assert op.verification(change_revision="stale").returncode != 0
+    assert op.verification().returncode == 0
+    assert op.state()["accepted"] is True
+    assert json.loads(op.run().stdout)["status"] == "accepted"
+    assert len(op.state()["attempts"]) == 2
+
+
+def test_r14_strict_cloud_ingress_cannot_launch(safe_tmp_path, registry_file):
+    op = Operation(
+        safe_tmp_path, registry_file, choices={"arguments": ["--mode=local-only"]}
+    )
+    result = op.run()
+    assert result.returncode != 0
+    assert "locally initiated" in result.stdout
+    assert not op.state_path.exists()
+
+
+def test_r14_local_sandbox_restricts_launch_environment_and_files(
+    safe_tmp_path, registry_file
+):
+    session = local_session() | {"model": "unavailable-inherited-model"}
+    candidate = observed(
+        "synthetic-qwen-medium",
+        "medium",
+        provider="spark-qwen",
+        profile="spark-qwen",
+        contained=True,
+        locality="local",
+        tools={
+            "read-files": {
+                "status": "working",
+                "source": "fixture",
+                "locality": "local",
+            }
+        },
+    )
+    permitted = b"permitted"
+    host = safe_tmp_path / "host-only.txt"
+    host.write_text("host file")
+    op = Operation(
+        safe_tmp_path,
+        registry_file,
+        task={"mode": "isolation", "host": str(host)},
+        choices={
+            "session": session,
+            "observations": [candidate],
+            "arguments": ["--mode=local-only"],
+            "required_tools": ["read-files"],
+        },
+        inputs=[{"path": "permitted.txt", "sha256": digest(permitted)}],
+        simulation=False,
+    )
+    (op.workspace / "permitted.txt").write_bytes(permitted)
+    result = op.run(env={**os.environ, "OPERATION_TEST_ENV": "fixture-only"})
+    assert result.returncode == 0, (result.stderr, result.stdout)
+    assert host.read_text() == "host file"
+    assert not any(
+        "192.0.2.1" in path.read_text(errors="ignore")
+        for path in op.state_path.parent.glob("state.json")
+    )
+
+
+@pytest.mark.parametrize("mode", ["diagnostic", "stale"])
+def test_r26_only_current_structured_answer_qualifies(
+    safe_tmp_path, registry_file, mode
+):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": mode})
+    assert op.run().returncode != 0
+    assert not (op.workspace / "answer.json").exists()
+    assert all(row["outcome"] == "check_failed" for row in op.state()["attempts"])
+
+
+def test_r25_shared_deadline_after_slow_candidates(safe_tmp_path, registry_file):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "timeout", "pause": 5})
+    op.spec["deadline"] = time.time() + 1.4
+    for adapter in op.spec["adapters"].values():
+        adapter["timeout_seconds"] = 0.9
+    start = time.monotonic()
+    assert op.run().returncode != 0
+    assert time.monotonic() - start < 2.7
+    attempts = op.state()["attempts"]
+    assert [a["outcome"] for a in attempts] == ["timeout", "timeout"]
+    assert op.run().returncode != 0
+    assert len(op.state()["attempts"]) == 2
+
+
+def test_r25_quiet_worker_within_budget_keeps_running(safe_tmp_path, registry_file):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "quiet", "pause": 0.35})
+    result = op.run()
+    assert result.returncode == 0, (result.stderr, result.stdout)
+    assert len(op.state()["attempts"]) == 1
+
+
+def test_repeated_operation_cannot_extend_deadline_or_reset_attempts(
+    safe_tmp_path, registry_file
+):
+    op = Operation(safe_tmp_path, registry_file)
+    assert op.run().returncode == 0
+    attempts = op.state()["attempts"]
+    op.spec["deadline"] += 500
+    op.spec["attempt_limit"] += 1
+    assert op.run().returncode != 0
+    assert op.state()["attempts"] == attempts
+
+
+def test_r23_single_writer_and_interrupt(safe_tmp_path, registry_file):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "quiet", "pause": 5})
+    process = subprocess.Popen(
+        op.argv("run", str(op.authority), str(op.task)),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        end = time.monotonic() + 3
+        while not op.state_path.exists() or not op.state()["attempts"]:
+            assert process.poll() is None and time.monotonic() < end
+            time.sleep(0.01)
+        second = op.run()
+        assert second.returncode != 0
+        assert "active" in second.stdout
+        process.send_signal(signal.SIGTERM)
+        process.communicate(timeout=3)
+        assert process.returncode != 0
+        assert len(op.state()["attempts"]) == 1
+        assert op.state()["attempts"][0]["outcome"] == "interrupted"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=3)
+
+
+def run_injected(op, injection):
+    """Inject a coordinator failure outside the sandbox."""
+    code = (
+        "import sys, os, errno; "
+        f"sys.path.insert(0, {str(ROOT / 'scripts')!r}); "
+        "import run_operation as runner; "
+        f"exec({injection!r}); "
+        "sys.exit(runner.main())"
+    )
+    return subprocess.run(
+        op.argv(
+            "run",
+            str(op.authority),
+            str(op.task),
+            script=[sys.executable, "-B", "-c", code],
+        ),
+        text=True,
+        capture_output=True,
+        timeout=9,
+    )
+
+
+def run_with_fault(op, function):
+    return run_injected(
+        op, "original = runner.io.create\n" + function + "\nrunner.io.create = fault"
+    )
+
+
+def proposing(path, registry, *, effect="repeatable"):
+    import base64
+
+    actions = [
+        {"id": "first", "path": "a.txt", "sha256": digest(b"published first")},
+        {"id": "second", "path": "b.txt", "sha256": digest(b"published second")},
+    ]
+    proposals = {
+        "first": base64.b64encode(b"published first").decode(),
+        "second": base64.b64encode(b"published second").decode(),
+    }
+    return Operation(
+        path, registry, task={"proposals": proposals}, effect=effect, actions=actions
+    )
+
+
+def test_r22_lost_receipt_resumes_only_unperformed_file_actions(
+    safe_tmp_path, registry_file
+):
+    op = proposing(safe_tmp_path, registry_file)
+    result = run_with_fault(
+        op,
+        "def fault(parent, name, data, check):\n original(parent, name, data, check)\n os._exit(79)\n",
+    )
+    assert result.returncode == 79
+    first = op.workspace / "a.txt"
+    before = first.stat()
+    assert first.read_text() == "published first"
+    assert not (op.workspace / "b.txt").exists()
+    assert op.state()["checkpoint"] == "prepared"
+    assert op.run().returncode == 0
+    assert (op.workspace / "b.txt").read_text() == "published second"
+    after = first.stat()
+    assert (after.st_ino, after.st_mtime_ns, after.st_size) == (
+        before.st_ino,
+        before.st_mtime_ns,
+        before.st_size,
+    )
+    assert len(op.state()["attempts"]) == 1
+    assert op.verification().returncode == 0
+
+
+def test_r23_conflicting_authoritative_effect_holds(safe_tmp_path, registry_file):
+    op = proposing(safe_tmp_path, registry_file, effect="consequential")
+    assert (
+        run_with_fault(
+            op,
+            "def fault(parent, name, data, check):\n original(parent, name, data, check)\n os._exit(79)\n",
+        ).returncode
+        == 79
+    )
+    first = op.workspace / "a.txt"
+    first.write_text("changed by the authoritative system")
+    blocked = op.run()
+    assert blocked.returncode != 0
+    assert "effect is unknown" in blocked.stdout
+    assert first.read_text() == "changed by the authoritative system"
+    assert not (op.workspace / "b.txt").exists()
+    assert not (op.workspace / "answer.json").exists()
+    assert op.state()["attempts"][0]["effect_unknown"] is True
+
+
+def test_r27_valid_answer_failed_delivery_is_private_and_recoverable(
+    safe_tmp_path, registry_file
+):
+    op = Operation(safe_tmp_path, registry_file)
+    fault = "def fault(parent, name, data, check):\n raise OSError(errno.ENOSPC, 'fixture delivery fault')\n"
+    result = run_with_fault(op, fault)
+    assert result.returncode != 0
+    assert "Delivery pending" in result.stdout
+    (attempt,) = op.state()["attempts"]
+    assert attempt["outcome"] == "delivery_failed"
+    assert attempt["model_finished"] is True
+    assert attempt["output_delivered"] is False
+    assert not attempt.get("accepted")
+    saved_answer = op.state_path.parent / "attempt-1/result.json"
+    assert saved_answer.stat().st_mode & 0o077 == 0
+    assert (
+        json.loads(saved_answer.read_bytes())["answer"]
+        == "The final answer is complete."
+    )
+    assert op.run().returncode == 0
+    assert len(op.state()["attempts"]) == 1
+
+
+@pytest.mark.parametrize(
+    "kind", ["task", "policy", "symlink", "existing", "adapter", "destination"]
+)
+def test_authority_mismatches_fail_closed(safe_tmp_path, registry_file, kind):
+    op = Operation(safe_tmp_path, registry_file)
+    destination = op.workspace / "answer.json"
+    external = safe_tmp_path / "external"
+    external.write_text("untouched")
+    if kind == "task":
+        op.task.write_text("different")
+    elif kind == "policy":
+        registry_file.write_bytes(registry_file.read_bytes() + b"\n")
+    elif kind == "symlink":
+        destination.symlink_to(external)
+    elif kind == "existing":
+        destination.write_text("existing output")
+    elif kind == "adapter":
+        adapter = next(iter(op.spec["adapters"].values()))
+        Path(adapter["executable"]).write_text("raise Exception('tampered')")
+    else:
+        adapter = next(iter(op.spec["adapters"].values()))
+        adapter["destination"] = "denied"
+    assert op.run().returncode != 0
+    assert external.read_text() == "untouched"
+    assert not op.state_path.exists() or not any(
+        a["started"] for a in op.state()["attempts"]
+    )
+    if kind == "existing":
+        assert destination.read_text() == "existing output"
+
+
+def test_another_operation_cannot_take_over_same_write_scope(
+    safe_tmp_path, registry_file
+):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "quiet", "pause": 0.7})
+    process = subprocess.Popen(
+        op.argv("run", str(op.authority), str(op.task)),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        until = time.monotonic() + 3
+        while not op.state_path.exists() or not op.state()["attempts"]:
+            assert process.poll() is None and time.monotonic() < until
+            time.sleep(0.01)
+        op.spec["operation_ref"] = "other-operation"
+        denied = op.run()
+        assert denied.returncode != 0
+        assert "writer is active" in denied.stdout
+        older_output, older_errors = process.communicate(timeout=5)
+        assert process.returncode == 0, (older_output, older_errors)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=3)
+
+
+def reviewing(
+    path,
+    registry,
+    verdict,
+    *,
+    coverage=None,
+    findings=(),
+    unproven=(),
+    stale_route=False,
+):
+    context = review_context()
+    revisions = {
+        name: context[name]
+        for name in ("base_revision", "plan_revision", "change_revision")
+    }
+    if stale_route:
+        revisions["change_revision"] = "change-unreviewed"
+    files = ["a.py", "b.py"]
+    return Operation(
+        path,
+        registry,
+        choices={"operation": "review", "review": context},
+        task={
+            "review": {
+                "verdict": verdict,
+                "coverage": files if coverage is None else coverage,
+                "findings": list(findings),
+                "unproven": list(unproven),
+            }
+        },
+        review={
+            "paths": files,
+            "phase_evidence": {
+                "a.py": revisions
+                | {
+                    "change_revision": "earlier",
+                    "reference": "phase-a",
+                    "verified": True,
+                },
+            },
+        },
+        **revisions,
+    )
+
+
+@pytest.mark.parametrize(
+    ("coverage", "findings", "unproven"),
+    [
+        (["a.py"], (), ()),
+        (None, ("unexpected edit",), ()),
+        (None, (), ("mandatory test missing",)),
+        (None, ("NOT READY",), ()),
+    ],
+)
+def test_review_rejects_stale_coverage_and_conflicting_ready(
+    safe_tmp_path, registry_file, coverage, findings, unproven
+):
+    op = reviewing(
+        safe_tmp_path,
+        registry_file,
+        "READY",
+        coverage=coverage,
+        findings=findings,
+        unproven=unproven,
+    )
+    assert op.run().returncode != 0
+    assert {attempt["outcome"] for attempt in op.state()["attempts"]} == {
+        "check_failed"
+    }
+
+
+def test_missing_current_phase_evidence_restores_full_review(
+    safe_tmp_path, registry_file
+):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    assert op.run().returncode == 0
+    assert op.verification().returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("phase_overrides", "review_paths", "accepted"),
+    [
+        pytest.param(None, ["b.py"], False, id="missing-partial"),
+        pytest.param(None, ["a.py", "b.py"], True, id="missing-full"),
+        pytest.param(
+            {"change_revision": "earlier"}, ["b.py"], False, id="stale-partial"
+        ),
+        pytest.param(
+            {"change_revision": "earlier"}, ["a.py", "b.py"], True, id="stale-full"
+        ),
+        pytest.param({"verified": False}, ["b.py"], False, id="unverified-partial"),
+        pytest.param({"verified": False}, ["a.py", "b.py"], True, id="unverified-full"),
+        pytest.param({}, [], True, id="all-phases-current"),
+    ],
+)
+def test_r26_mixed_phase_evidence_requires_full_review(
+    safe_tmp_path, registry_file, phase_overrides, review_paths, accepted
+):
+    op = reviewing(safe_tmp_path, registry_file, "READY", coverage=review_paths)
+    evidence = op.spec["review"]["phase_evidence"]
+    evidence["a.py"]["change_revision"] = op.spec["change_revision"]
+    if phase_overrides is not None:
+        evidence["b.py"] = evidence["a.py"] | {"reference": "phase-b"} | phase_overrides
+
+    result = op.run()
+    if accepted:
+        assert result.returncode == 0, (result.stderr, result.stdout)
+        assert op.verification().returncode == 0
+    else:
+        assert result.returncode != 0, result.stdout
+        assert {attempt["reason"] for attempt in op.state()["attempts"]} == {
+            "Incomplete or stale review coverage"
+        }
+
+
+@pytest.mark.parametrize("verdict", ["NOT READY", "READY WITH FIXES"])
+def test_negative_review_delivers_but_blocks_acceptance_and_substitution(
+    safe_tmp_path, registry_file, verdict
+):
+    op = reviewing(
+        safe_tmp_path, registry_file, verdict, findings=("required test failed",)
+    )
+    assert json.loads(op.run().stdout)["status"] == "delivered"
+    assert op.verification(change_revision="stale").returncode != 0
+    assert op.state()["checkpoint"] == "delivered"
+    rejection = op.verification()
+    assert rejection.returncode == 2
+    assert json.loads(rejection.stdout)["status"] == "rejected"
+    assert op.state()["checkpoint"] == "rejected"
+    assert op.state()["accepted"] is False
+    (attempt,) = op.state()["attempts"]
+    assert attempt["verified"] is True
+    assert attempt["rejected"] is True
+    assert attempt["review_verdict"] == verdict
+    assert attempt["output_delivered"] is True
+    assert op.verification().returncode != 0
+    assert op.run().returncode != 0
+    assert op.state()["attempts"] == [attempt]
+
+
+def test_review_history_must_cover_the_authorized_change(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY", stale_route=True)
+    assert op.run().returncode != 0
+    assert not op.state_path.exists()
+
+
+def test_r23_abrupt_owner_exit_never_replaces_uncertain_worker(
+    safe_tmp_path, registry_file
+):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "fork"})
+    for adapter in op.spec["adapters"].values():
+        adapter["timeout_seconds"] = 5
+    process = subprocess.Popen(
+        op.argv("run", str(op.authority), str(op.task)),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    diagnostics = op.state_path.parent / "attempt-1/diagnostics"
+    try:
+        until = time.monotonic() + 3
+        while (
+            not diagnostics.exists()
+            or "fixture child active" not in diagnostics.read_text()
+        ):
+            assert process.poll() is None and time.monotonic() < until
+            time.sleep(0.02)
+        process.kill()
+        process.communicate(timeout=3)
+        blocked = op.run()
+        assert blocked.returncode != 0
+        assert "executor or effect is uncertain" in blocked.stdout
+        size = diagnostics.stat().st_size
+        time.sleep(0.15)
+        assert diagnostics.stat().st_size == size
+        assert len(op.state()["attempts"]) == 1
+        assert not (op.workspace / "answer.json").exists()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate(timeout=3)
+
+
+def test_confirmed_effect_that_disappears_cannot_be_replayed(
+    safe_tmp_path, registry_file
+):
+    op = proposing(safe_tmp_path, registry_file)
+    fault = "def fault(parent, name, data, check):\n if name == 'b.txt': os._exit(79)\n original(parent, name, data, check)\n"
+    assert run_with_fault(op, fault).returncode == 79
+    assert (op.workspace / "a.txt").is_file()
+    (op.workspace / "a.txt").unlink()
+    blocked = op.run()
+    assert blocked.returncode != 0
+    assert "effect is unknown" in blocked.stdout
+    assert not (op.workspace / "a.txt").exists()
+    assert not (op.workspace / "b.txt").exists()
+
+
+def test_r24_synthetic_remote_postcondition_survives_lost_receipt(
+    safe_tmp_path, registry_file
+):
+    import base64
+
+    revision = b"f" * 40 + b"\n"
+    stand_in = "remote-ref"
+    op = Operation(
+        safe_tmp_path,
+        registry_file,
+        task={"proposals": {stand_in: base64.b64encode(revision).decode()}},
+        effect="consequential",
+        actions=[{"id": stand_in, "path": stand_in, "sha256": digest(revision)}],
+    )
+    local = safe_tmp_path / "synthetic-local-ref"
+    tracking = safe_tmp_path / "synthetic-tracking-ref"
+    local.write_bytes(revision)
+    tracking.write_bytes(revision)
+    lost = "def fault(parent, name, data, check):\n original(parent, name, data, check)\n os._exit(79)\n"
+    assert run_with_fault(op, lost).returncode == 79
+    remote = op.workspace / stand_in
+    original = remote.stat()
+    assert (
+        local.read_bytes() == tracking.read_bytes() == remote.read_bytes() == revision
+    )
+    assert op.run().returncode == 0
+    assert (
+        local.read_bytes() == tracking.read_bytes() == remote.read_bytes() == revision
+    )
+    assert remote.stat().st_ino == original.st_ino
+    assert remote.stat().st_mtime_ns == original.st_mtime_ns
+    assert len(op.state()["attempts"]) == 1
+
+
+def operation_with_input(path, registry):
+    data = b"authorized input"
+    tools = {
+        "read-files": {"status": "working", "source": "fixture", "locality": "local"}
+    }
+    op = Operation(
+        path,
+        registry,
+        choices={
+            "observations": [
+                selection | {"tools": tools} for selection in executor_observations()
+            ],
+            "required_tools": ["read-files"],
+        },
+        inputs=[{"path": "data.txt", "sha256": digest(data)}],
+    )
+    source = op.workspace / "data.txt"
+    source.write_bytes(data)
+    return op, source
+
+
+def test_verify_holds_when_an_authorized_input_changed_after_delivery(
+    safe_tmp_path, registry_file
+):
+    op, source = operation_with_input(safe_tmp_path, registry_file)
+    assert op.run().returncode == 0
+    source.write_bytes(b"input changed after delivery")
+    denied = op.verification()
+    assert denied.returncode != 0
+    assert "Authorized input revision changed" in denied.stdout
+    assert not op.state().get("accepted")
+    assert not op.state()["attempts"][0].get("verified")
+
+
+def test_recovery_holds_when_an_authorized_input_changed_before_publication(
+    safe_tmp_path, registry_file
+):
+    op, source = operation_with_input(safe_tmp_path, registry_file)
+    assert (
+        run_with_fault(
+            op, "def fault(parent, name, data, check): os._exit(79)"
+        ).returncode
+        == 79
+    )
+    assert op.state()["checkpoint"] == "prepared"
+    source.write_bytes(b"input changed before recovery")
+    denied = op.run()
+    assert denied.returncode != 0
+    assert "Authorized input revision changed" in denied.stdout
+    assert not (op.workspace / "answer.json").exists()
+    assert len(op.state()["attempts"]) == 1
+
+
+def test_changed_input_after_launch_cannot_prepare_or_replace_result(
+    safe_tmp_path, registry_file
+):
+    op, source = operation_with_input(safe_tmp_path, registry_file)
+    fault = (
+        "original = runner.io.wait_child\n"
+        "def change(*args):\n"
+        "    code = original(*args)\n"
+        f"    runner.Path({str(source)!r}).write_bytes(b'changed after launch')\n"
+        "    return code\n"
+        "runner.io.wait_child = change\n"
+    )
+    denied = run_injected(op, fault)
+    assert denied.returncode != 0
+    assert not (op.workspace / "answer.json").exists()
+    assert not (op.state_path.parent / "attempt-1/result.json").exists()
+    (attempt,) = op.state()["attempts"]
+    assert attempt["outcome"] == "input_changed"
+    assert attempt["model_finished"] is True
+
+
+def test_changed_input_at_publication_leaves_the_result_private(
+    safe_tmp_path, registry_file
+):
+    op, source = operation_with_input(safe_tmp_path, registry_file)
+    fault = (
+        "def fault(parent, name, data, check):\n"
+        f"    runner.Path({str(source)!r}).write_bytes(b'changed at publication')\n"
+        "    original(parent, name, data, check)\n"
+    )
+    denied = run_with_fault(op, fault)
+    assert denied.returncode != 0
+    assert "Authorized input revision changed" in denied.stdout
+    assert op.state()["checkpoint"] == "prepared"
+    assert not (op.workspace / "answer.json").exists()
+
+
+@pytest.mark.parametrize("fault", ["deadline", "popen"])
+def test_proven_failed_launch_is_not_counted_as_a_started_provider(
+    safe_tmp_path, registry_file, fault
+):
+    op = Operation(safe_tmp_path, registry_file)
+    if fault == "deadline":
+        next(iter(op.spec["adapters"].values()))["timeout_seconds"] = 1e-9
+        result = op.run()
+    else:
+        absent = str(op.root / "no-fixture-executable")
+        result = run_injected(op, f"runner.io.capsule = lambda *_: [{absent!r}]")
+    assert result.returncode != 0
+    (attempt,) = op.state()["attempts"]
+    assert attempt["outcome"] == "launch_failed"
+    assert attempt["started"] is False
+    assert not attempt.get("model_finished")
+    assert not (op.workspace / "answer.json").exists()
+    repeated = op.run()
+    assert repeated.returncode != 0
+    assert "uncertain" not in repeated.stdout
+    assert op.state()["attempts"] == [attempt]
+
+
+def test_error_after_spawn_keeps_uncertain_slot_and_blocks_replacement(
+    safe_tmp_path, registry_file
+):
+    op = Operation(safe_tmp_path, registry_file, task={"mode": "quiet", "pause": 0.4})
+    error = "def failed_wait(*args): raise OSError(errno.EIO, 'fixture wait failure')\nrunner.io.wait_child = failed_wait\n"
+    assert run_injected(op, error).returncode != 0
+    (attempt,) = op.state()["attempts"]
+    assert attempt["started"] is True
+    assert attempt["outcome"] == "started"
+    until = time.monotonic() + 2
+    while True:
+        repeated = op.run()
+        assert repeated.returncode != 0
+        if "uncertain" in repeated.stdout:
+            break
+        assert "writer is active" in repeated.stdout and time.monotonic() < until
+        time.sleep(0.02)
+    assert op.state()["attempts"] == [attempt]

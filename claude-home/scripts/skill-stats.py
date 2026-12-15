@@ -17,7 +17,7 @@ Facts only: every number is counted from transcript lines. The one external
 constant is the price table (PRICES), with its source and date. Cost is the
 API-equivalent; on a subscription it is a share of the quota, not a bill.
 
-  skill-stats.py [--projects PATH] [--since DAYS] [--top N] [--json]
+  skill-stats.py [--projects PATH] [--operations PATH] [--since DAYS] [--top N] [--json]
 """
 
 from __future__ import annotations
@@ -31,6 +31,10 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from operation_usage import delivery_line, operation_attempts, operation_summary, usage_line
 
 # $/MTok: (input, 5m cache write, 1h cache write, cache read, output).
 # Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-10-13.
@@ -412,6 +416,7 @@ def positive_int(value: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--projects", type=Path, default=default_projects(), help="transcripts root")
+    parser.add_argument("--operations", type=Path, help="directory of durable operation receipts")
     parser.add_argument("--since", type=non_negative_days, metavar="DAYS", help="only events newer than this")
     parser.add_argument("--top", type=positive_int, default=25, help="rows in the text report")
     parser.add_argument("--json", action="store_true", help="machine-readable output, all rows")
@@ -420,7 +425,18 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--projects: not a readable directory: {args.projects}")
 
     stats = summarize(collect(args.projects, args.since))
-    print(json.dumps(stats, indent=2) if args.json else render(stats, args.top))
+    if args.operations is not None:
+        if not args.operations.is_dir():
+            parser.error("--operations requires a readable directory")
+        cutoff = datetime.now(timezone.utc) - timedelta(days=args.since) if args.since is not None else None
+        stats["operations"] = operation_summary(operation_attempts(args.operations, cutoff))
+    if args.json:
+        print(json.dumps(stats, indent=2))
+    else:
+        print(render(stats, args.top))
+        if "operations" in stats:
+            print(delivery_line(stats["operations"]))
+            print(usage_line(stats["operations"]))
     return 0
 
 

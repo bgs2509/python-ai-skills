@@ -29,8 +29,8 @@ Follow this procedure at the entry point of every `v-*` and `git-*` skill. An ex
 
 ### Recover from an execution failure
 
-1. Keep a quiet but progressing run on the selected executor. Continue monitoring retryable failures while the process can recover within the user's deadline, if one was supplied. If that deadline makes continued execution unsuitable, stop the owned process and verify its exit. If the selected executor is unavailable or the run cannot complete, the calling session automatically takes over, using its own model. Report the failure and the switch. When the calling session is cloud-backed, disclose that the continuation uses that model and can consume its quota.
-2. Before taking over, confirm the prior executor has stopped. Inspect the worktree and establish which writes, commits or external operations completed. For `git-finish`, check the remote if the push may have started. Keep verified work and resume only the outstanding authorized actions. If the previous executor's termination or a side effect is uncertain, report the exact blocker and verify it before any action could repeat it.
+1. Keep a quiet but progressing run on the selected executor within the operation deadline. If the deadline expires, stop the owned process and verify its exit. Record any failure and the point of continuation. Strict local work holds when the authorized local executor is unavailable. Continuation in a calling session requires permission for its actual provider, data destination and tools.
+2. Before taking over, confirm the prior executor has stopped. Inspect the worktree and establish which writes, commits or external operations completed. For `git-finish`, check the remote if the push may have started. Keep verified work and resume only the outstanding authorized actions. Hold work when the previous executor's termination or a side effect is uncertain.
 3. Handle a missing source using the skill's source-coverage rules. A validation error stops at the invocation boundary. Continue to apply all handoff, approval and verification gates after recovery.
 
 ## Read-only route preview
@@ -75,6 +75,33 @@ EOF
 - The caller supplies each `approval` gate's revision, risk, evidence classification and evidence reference. An explicit approval flag takes precedence over standing opt-in. `--ask` requires interaction, and `--auto-approve` may qualify a gate under the workflow's existing matrix. Without an explicit flag, auto-approval requires verified standing opt-in and a passing matrix. A standing opt-in supplies a source, `kind: "memory"` or `kind: "orchestrator"`, and an `opt_in.scope` with the exact `gate` and `revision` under evaluation. Evaluate deviations on their new evidence and retain separate destructive confirmations. [Approval matrix](../Skills/development-workflows/do-feature/SKILL.md#auto-approve-precondition--risk--evidence-matrix)
 
 The JSON result reports the requested and proposed selection, reason, policy digest, scope, fallback conditions and rejections. An eligible route yields `preview`. An unresolved constraint yields `hold` or `review_pending`. Each result carries `launch_allowed: false`. A malformed policy or invalid JSON exits with a validation error. Run `python3 -m pytest scripts/test_routing_acceptance.py -q` for the offline acceptance scenarios.
+
+## Bounded offline operation
+
+The [execution adapter](../scripts/run_operation.py) is opt-in. The installed skill procedures continue to own live dispatch and Git authority. This adapter runs a caller-approved Python provider in Bubblewrap on Linux. It launches with an empty inherited environment, a private PID and network namespace, a read-only Python runtime and only the approved input snapshots. Provider stdout and stderr go to the private diagnostics file. The provider writes its structured final answer to `/answer.json`. Remote labels are available only in explicitly authorized synthetic simulations. Live cloud access, external tools and Git operations use a workflow with their own authority and authoritative effect checks.
+
+```bash
+python3 -B scripts/run_operation.py --registry /path/to/verified-registry.json \
+  --state-dir /path/to/private-state run /path/to/authority.json /path/to/task.txt
+python3 -B scripts/run_operation.py --registry /path/to/verified-registry.json \
+  --state-dir /path/to/private-state verify /path/to/authority.json /path/to/verification.json
+```
+
+The trusted coordinator supplies `authority.json` independently of the task and provider. Use the same authority and operation reference through reconciliation. An existing private state directory and declared workspace directories must already be present. The caller approval includes:
+
+- `format` equal to `1`, a unique `operation_ref`, `skill`, and the `skill_revision` SHA-256 digest of the managed skill entry.
+- The pinned `policy_digest`, the complete W04 `route_request`, and W04's exact selected `selection`. The adapter recomputes the preview. Each authorized `adapters` entry is keyed by its binding and supplies its exact `selection`, `destination`, absolute Python `executable` source path, `sha256`, and `timeout_seconds`. For an offline test with simulated nonlocal labels, set `simulation` to true and use only synthetic data.
+- `input_revision` as the task SHA-256 digest, `base_revision`, `plan_revision`, and `change_revision`. A plan-only review sets `change_revision` to the approved plan revision. A review names the complete `review.paths` list. A phase receipt can cover a path only when its base, plan and change revisions match and the caller supplies its verified evidence reference.
+- An absolute `workspace`, relative `destination`, optional `inputs` entries with `path` and `sha256`, and optional `actions` entries with `id`, `path` and `sha256`. The route scope declares exactly these paths. Input files require the `read-files` capability. The effect class is `read-only`, `repeatable`, or `consequential`. Only explicit creation of regular files is supported. Input digests and destination names are verified independently of the provider.
+- An absolute `deadline` in Unix seconds, an `attempt_limit` of up to three attempts, and `input_limit` and `output_limit` in bytes. Attempts, validation, delivery and acceptance use the same deadline. Name the independent `required_checks` before launch.
+
+The provider reads the task, selected coordinates, attempt number, revisions and allowed action IDs from one JSON object on stdin. The answer echoes `format`, `operation_ref`, `attempt`, all four revisions and `observed` coordinates. It supplies final `answer` text and an `actions` object mapping each allowed action ID to base64 bytes. Review answers carry `review` with `coverage`, `findings`, `unproven` and exactly one `verdict`. A complete negative review is deliverable and blocks acceptance. `READY` requires complete coverage and empty findings and unproven lists.
+
+Delivery creates only the authorized files and records the last confirmed state. The adapter checks approved input digests before preparation, delivery, reconciliation and acceptance. Re-run the same operation after a delivery failure to verify existing file digests and finish outstanding effects within budget. Changed inputs, a conflicting postcondition or an unconfirmed consequential action hold the operation. Preserve the private state directory with the final answer and its prepared attempt number. The structured report distinguishes a held operation, a delivered answer, a rejected verdict and an accepted result. A failure before the sandbox executable starts is recorded separately from an uncertain launch.
+
+The independent coordinator runs the declared checks against the actual revision and effects. The separate verification object supplies `format`, `operation_ref`, the approved base, plan and change revisions, the delivered `answer_sha256`, and a `checks` object mapping each required check name to its evidence reference. Keep this object outside the workspace and the execution state directory. Valid evidence finalizes a review with `NOT READY` or `READY WITH FIXES` as rejected. A stale or incomplete verification leaves the delivered result pending, so the coordinator can provide current evidence.
+
+Add `--operations` with that state directory to either statistics reader. Provider counters `input`, `cache_read`, `cache_write` and `output` count disjoint token categories. The readers report measured counters once per attempt, include discarded work, and disclose missing counters. Historical journal and transcript estimates retain their own source labels. A delivered answer alone provides no token-savings estimate or accepted change.
 
 ## Background delegation
 
