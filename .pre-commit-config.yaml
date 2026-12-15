@@ -88,7 +88,7 @@ repos:
         entry: *pytest-entry
         args: [scripts/test_routing_acceptance.py, scripts/test_run_operation.py, -q]
         language: system
-        files: ^(claude-home/(model-registry\.json|codex-qwen\.md|scripts/model-run\.sh)|scripts/(resolve_route|run_operation|operation_(io|receipts|usage)|test_(routing_acceptance|run_operation))\.py|Skills/development-workflows/(do-feature|do-autopilot|do-multiagent)/|\.pre-commit-config\.yaml$)
+        files: ^(claude-home/(model-registry\.json|codex-qwen\.md|scripts/model-run\.sh)|scripts/(resolve_route|run_operation|select_ready_work|operation_(io|receipts|usage)|test_(routing_acceptance|run_operation))\.py|Skills/development-workflows/(do-feature|do-autopilot|do-multiagent)/|\.pre-commit-config\.yaml$)
         pass_filenames: false
 
       # Include contract-only edits and deletions of linked resources.

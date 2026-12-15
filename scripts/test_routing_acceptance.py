@@ -11,11 +11,19 @@ from pathlib import Path
 import pytest
 
 import test_skill_inventory
+from skill_contracts import (
+    frontmatter,
+    markdown_links,
+    validate_contracts,
+    validate_edges,
+)
 
 safe_tmp_path = test_skill_inventory.safe_tmp_path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "resolve_route.py"
+READY = ROOT / "scripts" / "select_ready_work.py"
+SCHEDULERS = [("do-autopilot", 1), ("do-multiagent", 3)]
 REGISTRY = Path("claude-home/model-registry.json")
 CONFIG = ROOT / ".pre-commit-config.yaml"
 LEGACY_ENTRIES = (
@@ -933,7 +941,34 @@ def test_r29_approval_parity(registry_file, entrypoint, args, risk, evidence):
     assert report["selection"] is None
 
 
-def test_r30_approval_applies_only_to_evaluated_gate(registry_file):
+@pytest.mark.parametrize("entrypoint", ["do-feature", "do-autopilot", "do-multiagent"])
+def test_r29_unsupported_approval_holds_even_with_scoped_opt_in(
+    registry_file, entrypoint
+):
+    report = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        intent={"approval": "unsupported-approval"},
+        approval={
+            "gate": "plan",
+            "revision": "current",
+            "risk": "low",
+            "evidence": "strong",
+            "evidence_ref": "fixture:approval",
+            "opt_in": {
+                "kind": "memory",
+                "source": "fixture:scoped-opt-in",
+                "scope": {"gate": "plan", "revision": "current"},
+            },
+        },
+    )
+    assert report["status"] == "hold"
+    assert report["selection"] is None
+    assert "Unknown approval instruction" in report["reason"]
+
+
+@pytest.mark.parametrize("entrypoint", ["do-feature", "do-autopilot", "do-multiagent"])
+def test_r30_approval_applies_only_to_evaluated_gate(registry_file, entrypoint):
     approval = {
         "gate": "plan",
         "risk": "medium",
@@ -942,7 +977,7 @@ def test_r30_approval_applies_only_to_evaluated_gate(registry_file):
         "revision": "plan-2",
         "pending": ["deviation", "destructive"],
     }
-    options = {"arguments": ["--auto-approve"]}
+    options = {"entrypoint": entrypoint, "arguments": ["--auto-approve"]}
     result = preview(registry_file, approval=approval, **options)
     assert result["approval"] == {
         "decision": "auto-approve",
@@ -965,6 +1000,191 @@ def test_r30_approval_applies_only_to_evaluated_gate(registry_file):
         assert result["status"] == "hold"
         assert result["approval"]["decision"] == "interactive"
         assert result["approval"]["revision"] == gate["revision"]
+
+
+def ready_snapshot(limit):
+    return {
+        "plan": ["failed", "sibling", "successor"],
+        "dependencies": {
+            "failed": [],
+            "sibling": [],
+            "successor": ["failed", "sibling"],
+        },
+        "beads_ready": ["successor", "sibling", "failed"],
+        "verified_closed": [],
+        "reserved": [],
+        "held": ["failed"],
+        "write_sets": {
+            "failed": ["Skills/failed/SKILL.md"],
+            "sibling": ["Skills/sibling/SKILL.md"],
+            "successor": ["Skills/successor/SKILL.md"],
+        },
+        "limit": limit,
+    }
+
+
+def select_ready(snapshot, *, entrypoint):
+    skill = ROOT / "Skills/development-workflows" / entrypoint
+    contract = json.loads((skill / "contract.json").read_bytes())
+    assert {
+        "kind": "data",
+        "target": "../../../scripts/select_ready_work.py",
+    } in contract["dependencies"]
+    assert "../../../scripts/select_ready_work.py" in (skill / "SKILL.md").read_text()
+    return subprocess.run(
+        [sys.executable, "-B", str(READY)],
+        input=json.dumps(snapshot),
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_halted_dependency_allows_only_independent_sibling(entrypoint, limit):
+    snapshot = ready_snapshot(limit)
+    first = select_ready(snapshot, entrypoint=entrypoint)
+    assert first.returncode == 0, first.stderr
+    assert json.loads(first.stdout)["dispatch"] == ["sibling"]
+    snapshot["reserved"] = ["sibling"]
+    interrupted = select_ready(snapshot, entrypoint=entrypoint)
+    assert interrupted.returncode == 0, interrupted.stderr
+    assert json.loads(interrupted.stdout)["dispatch"] == []
+    snapshot.update(reserved=[], verified_closed=["sibling"], beads_ready=["successor"])
+    resumed = select_ready(snapshot, entrypoint=entrypoint)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads(resumed.stdout) == {
+        "dispatch": [],
+        "blocked": {"failed": "held", "successor": "predecessor not verified"},
+    }
+    snapshot.update(held=[], verified_closed=["sibling", "failed"])
+    recovered = select_ready(snapshot, entrypoint=entrypoint)
+    assert recovered.returncode == 0, recovered.stderr
+    assert json.loads(recovered.stdout)["dispatch"] == ["successor"]
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_same_skill_collision_uses_plan_order_and_explicit_writes(
+    entrypoint, limit
+):
+    snapshot = ready_snapshot(limit)
+    snapshot.update(held=[], dependencies=dict.fromkeys(snapshot["plan"], []))
+    snapshot["write_sets"]["sibling"].append(snapshot["write_sets"]["failed"][0])
+    additional = ["successor"] if limit > 1 else []
+    first = select_ready(snapshot, entrypoint=entrypoint)
+    assert first.returncode == 0, first.stderr
+    assert json.loads(first.stdout)["dispatch"] == ["failed", *additional]
+    snapshot["reserved"] = ["failed"]
+    resumed = select_ready(snapshot, entrypoint=entrypoint)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads(resumed.stdout)["dispatch"] == ["successor"]
+    assert json.loads(resumed.stdout)["blocked"]["sibling"] == "overlapping writes"
+    snapshot["write_sets"].pop("failed")
+    unknown = select_ready(snapshot, entrypoint=entrypoint)
+    assert unknown.returncode != 0
+    assert "reservation" in unknown.stderr
+    snapshot.update(
+        reserved=[], verified_closed=["failed"], beads_ready=["successor", "sibling"]
+    )
+    after_release = select_ready(snapshot, entrypoint=entrypoint)
+    assert after_release.returncode == 0, after_release.stderr
+    assert json.loads(after_release.stdout)["dispatch"] == ["sibling", *additional]
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_dependency_back_edge_is_rejected(entrypoint, limit):
+    snapshot = ready_snapshot(limit)
+    snapshot["dependencies"]["failed"] = ["successor"]
+    result = select_ready(snapshot, entrypoint=entrypoint)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "cycle" in result.stderr.lower()
+
+
+@pytest.mark.parametrize("entrypoint", ["do-autopilot", "do-multiagent"])
+def test_w07_a21_skill_invocation_back_edge_is_rejected(entrypoint):
+    contracts = validate_contracts(ROOT)["skills"]
+    entries = {name: ROOT / contract["entry"] for name, contract in contracts.items()}
+    links = {
+        name: markdown_links(frontmatter(path)[2]) for name, path in entries.items()
+    }
+    assert {"kind": "invoke", "target": "do-feature"} in contracts[entrypoint][
+        "dependencies"
+    ]
+    contracts[entrypoint]["callers"].append("do-feature")
+    contracts["do-feature"]["dependencies"].append(
+        {"kind": "invoke", "target": entrypoint}
+    )
+    links["do-feature"].append(
+        ("Invoke procedure: fixture back edge", f"../{entrypoint}/SKILL.md")
+    )
+    with pytest.raises(ValueError, match="Procedure cycle:"):
+        validate_edges(entries, contracts, links)
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_reopened_issue_cannot_release_a_successor(entrypoint, limit):
+    snapshot = ready_snapshot(limit)
+    snapshot.update(held=[], verified_closed=["failed"])
+    result = select_ready(snapshot, entrypoint=entrypoint)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "dispatch": ["sibling"],
+        "blocked": {
+            "failed": "inconsistent closure evidence",
+            "successor": "predecessor not verified",
+        },
+    }
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_reopened_issue_invalidates_dependent_closures(entrypoint, limit):
+    snapshot = ready_snapshot(limit)
+    snapshot["plan"].insert(1, "previously-accepted")
+    snapshot["dependencies"].update(
+        {"previously-accepted": ["failed"], "successor": ["previously-accepted"]}
+    )
+    snapshot.update(
+        verified_closed=["failed", "previously-accepted"],
+        beads_ready=["sibling", "successor"],
+    )
+    result = select_ready(snapshot, entrypoint=entrypoint)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "dispatch": ["sibling"],
+        "blocked": {
+            "failed": "inconsistent closure evidence",
+            "previously-accepted": "inconsistent closure evidence",
+            "successor": "predecessor not verified",
+        },
+    }
+
+
+@pytest.mark.parametrize(("entrypoint", "limit"), SCHEDULERS)
+def test_w07_competing_reservations_cannot_dispatch(entrypoint, limit):
+    snapshot = ready_snapshot(limit)
+    snapshot["reserved"] = ["failed", "sibling"]
+    snapshot["write_sets"]["sibling"] = snapshot["write_sets"]["failed"]
+    result = select_ready(snapshot, entrypoint=entrypoint)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "Competing reservations" in result.stderr
+
+
+def test_w07_duplicate_snapshot_keys_cannot_override_a_hold():
+    snapshot = json.dumps(ready_snapshot(1)).replace(
+        '"held":', '"held": [], "held":', 1
+    )
+    result = subprocess.run(
+        [sys.executable, "-B", str(READY)],
+        input=snapshot,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "Duplicate JSON key: held" in result.stderr
 
 
 @pytest.mark.parametrize("kind", ["memory", "orchestrator"])
@@ -1177,8 +1397,9 @@ def test_w06_escalation_cannot_reuse_lite_plan_opt_in(registry_file):
 
 
 @pytest.mark.parametrize("old_flag", ["--auto-approve", "-y"])
+@pytest.mark.parametrize("entrypoint", ["do-feature", "do-autopilot", "do-multiagent"])
 def test_w06_escalation_requires_fresh_authority_for_all_full_gates(
-    registry_file, old_flag
+    registry_file, old_flag, entrypoint
 ):
     previous = {
         "gate": "lite-plan",
@@ -1189,9 +1410,9 @@ def test_w06_escalation_requires_fresh_authority_for_all_full_gates(
     }
     original = ["--lite", old_flag]
     assert (
-        preview(registry_file, arguments=original, approval=previous)["approval"][
-            "decision"
-        ]
+        preview(
+            registry_file, entrypoint=entrypoint, arguments=original, approval=previous
+        )["approval"]["decision"]
         == "auto-approve"
     )
     for gate, operation in (
@@ -1205,7 +1426,11 @@ def test_w06_escalation_requires_fresh_authority_for_all_full_gates(
             "risk": "medium",
             "evidence_ref": "fixture/expanded-scope",
         }
-        inputs = {"operation": operation, "approval": expanded}
+        inputs = {
+            "entrypoint": entrypoint,
+            "operation": operation,
+            "approval": expanded,
+        }
         # A stale explicit flag would still authorize the gate in the resolver.
         stale = preview(registry_file, arguments=original, **inputs)
         assert stale["approval"]["decision"] == "auto-approve"

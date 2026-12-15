@@ -260,6 +260,8 @@ def update_assignment(repo: Path, args: argparse.Namespace, entry: Entry) -> Non
         tip = commit_id(repo, args.tip)
         if tip != branch_tips(repo).get(args.ref):
             raise ValueError(f"Branch tip differs from --tip: {args.ref}")
+        if tip != entry.tip and entry.state == "released" and args.state is None:
+            raise ValueError(f"Changed tip requires explicit assignment or release: {args.ref}")
         if tip != entry.tip or args.state == "assigned":
             entry.integration, entry.outcome, entry.reason = None, "", ""
         entry.tip = tip
@@ -294,6 +296,10 @@ def record(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
             destination = commit_id(repo, args.destination)
             if entry.tip != source or entry.state != "released":
                 raise ValueError("Integration must use the recorded released source tip")
+            if args.method == "merge" and git(
+                repo, "merge-base", "--is-ancestor", source, destination, ok=(0, 1),
+            ).returncode:
+                raise ValueError("Merge destination does not contain the accepted source commit")
             target = branch_tips(repo).get(entry.target)
             if not target or git(repo, "merge-base", "--is-ancestor", destination, target, ok=(0, 1)).returncode:
                 raise ValueError("Destination commit has not reached the recorded target")

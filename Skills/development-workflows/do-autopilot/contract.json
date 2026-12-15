@@ -2,27 +2,28 @@
   "role": "orchestrator",
   "operation": "coordination",
   "inputs": {
-    "draft": [
+    "work_queue": [
       "record",
-      "User draft, development repository, sequencing constraints, approvals and resume state."
+      "Target development repository, approved ordered plan or draft, Beads scope, per-change authority and optional resume evidence."
     ]
   },
   "evidence": {
     "delivery": [
       "record",
-      "Dependency plan, decision evidence, chunk results and outstanding holds."
+      "Current readiness, gate decisions, assignment and integration evidence, checks, confirmed closures and outstanding holds."
     ]
   },
   "effects": {
-    "write": "Prepare plans and apply approved scope.",
-    "git": "Commit verified work under repository policy.",
-    "tracker": "Maintain the authorized issue graph.",
-    "subprocess": "Run approved implementation and verification steps."
+    "read": "Inspect the scoped plan, current Beads dependencies and Git evidence.",
+    "write": "Prepare the approved plan and apply changes only within the assigned paths.",
+    "git": "Register scoped assignments and serialize authorized local integration and cleanup.",
+    "tracker": "The main coordinator is the sole writer of current issue state and dependencies.",
+    "subprocess": "Run approved work and checks within verified capabilities and the current gate authority."
   },
   "callers": [
     "user"
   ],
-  "on_failure": "Stop on missing authority or failed checks, preserving verified chunks and the pending sequence.",
+  "on_failure": "Return an explicit hold for missing or stale authority, ownership or evidence. Preserve verified effects and allow independently eligible work to proceed.",
   "dependencies": [
     {
       "kind": "inline",
@@ -59,13 +60,18 @@
     {
       "kind": "policy",
       "target": "../../python-development/code-quality/principles.md"
-    }
-  ],
-  "legacy": [
+    },
     {
-      "package": "W07",
-      "reference": "Context reset, Beads polling, Finish-hook reassessment and GRACE refresh",
-      "reason": "Keep existing scheduler recovery until the coordinator migration passes interruption checks."
+      "kind": "policy",
+      "target": "../../../claude-home/worktree-lifecycle.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../do-feature/reference.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/select_ready_work.py"
     }
   ]
 }
