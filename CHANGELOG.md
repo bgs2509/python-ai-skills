@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Record the [Spark and Codex routing evaluation](docs/reports/2026-12-15-spark-routing-evaluation.md), including read-only skill trials, independent code checks, web retrieval, Serena and Beads context restoration.
 - Record the [modular Codex workflow decision](docs/adr/ADR-006-modular-codex-workflows.md) and [audit of hooks, search and code navigation](docs/reports/2026-12-15-codex-hooks-and-tools.md). Runtime migration is pending.
 - Record the decision to retire GRACE 3 from the active skill collection. Implementation is pending. [ADR-005](docs/adr/ADR-005-retire-grace-3.md)
 - Add `--mode=glm` to vacancy and Git skills through the installed GLM Flash Codex profile. [Shared skill execution modes](claude-home/codex-qwen.md#skill-execution-modes)
