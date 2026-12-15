@@ -362,11 +362,13 @@ It picks the first usable model of that role, applies the registry timeout, skip
 
 ## Pre-commit — template mechanics
 
-**Rule:** The `~/.git-template` bootstrap hook delegates to the `pre-commit` framework when `.pre-commit-config.yaml` exists, otherwise falls back to a staged `gitleaks` scan. Project-relevant fast checks (ruff check + format-check on staged source files) are added per project — via `.pre-commit-config.yaml` or by extending `.git/hooks/pre-commit`. SSoT of the template hook: `python-ai-skills/claude-home/git-template/pre-commit`.
+**Rule:** The historical Git template hook delegates configured checks to the `pre-commit` framework. For a repository with no framework configuration, it runs a staged `gitleaks` scan. Project-relevant fast checks are added per project. The template source is `python-ai-skills/claude-home/git-template/pre-commit`.
 
-**Rule:** New dev repos inherit a pre-commit baseline via `~/.git-template` (configured globally). When `git init` or `git clone`, hooks are auto-installed unless the project explicitly overrides.
+**Rule:** `git init` and `git clone` copy hooks only when Git selects a template containing them. The portable skills installer leaves Git configuration and hooks in place. Configure and verify the checks in each new repository.
 
-**Rule:** The template only ever applies to NEW repos, so repos predating it commit unprotected — `python-ai-skills` itself did, for months. When adopting a repo, install the bootstrap hook explicitly (`install-claude-symlinks.sh` does this for its own checkout) and verify with a realistic staged secret. `gitleaks` deliberately ignores well-known documentation placeholders such as the AWS example key, so probing with one makes a working gate look dead.
+**Rule:** Inventory the effective hook before adopting its repository. Preserve existing checks when integrating new ones. Verify the scanner with a harmless fixture that matches a Gitleaks rule. Git keeps the copies of hooks in existing repositories when the template changes.
+
+Portable Python projects use the [project-local hook procedure](../Skills/python-development/linters/reference/linters.md#project-glossary-and-local-checks). The copied template accepts `PYTHON_AI_SKILLS_GLOSSARY_CHECK` with an absolute path to the portable checker. Without a standalone checker, it requires the configured `glossary-check` hook for projects with a staged glossary. The historical Claude checker entry remains available for existing copies.
 
 ## Explanation Protocol — разобранные примеры
 

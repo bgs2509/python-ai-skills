@@ -1,7 +1,7 @@
 # Code Principles — Single Source of Truth
 
 > The only place these principles are defined. Skills, agents, pipelines and review prompts
-> point here; never restate a principle elsewhere (guard: `claude-home/hooks/test_principles_ssot.py`).
+> point here; never restate a principle elsewhere (guard: `shared/test_principles_ssot.py`).
 > Applies when planning, writing, reviewing and refactoring code. A violation is a blocker.
 
 ## Priority 1 — the least code that meets the requirement

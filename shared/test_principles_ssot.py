@@ -3,8 +3,7 @@
 Skills/python-development/code-quality/principles.md is the only place a principle is defined. Before it
 existed the list was restated in seven files and the copies diverged (a KISS
 violation was a "blocker" in one and "critical" in another). This guard fails when
-a definition reappears elsewhere, when a consumer stops pointing to the file, or
-when the hook's skill list names a repo skill that does not exist.
+a definition reappears elsewhere or a consumer stops pointing to the file.
 """
 
 import re
@@ -12,9 +11,8 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 SSOT = REPO / "Skills/python-development/code-quality/principles.md"
-HOOK = REPO / "claude-home" / "hooks" / "principles-inject.sh"
 
 NAMES = (
     r"SSoT / DRY|KISS|YAGNI|DRY|SSoT|SOTA|SoC|CoC|SRP|OCP|LSP|ISP|DIP|LoD|Fail Fast|Security|Testability"
@@ -36,29 +34,22 @@ SKIP_FILES = {"CHANGELOG.md"}
 # Consumer file -> text that proves it is wired to the SSoT.
 CONSUMERS = {
     "Skills/python-development/code-quality/SKILL.md": "principles.md",
-    "agents/py-test-writer.md": "principles.md",
     "Skills/python-development/testing/SKILL.md": "principles.md",
-    "agents/py-quality.md": "principles.md",
     "Skills/decision-support/best-research/SKILL.md": "principles.md",
     "Skills/audit-and-progress/audit-loop/SKILL.md": "principles.md",
     "Skills/audit-and-progress/audit-loop/reference/codex-prompt.md": "${PRINCIPLES}",
-    "commands/pipeline.md": "principles.md",
     "Skills/development-workflows/do-autopilot/SKILL.md": "principles.md",
     "Skills/development-workflows/do-feature/SKILL.md": "principles.md",
     "Skills/development-workflows/do-feature/reference.md": "principles.md",
     "Skills/development-workflows/do-feature/reviewer-prompt.md": "{PRINCIPLES}",
-    "Skills/grace/grace-plan/SKILL.md": "principles.md",
-    "Skills/grace/grace-execute/SKILL.md": "principles.md",
-    "Skills/grace/grace-multiagent-execute/SKILL.md": "principles.md",
-    "Skills/grace/grace-reviewer/SKILL.md": "principles.md",
-    "claude-home/CLAUDE.md": "principles.md",
 }
 
 
-def maintained_markdown():
-    for path in REPO.rglob("*.md"):
-        rel = path.relative_to(REPO)
-        if rel.parts[0] in SKIP_DIRS or rel.name in SKIP_FILES or path == SSOT:
+def maintained_markdown(root):
+    paths = sorted([*root.rglob("*.md"), *root.rglob("*.md.template")])
+    for path in paths:
+        rel = path.relative_to(root)
+        if rel.parts[0] in SKIP_DIRS or rel.name in SKIP_FILES or rel == SSOT.relative_to(REPO):
             continue
         yield rel, path
 
@@ -109,26 +100,30 @@ def test_ssot_file_exists_and_puts_kiss_yagni_first():
     assert found[:2] == ["KISS", "YAGNI"]
 
 
-def test_no_principle_definition_outside_ssot():
-    hits = [
-        f"{rel}:{text.count(chr(10), 0, m.start()) + 1}: {m.group(0)}"
-        for rel, path in maintained_markdown()
-        for text in [path.read_text(errors="ignore")]
-        for m in DEFINITION.finditer(text)
+def principle_restatements(root):
+    return [
+        f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
+        for rel, path in maintained_markdown(root)
+        for text in [path.read_text(encoding="utf-8", errors="ignore")]
+        for match in DEFINITION.finditer(text)
     ]
+
+
+def test_no_principle_definition_outside_ssot():
+    hits = principle_restatements(REPO)
     assert hits == [], f"principle restated outside {SSOT.relative_to(REPO)}:\n" + "\n".join(hits)
+
+
+def test_guard_rejects_duplicate_outside_allowed_source(tmp_path):
+    canonical = tmp_path / SSOT.relative_to(REPO)
+    canonical.parent.mkdir(parents=True)
+    canonical.write_text(SSOT.read_text(encoding="utf-8"), encoding="utf-8")
+    duplicate = tmp_path / "other-skill" / "SKILL.md"
+    duplicate.parent.mkdir()
+    duplicate.write_text("# Skill\n\n1. **KISS** — simplest code\n", encoding="utf-8")
+    assert principle_restatements(tmp_path) == ["other-skill/SKILL.md:3: **KISS** —"]
 
 
 def test_every_consumer_points_to_ssot():
     missing = [rel for rel, marker in CONSUMERS.items() if marker not in (REPO / rel).read_text()]
     assert missing == []
-
-
-def test_hook_lists_only_existing_repo_skills():
-    block = re.search(r"^SKILLS=\((.*?)^\)", HOOK.read_text(), re.S | re.M).group(1)
-    names = block.split()
-    assert names, "empty skill list"
-    known = {file.parent.name for file in REPO.glob("Skills/*/*/SKILL.md")}
-    known.update(file.stem for file in (REPO / "commands").glob("*.md"))
-    known.update({"simplify", "code-review"})  # built-in Claude Code skills
-    assert [name for name in names if ":" not in name and name not in known] == []

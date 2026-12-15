@@ -135,9 +135,37 @@ directories remain available after rollback.
 
 Repository contributors need `pre-commit` and `gitleaks` for the configured
 Git hooks. The project still uses the checks in `.pre-commit-config.yaml`.
-The historical Claude settings and Git template bootstrap is exercised by
+The historical Claude settings and Git template bootstrap are exercised by
 `scripts/test_install_claude_symlinks.py` in disposable profiles. Codex and Pi
 skills use the installer above.
+
+### Portable project generation
+
+The installed [Python initialization skill](Skills/python-development/python-init/SKILL.md)
+creates project instructions, a glossary, and a local hook configuration using
+the physical release source. Activate the generated checks using the
+[local and CI procedure](Skills/python-development/linters/reference/linters.md#project-glossary-and-local-checks).
+
+Git copies the template hook during repository initialization. Existing copies
+need a separate inventory before migration. Inspect the repository's effective
+hook path and its contents before changing any copy. The skills installer
+leaves Git hooks in place.
+
+### Generated XML summaries
+
+The repository's `docs/requirements.xml` and `docs/technology.xml` are
+historical summaries. Use the source specs under `docs/superpowers/specs/` for
+the requirements and design. The compatibility Claude post-edit hook can still
+call `claude-home/scripts/generate_xml_from_md.py` for projects using that
+workflow. The portable installer, bootstrap, and repository Git gates do not
+regenerate the historical summaries. The tracked summaries differ from the
+generator's output for the current specs. The
+[full-audit freshness check](Skills/audit-and-progress/full-audit/lib/check_ssot.py)
+compares modification times and may incorrectly report these historical files
+as stale. Application XML remains under each application's own workflow.
+[Migration package W10](docs/superpowers/plans/20261215-codex-migration-plan.md#w10--repair-audit-review-and-reporting-behavior)
+will make the freshness check detect whether the audited project maintains the
+generated summaries through its own workflow.
 
 ## Usage
 

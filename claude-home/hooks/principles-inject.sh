@@ -9,7 +9,7 @@
 # CLAUDE.md is read only at session start (see delegation-pool-nudge.sh).
 #
 # The skill list below is the only list of injection targets; the guard test
-# test_principles_ssot.py checks that every repo skill named here exists.
+# test_principles_compatibility.py checks that every repo skill named here exists.
 #
 # Contract:
 #   - stdin: JSON with .tool_input.skill

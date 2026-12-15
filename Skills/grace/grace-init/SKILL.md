@@ -7,13 +7,17 @@ Initialize GRACE framework structure for this project.
 
 ## Template Files
 
-All documents MUST be created from template files located in this skill's `assets/` directory.
-Read each template file, replace the `$PLACEHOLDER` variables with actual values gathered from the user, and write the result to the target project path.
+Read each template file, replace the `$PLACEHOLDER` variables with actual values gathered from the user, and create the result when the target path is absent.
+Resolve the physical path of this installed `SKILL.md` first. The release root is
+three directories above the skill directory. Read and verify the tracked
+`shared/glossary-section.md.template` from that root before writing project files.
+Keep existing project files and stop for conflicting symbolic links or directory types.
+Check destination paths and the `CLAUDE.md` compatibility link before writing any file.
 
 | Template source                          | Target in project           |
 |------------------------------------------|-----------------------------|
 | `assets/AGENTS.md.template`              | `AGENTS.md` (project root) + `CLAUDE.md -> AGENTS.md` symlink |
-| `assets/glossary-section.md.template`    | the `## Glossary` skeleton, appended verbatim to the generated `AGENTS.md` (one template for both generators, `python-init` uses it too) |
+| `shared/glossary-section.md.template` (release root) | append verbatim to a new `AGENTS.md` |
 | `assets/docs/knowledge-graph.xml.template` | `docs/knowledge-graph.xml`  |
 | `assets/docs/requirements.xml.template`    | `docs/requirements.xml`     |
 | `assets/docs/technology.xml.template`      | `docs/technology.xml`       |
@@ -40,12 +44,12 @@ Read each template file, replace the `$PLACEHOLDER` variables with actual values
     For each `assets/docs/*.xml.template` file:
     - Read the template file
    - Replace `$PLACEHOLDER` variables with user-provided values
-   - Write the result to the corresponding `docs/` path
+   - Create the corresponding `docs/` file if absent. Report preserved files.
 
 3. **Create or verify `AGENTS.md` at project root:**
     - If `AGENTS.md` does not exist — read `assets/AGENTS.md.template`, fill in `$KEYWORDS` and `$ANNOTATION`, and write to project root
-    - If `AGENTS.md` already exists — warn the user and ask whether to overwrite or keep the existing one
-    - After writing a new or overwritten `AGENTS.md`, append `assets/glossary-section.md.template` verbatim to it (the `## Glossary` skeleton; one template for both generators)
+    - Preserve an existing `AGENTS.md` and report it
+    - Append `shared/glossary-section.md.template` verbatim when creating `AGENTS.md`
     - Create the symlink `CLAUDE.md -> AGENTS.md` (`ln -s AGENTS.md CLAUDE.md`) when `CLAUDE.md` is absent; a link already pointing to `AGENTS.md` stays as is; when a regular `CLAUDE.md` or any other link exists, stop and ask the user to merge it into `AGENTS.md` first.
 
 4. **Print a summary** of all created files and suggest the next step:

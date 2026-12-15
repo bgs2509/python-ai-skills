@@ -1,5 +1,7 @@
 # GRACE Framework - Project Engineering Protocol
 
+project_type: dev
+
 ## Keywords
 $KEYWORDS
 

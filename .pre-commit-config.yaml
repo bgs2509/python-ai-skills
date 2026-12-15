@@ -44,7 +44,15 @@ repos:
         entry: *pytest-entry
         args: [claude-home/hooks/, -q]
         language: system
-        files: ^claude-home/hooks/
+        files: ^claude-home/(hooks/|git-template/pre-commit$)
+        pass_filenames: false
+
+      - id: portable-project-tests
+        name: pytest (portable project bootstrap and glossary)
+        entry: *pytest-entry
+        args: [shared/test_glossary_check.py, Skills/python-development/python-init/test_bootstrap.py, -q]
+        language: system
+        files: ^(shared/(glossary|test_glossary)|Skills/python-development/python-init/)
         pass_filenames: false
 
       # Skills/python-development/code-quality/principles.md is the only place a code principle is
@@ -53,9 +61,9 @@ repos:
       - id: principles-ssot
         name: pytest (code principles single source of truth)
         entry: *pytest-entry
-        args: [claude-home/hooks/test_principles_ssot.py, -q]
+        args: [shared/test_principles_ssot.py, claude-home/hooks/test_principles_compatibility.py, -q]
         language: system
-        files: (\.md$|^claude-home/hooks/principles-inject\.sh$)
+        files: (\.md(\.template)?$|^shared/test_principles_ssot\.py$|^claude-home/hooks/(principles-inject\.sh|test_principles_compatibility\.py)$)
         pass_filenames: false
 
       # model-run.sh / model-stats.py drive real delegation and the journal;
@@ -68,10 +76,10 @@ repos:
         files: ^claude-home/scripts/
         pass_filenames: false
 
-      # Use the glossary checker from the checkout, including when Claude is absent.
+      # Use the portable glossary checker from the checkout.
       - id: glossary-check
         name: glossary (forbidden synonyms in changed lines)
-        entry: python3 claude-home/hooks/glossary.py --staged
+        entry: python3 shared/glossary_check.py --staged
         language: system
         pass_filenames: false
         always_run: true

@@ -7,7 +7,8 @@ install-symlinks:
 # Full sweep: claude-home suites plus the suites inside Skills/.
 # full-audit and project-sync each run from their own directory for pytest.ini.
 # The commit-time gate runs only scoped suites (see .pre-commit-config.yaml): hooks on claude-home/hooks/,
-# scripts on claude-home/scripts/, the principles guard on any *.md.
+# portable checks on bootstrap or shared glossary changes, scripts on claude-home/scripts/,
+# and the principles guard on maintained Markdown.
 test:
 	@python3 -m pytest claude-home/hooks/test_block_no_verify.py \
 	                   claude-home/hooks/test_big_read_nudge.py \
@@ -20,7 +21,10 @@ test:
 	                   claude-home/hooks/test_task_level_inject.py \
 	                   claude-home/hooks/test_question_memo_inject.py \
 	                   claude-home/hooks/test_glossary.py \
-	                   claude-home/hooks/test_principles_ssot.py \
+	                   claude-home/hooks/test_principles_compatibility.py \
+	                   shared/test_glossary_check.py \
+	                   shared/test_principles_ssot.py \
+	                   Skills/python-development/python-init/test_bootstrap.py \
 	                   claude-home/housekeeping/test_housekeeping.py \
 	                   claude-home/scripts/test_model_run.py \
 	                   claude-home/scripts/test_model_stats.py \
