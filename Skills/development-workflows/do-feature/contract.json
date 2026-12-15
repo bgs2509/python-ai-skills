@@ -4,28 +4,33 @@
   "inputs": {
     "change_request": [
       "record",
-      "One change, applicable task level, approval state and existing issue context."
+      "One change, applicable task level, allowed paths and effects, source revision, gate authority and any existing issue."
     ]
   },
   "evidence": {
     "change_result": [
       "record",
-      "Approved artifacts, scope, verified checks, review verdict and remaining gaps."
+      "Current scope and revisions, gate decisions, changed paths, check results, independent review coverage and verdict, known gaps, and issue and Git outcomes."
     ]
   },
   "effects": {
-    "write": "Change approved files and planning artifacts.",
-    "git": "Commit verified changes under repository policy.",
-    "tracker": "Maintain the tracked change.",
-    "subprocess": "Run approved implementation and verification steps."
+    "read": "Inspect the scoped source, project requirements, Git state and verification evidence.",
+    "write": "Change only approved files and required planning or verification artifacts.",
+    "git": "Create local commits only within the assigned authority and repository policy.",
+    "tracker": "Maintain the tracked change only when the coordinator owns tracker updates.",
+    "subprocess": "Run required checks and separately authorized execution or review with verified capabilities."
   },
   "callers": [
     "user",
     "do-autopilot",
     "do-multiagent"
   ],
-  "on_failure": "Return or request the missing decision and preserve observed results and unresolved checks.",
+  "on_failure": "Hold at the first missing or invalid gate, preserve verified observations and effects, and return pending decisions or checks to the authorized coordinator.",
   "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    },
     {
       "kind": "inline",
       "target": "../procedures/prepare-plan.md"
@@ -33,6 +38,10 @@
     {
       "kind": "inline",
       "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
     },
     {
       "kind": "invoke",
@@ -47,12 +56,8 @@
       "target": "best-questions"
     },
     {
-      "kind": "inline",
-      "target": "reference.md"
-    },
-    {
-      "kind": "inline",
-      "target": "../../python-development/code-quality/reference/review.md"
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
     },
     {
       "kind": "policy",
@@ -63,28 +68,27 @@
       "target": "../../../claude-home/worktree-lifecycle.md"
     },
     {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    },
+    {
       "kind": "data",
       "target": "reviewer-prompt.md"
     },
     {
       "kind": "data",
-      "target": "../../../claude-home/model-registry.json"
+      "target": "../../../scripts/resolve_route.py"
     },
     {
-      "kind": "executable",
-      "target": "../../../claude-home/scripts/model-run.sh"
+      "kind": "data",
+      "target": "../../../scripts/run_operation.py"
     }
   ],
   "legacy": [
     {
-      "package": "W06",
-      "reference": "GRACE Ask, GRACE Plan, grace-execute, GRACE refresh and remaining Superpowers stage bindings",
-      "reason": "Preserve existing full and lite modes while their stage callers migrate."
-    },
-    {
       "package": "W10",
-      "reference": "Provider-specific review adapter",
-      "reason": "Keep the current result format until independent verdict validation is migrated."
+      "reference": "Canonical Markdown review headings and terminal verdict",
+      "reason": "Preserve the accepted text receipt format for compatible consumers while independent verdict validation is migrated."
     }
   ]
 }

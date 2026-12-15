@@ -1,43 +1,58 @@
-# Code review task
+# Independent review of one authorized change
 
-<!-- Template for do-feature Step 12 (see reference.md "Step 12: REVIEW").
-     The orchestrator replaces every {PLACEHOLDER} and sends the result to
-     `model-run.sh --role reviewer`. Keep the "## Verdict" block last: the
-     runner checks it with --expect '^(READY|READY WITH FIXES|NOT READY)$'.
-     Placeholders: {RANGE} {FEATURE} {BD_ID} {FILES} {DISCOVERY} {DESIGN} {PLAN} {PHASE_VERDICTS} {PRINCIPLES} {REVIEW_PROCEDURE} -->
+Review the frozen change within the supplied authorization. Inspect it read-only.
+Use only the supplied tools and run allowed checks in isolation. Record unavailable
+checks and their impact on the verdict.
 
-You are a senior code reviewer. Review ONE change set of the git repository in your current directory. You work READ-ONLY: do not edit, create, commit, stage, push or delete anything in the repository. You may run read-only commands (git log/show/diff, grep, reading files, syntax checks) and the project's test suite; if a command cannot run in your environment, say so and continue by reading.
+- Change and issue: {FEATURE} ({BD_ID})
+- Authorized range and paths: {RANGE}, {FILES}
+- Requirements and design: {DISCOVERY}, {DESIGN}
+- Approved plan and revision: {PLAN}
+- Current phase receipts and their revision-bound coverage: {PHASE_VERDICTS}
 
-## What changed
-Feature: {FEATURE} (tracker id {BD_ID}).
-Commit range: `{RANGE}`. Inspect it with `git log --oneline {RANGE}` and `git show <sha>`.
-Files touched: {FILES}
+The range identifies the approved base and candidate revision. Compare the candidate
+with the authorized scope and check the union of the verified phase receipts.
+When a receipt is missing, stale or uncertain, inspect the full authorized range.
+Always verify overall requirements, cross-phase interactions and edits after earlier
+reviews. Report the paths and requirements actually checked against this revision.
 
-## What the change must meet
-Requirements (FR/NFR): `{DISCOVERY}`. Design: `{DESIGN}`. Implementation plan: `{PLAN}`.
-Phase reviews already done (do not repeat them; look at what they could not see): {PHASE_VERDICTS}
+## Applicable code principles
 
-## Code principles (binding; KISS and YAGNI first)
 {PRINCIPLES}
 
 ## Review procedure
 
 {REVIEW_PROCEDURE}
 
-For this final review, prioritize seams between completed phases and changes outside the scope of phase reviews. Verify argument parsing, resource and state handling, and error propagation at affected boundaries. Check documentation and change records when they describe affected behavior. Confirm each finding with exact code or a reproduction in a disposable directory outside the repository. Label any unverified finding `HYPOTHESIS`.
+Verify each finding with an exact location and an observed or reproducible failure.
+State the concrete scenario, impact, proposed fix and evidence. Label an unverified
+observation `HYPOTHESIS` and identify any required evidence it leaves unproven.
 
-## Output format — exactly this, in English, nothing before "## Findings"
-```
+## Final answer
+
+For a Markdown consumer, use the headings below and put the verdict on the last line.
+Write `none` for an empty section. List each open finding under its severity and each
+unproven requirement under **Not proven by tests**. Use `READY` only when all required
+evidence is current and the findings and unproven sections are empty. Use
+`READY WITH FIXES` when fixes are required and `NOT READY` if a blocker or missing
+required evidence prevents acceptance.
+
+```markdown
 ## Findings
 ### Critical
-- <file>:<line> — <defect in one sentence>. Scenario: <concrete input/state -> wrong result>. Fix: <one sentence>. Verified: <how>.
+none
 ### Important
-- ... (same shape)
+none
 ### Minor
-- ... (same shape)
+none
 ## Not proven by tests
-- FR-n / NFR-n — <why>
+none
 ## Verdict
-<exactly one of the three words below on its own line>
+READY
 ```
-Write "none" under an empty section. The last line of your answer is the verdict, exactly one of: READY / READY WITH FIXES / NOT READY
+
+For the bounded offline operation adapter, supply the final findings, unproven
+requirements, actual path coverage and a single verdict in the structured review
+object required by the adapter. Its `coverage` reports the paths assigned for direct
+inspection. Capture the overall requirement and interaction checks in the answer and
+independent evidence. Keep verdict tokens out of diagnostics and the answer body.

@@ -386,3 +386,48 @@ def test_git_finish_is_a_utility():
     contract = json.loads(path.read_text(encoding="utf-8"))
     assert contract["role"] == "utility"
     assert all(edge["kind"] != "invoke" for edge in contract["dependencies"])
+
+
+def test_do_feature_has_standalone_procedures_and_offline_review_transition():
+    root = Path(__file__).resolve().parents[1]
+    report = validate_contracts(root)
+    dependencies = {
+        (edge["kind"], edge["target"])
+        for edge in report["edges"]
+        if edge["source"] == "do-feature"
+    }
+    assert (
+        "inline",
+        "../procedures/prepare-plan.md",
+    ) in dependencies
+    assert (
+        "inline",
+        "../../python-development/testing/verification.md",
+    ) in dependencies
+    assert {
+        ("data", "../../../scripts/resolve_route.py"),
+        ("data", "../../../scripts/run_operation.py"),
+    } <= dependencies
+    assert not any(kind == "executable" for kind, _ in dependencies)
+    assert {target for kind, target in dependencies if kind == "invoke"} == {
+        "best-research",
+        "best-recommend",
+        "best-questions",
+    }
+    assert not any(
+        target in {"do-autopilot", "do-multiagent"} for _, target in dependencies
+    )
+
+
+def test_do_feature_reviewer_prompt_matches_text_receipt_consumer():
+    from operation_receipts import text_review
+
+    root = Path(__file__).resolve().parents[1]
+    path = root / "Skills/development-workflows/do-feature/reviewer-prompt.md"
+    _, start, example = path.read_text().partition("```markdown\n")
+    assert start, "The review protocol must include a complete Markdown answer"
+    answer, end, _ = example.partition("```")
+    assert end
+    assert text_review(answer) == "READY"
+    with pytest.raises(ValueError, match="READY contradicts"):
+        text_review(answer.replace("none", "A required check failed.", 1))

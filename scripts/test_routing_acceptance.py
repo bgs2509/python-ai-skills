@@ -1078,6 +1078,179 @@ def staged_registry(safe_tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("change", "route", "risk", "gates", "required_evidence"),
+    [
+        ("Bounded shipped edit", "Lite", "low", ("lite-plan",), "sensitive"),
+        ("Reproducible low-risk bug", "Bug fix", "low", (), "failing assertion"),
+        (
+            "New module",
+            "Full",
+            "medium",
+            ("discovery", "design", "plan"),
+            "interfaces",
+        ),
+        (
+            "Breaking contract",
+            "Full",
+            "high",
+            ("discovery", "design", "plan"),
+            "compatibility",
+        ),
+        ("Document-only change", "Document edit", None, (), "consumer"),
+    ],
+)
+def test_w06_entry_routes_and_required_holds(
+    registry_file, change, route, risk, gates, required_evidence
+):
+    skill = ROOT / "Skills/development-workflows/do-feature/SKILL.md"
+    lines = skill.read_text().splitlines()
+    matches = [line for line in lines if line.startswith(f"| {change} |")]
+    assert len(matches) == 1, f"Missing or ambiguous route for {change}"
+    _, selected, gate_names, evidence = (
+        cell.strip() for cell in matches[0].strip("|").split("|")
+    )
+    assert selected == route
+    expected_gates = gate_names.replace("`", "").split(", ") if gates else []
+    assert expected_gates == list(gates)
+    if not gates:
+        assert gate_names == "—"
+    assert required_evidence in evidence
+
+    for gate in gates:
+        approval = {
+            "gate": gate,
+            "revision": f"fixture-{gate}",
+            "risk": risk,
+            "evidence": "weak",
+            "evidence_ref": f"fixture/{route}/{gate}",
+        }
+        operation = {
+            "discovery": "comprehension",
+            "design": "planning",
+            "plan": "planning",
+            "lite-plan": "planning",
+        }[gate]
+        strict = preview(
+            registry_file, operation=operation, arguments=["--ask"], approval=approval
+        )
+        assert strict["status"] == "hold"
+        assert strict["approval"]["decision"] == "interactive"
+        opted_in = preview(
+            registry_file,
+            operation=operation,
+            arguments=["--auto-approve"],
+            approval=approval,
+        )
+        if route == "Lite":
+            assert opted_in["approval"]["decision"] == "auto-approve"
+            assert opted_in["approval"]["record_open_questions"] is True
+        else:
+            assert opted_in["status"] == "hold"
+            assert opted_in["approval"]["decision"] == "interactive"
+
+
+def test_w06_escalation_cannot_reuse_lite_plan_opt_in(registry_file):
+    approval = {
+        "gate": "lite-plan",
+        "revision": "bounded-edit",
+        "risk": "low",
+        "evidence": "strong",
+        "evidence_ref": "fixture/approved-lite-plan",
+        "opt_in": {
+            "kind": "memory",
+            "source": "fixture/scoped-feedback",
+            "scope": {"gate": "lite-plan", "revision": "bounded-edit"},
+        },
+    }
+    assert preview(registry_file, approval=approval)["status"] == "preview"
+    for gate in ("design", "plan"):
+        expanded = approval | {
+            "gate": gate,
+            "revision": "breaking-interface",
+            "risk": "high",
+            "evidence_ref": "fixture/contract-expansion",
+        }
+        result = preview(registry_file, approval=expanded)
+        assert result["status"] == "hold"
+        assert result["approval"]["decision"] == "interactive"
+        assert result["approval"]["source"] is None
+
+
+@pytest.mark.parametrize("old_flag", ["--auto-approve", "-y"])
+def test_w06_escalation_requires_fresh_authority_for_all_full_gates(
+    registry_file, old_flag
+):
+    previous = {
+        "gate": "lite-plan",
+        "revision": "bounded-edit",
+        "risk": "low",
+        "evidence": "strong",
+        "evidence_ref": "fixture/approved-lite-plan",
+    }
+    original = ["--lite", old_flag]
+    assert (
+        preview(registry_file, arguments=original, approval=previous)["approval"][
+            "decision"
+        ]
+        == "auto-approve"
+    )
+    for gate, operation in (
+        ("discovery", "comprehension"),
+        ("design", "planning"),
+        ("plan", "planning"),
+    ):
+        expanded = previous | {
+            "gate": gate,
+            "revision": f"new-module-{gate}",
+            "risk": "medium",
+            "evidence_ref": "fixture/expanded-scope",
+        }
+        inputs = {"operation": operation, "approval": expanded}
+        # A stale explicit flag would still authorize the gate in the resolver.
+        stale = preview(registry_file, arguments=original, **inputs)
+        assert stale["approval"]["decision"] == "auto-approve"
+        default = preview(registry_file, **inputs)
+        assert default["status"] == "hold"
+        assert default["approval"]["decision"] == "interactive"
+        assert default["approval"]["source"] is None
+        forced = preview(registry_file, arguments=["--ask"], **inputs)
+        assert forced["status"] == "hold"
+        assert forced["approval"]["source"] == "--ask"
+        fresh = preview(registry_file, arguments=[old_flag], **inputs)
+        assert fresh["status"] == "preview"
+        assert fresh["approval"]["decision"] == "auto-approve"
+
+    reference = ROOT / "Skills/development-workflows/do-feature/reference.md"
+    instructions = " ".join(reference.read_text().split())
+    assert "Close the prior invocation" in instructions
+    assert "retired approval flags, standing opt-in or manual approvals" in instructions
+    assert "Preserve restrictions and an active `--ask`" in instructions
+    assert (
+        "hold until the user supplies fresh authority for the expanded scope"
+        in instructions
+    )
+
+
+def test_w06_medium_with_two_viable_approaches_is_weak_evidence(registry_file):
+    approval = {
+        "gate": "design",
+        "revision": "two-viable-options",
+        "risk": "medium",
+        "evidence": "weak",
+        "evidence_ref": "fixture/two-viable-approaches",
+    }
+    result = preview(registry_file, arguments=["--auto-approve"], approval=approval)
+    assert result["status"] == "hold"
+    assert result["approval"]["decision"] == "interactive"
+
+    skill = ROOT / "Skills/development-workflows/do-feature/SKILL.md"
+    instructions = " ".join(skill.read_text().split())
+    assert "exactly one justified dominant approach" in instructions
+    assert "every material alternative" in instructions
+    assert "Two viable approaches count as **weak** evidence" in instructions
+
+
+@pytest.mark.parametrize(
     ("case", "diagnostic"),
     [
         ("valid", None),
