@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Verify the audited skill names and source paths, characterize the legacy instruction collision in a disposable profile, and compare the tests collected by `make test` with independent discovery using `make test-collection`.
 - Specify [migration assignments and supervision](docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision) for all 16 packages, including independent checks, bounded retries and a read-only comparison. The [registry proposal](claude-home/model-registry.json) leaves active routing unchanged.
 - Document the [Codex architecture audit](docs/reports/20261215-codex-architecture-audit.md) and [migration plan](docs/superpowers/plans/20261215-codex-migration-plan.md) with per-skill decisions, acceptance scenarios and recovery procedures. Runtime migration is pending.
 - Record the [Spark and Codex routing evaluation](docs/reports/2026-12-15-spark-routing-evaluation.md), including read-only skill trials, independent code checks, web retrieval, Serena and Beads context restoration.
@@ -36,6 +37,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Include the large-read hook regression tests in `make test`.
 - Check the career project’s vacancy-spammer list during [`v-intake`](Skills/business/v-intake/SKILL.md), report matched companies and their roles, and record the result in the vacancy master.
 - Require detailed chat alerts when the same recruiter, employer, or recruiting agency appears across vacancy profiles, including distinct vacancies. Carry alerts through discovery, updates, batch reporting, and reply drafting. [Vacancy intake alert](Skills/business/v-intake/SKILL.md#cross-profile-overlap-alert)
 - Enforce one folder and one master per vacancy in `vacancy-intake`. Route each confirmed role independently and retain all recruiters and channels for a vacancy in its existing folder.

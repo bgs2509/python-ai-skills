@@ -1,4 +1,4 @@
-.PHONY: install-symlinks install-symlinks-force test
+.PHONY: install-symlinks install-symlinks-force test test-collection
 
 # Link this repo's Claude config (skills, agents, commands, global instructions)
 # into ~/.claude. Idempotent and portable — safe to re-run. Bootstrap on a new
@@ -17,6 +17,7 @@ install-symlinks-force:
 # scripts on claude-home/scripts/, the principles guard on any *.md.
 test:
 	@python3 -m pytest claude-home/hooks/test_block_no_verify.py \
+	                   claude-home/hooks/test_big_read_nudge.py \
 	                   claude-home/hooks/test_branch_name_check.py \
 	                   claude-home/hooks/test_explanation_terms.py \
 	                   claude-home/hooks/test_delegation_pool_nudge.py \
@@ -34,6 +35,7 @@ test:
 	                   claude-home/scripts/test_git_finish_state.py \
 	                   claude-home/scripts/test_git_worktree_state.py \
 	                   scripts/test_install_claude_symlinks.py \
+	                   scripts/test_skill_inventory.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \
 	                   scripts/test_pi_orca_transport.py \
@@ -43,3 +45,7 @@ test:
 	@python3 -m pytest Skills/audit-and-progress/plan-progress-page/scripts -q
 	@cd Skills/audit-and-progress/full-audit && python3 -m pytest
 	@cd Skills/git-and-sync/project-sync && python3 -m pytest
+
+# Compare pytest identities across the recipe and independent repository discovery.
+test-collection:
+	@python3 scripts/test_skill_inventory.py
