@@ -14,6 +14,28 @@
   "source": "docs/research/model-passports-2026-09.md; gpt-6.x entries: Codex catalog ~/.codex/models_cache.json (client 0.163.0, fetched 2026-10-30), unmeasured. KNOWN DISCREPANCY, not changed: context_tokens of the gpt-5.6 entries is 1050000, the catalog says context_window 272000 (max_context_window 872000).",
   "capabilities_source": "bd python-ai-skills-2fu comment 2026-09-24: real runs of all ten models, web search checked by a live PyPI query.",
 
+  "_migration_plan": {
+    "scope": "python-ai-skills-jpj",
+    "status": "proposal",
+    "dispatch": false,
+    "_comment": "Assignment proposal for this migration only. No runtime consumer. A mode_ref reuses the named skill_execution_modes entry with an optional effort override. Resolve local identity from the profile catalog at launch. Review order is subject to data permissions and identity exclusions.",
+    "bindings": {
+      "lead":        {"model_arg": "gpt-6.3-astra", "effort": "high"},
+      "diagnose":    {"model_arg": "gpt-6.3-astra", "effort": "xhigh"},
+      "bounded":     {"mode_ref": "balanced", "effort": "low"},
+      "build":       {"mode_ref": "balanced"},
+      "complex":     {"mode_ref": "balanced", "effort": "high"},
+      "collect":     {"mode_ref": "fast"},
+      "extract":     {"mode_ref": "local"},
+      "independent": {"model_arg": "gpt-6.2-astra", "effort": "high"},
+      "external":    {"profile": "glm", "model_provider": "ZAI", "model_arg": "glm-5.3", "effort": "high"}
+    },
+    "review_order": {
+      "standard": ["independent", "external"],
+      "sensitive": ["external", "independent"]
+    }
+  },
+
   "skill_execution_modes": {
     "default": {
       "executor": "session"

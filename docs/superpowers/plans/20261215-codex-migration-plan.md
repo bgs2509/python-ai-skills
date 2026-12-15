@@ -17,10 +17,11 @@
 1. [Scope and safety](#scope-and-safety)
 2. [Target responsibilities](#target-responsibilities)
 3. [Work packages and dependencies](#work-packages-and-dependencies)
-4. [Implementation instructions](#implementation-instructions)
-5. [Routing acceptance scenarios](#routing-acceptance-scenarios)
-6. [Release tests and recovery](#release-tests-and-recovery)
-7. [Evidence and sign-off](#evidence-and-sign-off)
+4. [Migration assignments and supervision](#migration-assignments-and-supervision)
+5. [Implementation instructions](#implementation-instructions)
+6. [Routing acceptance scenarios](#routing-acceptance-scenarios)
+7. [Release tests and recovery](#release-tests-and-recovery)
+8. [Evidence and sign-off](#evidence-and-sign-off)
 
 ## Scope and safety
 
@@ -117,6 +118,99 @@ The order below is a safe serialized schedule. A package may start when its list
 **Sizing.** Each numbered action below is an independently verifiable step. For each implementation session read only the package, its contract, relevant audit entries, source slice and tests. Estimate usable context for the smallest selected executor or verifier after instructions, tools and history. Reserve about two fifths for tests, retries and unexpected output. Split before execution at a resource, client, policy or fixture boundary when an action would overflow. Keep a concise checkpoint containing base, accepted evidence, changed paths, unresolved questions and next action. Re-read the current source on resume.
 
 **Implementation loop.** For shipped behavior, write and run a test exposing the specific gap before editing code. Confirm the failure mechanism, make the smallest compatible change, rerun the focused test and the affected suites, then review the actual changes. For instruction-only changes use the real reader and a trigger/control pair. Add an Unreleased entry, keep hooks active and commit each verified coherent change. Use proposed commit subjects below as examples. Keep issue status out of plan text. Avoid editing an active linked checkout while testing retirement.
+
+## Migration assignments and supervision
+
+### Read the assignment before dispatch
+
+This schedule is a proposal for the migration itself. It is separate from the product being designed in W04–W05. Use the existing [model registry](../../../claude-home/model-registry.json) at `_migration_plan` for the concrete models, efforts and ordered review candidates. The section is deliberately inactive. The current launcher does not consume it. Neither this document nor a registry edit changes the model of an open session.
+
+For a migration run, select the main session using `lead`. The main session stays responsible for every package, including admission, instructions to workers, comparison with the expected result, retry decisions, integration and reporting. It may do a small decision inline. Use `diagnose` for a separate, bounded investigation when indicated below. Its result returns to the same coordinator. It cannot grant approval or count as independent review.
+
+Resolve each named binding by following its `mode_ref` into `skill_execution_modes` when present. Apply only the specified effort override. Show the effective model and effort before launch. Do not copy the registry into skill text. Pin the reviewed policy revision for each assignment. When W04 edits the selector or W05 edits the launcher, keep dispatching from the last verified policy outside the candidate checkout. Compare the candidate in fixtures first. A change to the routing policy cannot approve its own use.
+
+From the repository root, print the proposed binding, model or catalog, and effort without launching a worker. For a catalog selection, verify the unique matching entry at the requested effort before dispatch. Compare this preview with actual launch evidence.
+
+```bash
+jq -r '
+  .skill_execution_modes as $modes
+  | ._migration_plan.bindings | to_entries[]
+  | (($modes[.value.mode_ref // ""] // {}) + .value) as $spec
+  | [.key, ($spec.model_arg // ("catalog@" + $spec.profile)), $spec.effort]
+  | @tsv
+' claude-home/model-registry.json
+```
+
+### Executor and review assignments
+
+The executor column names the primary worker for approved changes. The coordinator handles the decision in the next column. Additional calls are conditional on the stated work. The last column names an ordered reviewer group in the registry. Apply eligibility checks before the first launch and again on every retry. A group selects one eligible reviewer. Running every candidate would duplicate work.
+
+| Package | Executor | Decision and any specialized work | Evidence the coordinator must reproduce | Review group |
+|---|---|---|---|---|
+| W00 | `bounded` | Use deterministic enumeration first. Escalate an unexplained baseline discrepancy to `build`. | Compare actual names, resolved targets, discovered tests and omission controls. No live changes. | `standard` |
+| W01 | `complex` | Lock the ownership policy before edits. Use `diagnose` for ambiguous ownership or a race in reversal. | Reproduce collisions and a concurrent edit. Run upgrade, second apply and restoration in disposable homes. | `sensitive` |
+| W02 | `build` | Give `bounded` only already mapped reference replacements. The coordinator decides how to preserve user assets. | Generate twice without the former resource. Test a valid and invalid staged term. | `standard` |
+| W03 | `build` | The coordinator assigns each shared procedure to one owner. Use `diagnose` for conflicting authority or an unresolved cycle. | Derive the call graph. Reject a seeded cycle, broken dependency and unintended transition. | `standard` |
+| W04 | `complex` | Freeze intent precedence and identity exclusions. Use `diagnose` for ambiguous provider aliases or conflicting restrictions. | Exercise the route matrix and change only a fixture binding. Prove selection performs no launch. | `sensitive` |
+| W05 | `complex` | Use `diagnose` for uncertain effects, concurrent writers or a delivery race. Keep the affected operation stopped during diagnosis. | Inject lost receipts and verify authoritative postconditions, deadlines, attempt counts and no repeated effects. | `sensitive` |
+| W06 | `build` | The coordinator owns gate semantics. Escalate executable policy changes to `complex`. | Walk the four workflow examples and documentation control. Verify real approval stops and review coverage. | `standard` |
+| W07 | `complex` | The coordinator owns the ready set and integration order. Use `diagnose` for competing assignments or ambiguous recovery. | Compare sequential and parallel outcomes. Recheck released tips and combined behavior after base movement. | `sensitive` |
+| W08 | `complex` | Keep all authority with the coordinator. Use `bounded` for message drafts only when useful. | Compare refs and staged paths before and after read-only cases. Reconcile interrupted effects on a bare fixture remote. | `sensitive` |
+| W09 | `build` | Use `extract` only for literal synthetic evidence. Keep consent, identity, conflicts and status decisions with the coordinator. | Verify exact source bytes, overlap alerts, held items, one ordered rebuild and zero sends. | `standard` |
+| W10 | `complex` | Give isolated rendering and reporting work to `build`. Escalate disagreement about a final verdict to `diagnose`. | Exercise malformed, missing and stale evidence. Reconcile actual test collection and the earlier failed checks. | `sensitive` |
+| W11 | `complex` | The coordinator checks the boundary between the checkout and user configuration. Use `diagnose` for trust or approval regressions. | Inspect effective hooks and fresh session rules in both repository classes. Prove the required negative controls still fail. | `sensitive` |
+| W12 | `build` | Keep retirement authority with the coordinator. Escalate ownership ambiguity to `diagnose` before any deletion. | Compare exact managed sets in both directions. Check retained consumers and preservation of foreign destinations. | `sensitive` |
+| W13 | `build` | Use `collect` for bounded public retrieval and `extract` for the isolated local trial. The coordinator evaluates contradictory evidence and adoption. | Open decisive sources, compare references and verify literal extraction. Separate provider failures from quality. | `standard` |
+| W14 | `complex` | The worker rehearses in isolation. Use `diagnose` for conflicting release evidence. Only the coordinator may conduct an authorized activation. | Check the complete release range, real client discovery, restoration and operation ownership. Require approval before live activation. | `sensitive` |
+| W15 | `bounded` | Assign evidence compilation only. Use `build` for metric reconciliation. The coordinator decides whether coverage permits closure. | Recompute totals and denominators from attempts. Verify each claim of live activation and each open limitation. | `standard` |
+
+### Orchestrator choice and evidence
+
+Use `lead` throughout routine coordination. The main work is comparing partially dependent changes, resolving inconsistent reports, enforcing permission boundaries and checking state after interruption. Reserve `diagnose` for the smaller set of decisions where a deeper investigation can change the next action. Do not pay for an additional planning call on every successful result. Revisit this choice after W01 and W05 using the [measurement protocol](#measurement-protocol).
+
+A local read-only comparison on 15 December 2026 sent the same ten synthetic decisions to each candidate in separate concurrent Codex sessions. The fixed answers covered two non-overlapping ready packages, the first eligible reviewer, an uncertain write, repeated failure without progress, a safe correction, a stale review, an optional dependency, strict locality, high-risk approval and a completed write awaiting verification. The scored batch captured each final answer separately and compared the parsed fields with a predefined answer key. A preliminary console filter could not capture multiline JSON reliably, so its outputs were excluded and the entire batch was repeated.
+
+| Candidate binding | Correct decisions | Elapsed time in scored run | CLI-reported tokens in scored run |
+|---|---:|---:|---:|
+| `lead` | 10 of 10 | 13.476 seconds | 22,372 tokens |
+| `diagnose` | 10 of 10 | 12.720 seconds | 22,517 tokens |
+| `complex` | 10 of 10 | 13.494 seconds | 22,449 tokens |
+
+One short prompt per candidate cannot establish long-run reliability, price or a speed ranking. No actual changes or subagent launches were requested of these test sessions. The choice of `lead` is an engineering judgment about cross-package reasoning. The [earlier skill trials](../../reports/2026-12-15-spark-routing-evaluation.md#mixed-task-battery) support using lower effort for well-specified tasks. The [Codex subagent guide](https://learn.chatgpt.com/docs/agent-configuration/subagents) describes model and effort inheritance and the risk of concurrent edits.
+
+### Launch and authority boundaries
+
+The orchestration, execution and review selections are separate. At the start of each operation show the package, attempt, assigned model, effort, role, scope and reason. At handoff show the observed model and effort, independently checked criteria, remaining differences, retries left and next action. Label unavailable observations explicitly. Display the difference between requested and actual selections before accepting results.
+
+1. **Before W04–W05 are available**, the coordinator reads the assignment and resolves the intended model explicitly. It must not depend on the migration's unfinished resolver, retry code or default legacy role chains. The legacy orchestrator entry is informational. Confirm the parent selection at session start. If the requested parent differs, disclose the mismatch before execution.
+2. **For native subagents**, supply both model and effort explicitly. Use a fresh, scoped context for a different selection. Send the relevant package section, acceptance cases and permitted evidence instead of the entire conversation. Use a matching current session inline only for its permitted role. Verify available client controls and distinguish requested settings from observed ones.
+3. **For separate providers**, the full external review profile differs from the similarly named Flash invocation mode. Use the full profile only if available, independently identified and authorized for the exact material. Use a separate read-only Codex executor when the native agent selector cannot reach that provider. Never send a private worktree, local configuration or business record to a new provider simply because a review is due.
+4. **For local work**, resolve the effort-specific catalog entry before launch. A profile name alone does not establish reasoning, locality or model identity. Use synthetic or authorized literal inputs. A local extraction step within a cloud-coordinated migration cannot make the full migration local. Enforce all restrictions in W04.
+5. **For independent review**, exclude each material planner, the coordinator and every model that authored the reviewed changes, including corrective attempts. Compare underlying model identities across profiles and efforts. Require confirmed distinct identities for alternate model versions. An unknown identity is ineligible. A reviewer that starts editing loses eligibility. A negative verdict requires investigation and correction, never a search for a more favorable opinion.
+6. **If a binding is unavailable**, a missing tool, revoked access, identity mismatch or unsupported effort invalidates that assignment. Skip unavailable or unauthorized review candidates in the approved order. If none qualify, keep the review pending. For a pinned user selection, hold instead of substituting. Record every attempted switch and its reason before sending data.
+
+### Dispatch, evidence and retry protocol
+
+1. **Choose ready work.** Read actual Beads dependencies and the dependency table above. Require verified predecessor results. Start with at most two concurrent workers, subject to client capacity. Use a spare slot for read-only review when available. Start W00 alone. After acceptance, W01 and W03 can overlap only after dividing shared inventory work. Re-evaluate the ready set after each accepted change. Serialize shared writes, migration activation and rollback.
+2. **Issue one bounded assignment.** Include package and operation, accepted plan revision, source and base revisions, authorized worktree and writable paths, explicit exclusions, selected model and effort, allowed tools and data destinations, required checks, expected postconditions, remaining deadline, attempt budget and mandatory stops. The orchestrator owns assignment records, Beads updates and integration. A worker cannot spawn its own retry or expand scope.
+3. **Receive a structured report.** Require the operation and attempt, actual model evidence, observed base and final revision, changed paths, each expected outcome paired with observed evidence, commands and exit codes, test counts and skips, external effects and their status, unresolved issues and measured usage. Preserve a revision-bound artifact for uncommitted changes. Treat missing fields as unknown. Omit sensitive prompts and private session identifiers.
+4. **Check the report against reality.** Verify the executor has yielded or stopped. Inspect the actual change and compare paths against authority. Re-run the relevant acceptance check independently, including a failure control where specified. Compare every required outcome with the observed state. For a missing report with a valid artifact, reconstruct the evidence or request the missing evidence alone. Avoid repeating a successful edit.
+5. **Review and integrate.** Request read-only review on the verified revision. Resolve substantiated findings. Recheck changed evidence and obtain a fresh verdict covering the correction. Revalidate integration against the actual destination revision. Close only after mandatory checks, approvals and independent review succeed. Release dependents only for the accepted revision.
+6. **Persist a restart point.** Keep the operation reference, actual identities, revisions, accepted effects, remaining attempts, deadline, outstanding holds and evidence references with the owning issue or run record. Do not restart the budget after compaction, agent replacement or a switch of model. On resume, first reconcile active workers and actual repository state.
+
+**Proposed retry limit.** Allow one initial execution and at most two corrective executions per bounded operation, within one deadline. This is a conservative starting limit for the migration. Include fallback launches in the same execution budget. Limit independent review attempts separately to the same ceiling across the operation, including revised submissions. Count investigation time and usage in the enclosing operation. Permit at most one dedicated diagnostic call per operation. An investigation grants no write permission or additional attempts.
+
+| Observed mismatch | Next action | Stop condition |
+|---|---|---|
+| Incomplete report, correct artifact possible | Obtain only missing evidence and run the independent check. | No replay until actual state is known. |
+| First reproducible, local defect | Send expected versus actual, failing check, permitted paths and accepted work to preserve. Retry the smallest correction using the assigned worker when suitable. | A material scope change returns to the appropriate approval gate. |
+| New evidence after a correction, further bounded defect | Use a fresh worker with more reasoning where useful. Escalate `bounded` to `build`, then `build` to `complex`. At `complex`, request `diagnose` if needed and give the worker a revised testable hypothesis. | Stop after the last permitted attempt or when no testable next step exists. |
+| Same failed criterion and same cause twice without progress | Stop further writes immediately. Preserve the failing case and request the bounded diagnosis if still available. | Report the blocker. Resume only after new evidence or an approved change to the plan. |
+| Timeout, lost receipt or possibly active worker | Check process ownership and authoritative postconditions. Preserve verified work. | No concurrent replacement or repeated uncertain effect. |
+| Approval, locality, ownership or reviewer independence missing | Hold only affected work and explain the exact missing condition. | A model switch cannot grant authority. |
+| Stale base, changed plan or conflicting integration | Recompute affected coverage and approvals. Re-run checks on the actual revision. | Previous success never covers unseen changes. |
+
+**Example.** In W01 the worker reports a successful upgrade, but the coordinator's I03 fixture shows a changed user file. Block W02. Preserve the fixture and report the exact mismatched bytes or hashes without exposing contents. After confirming the former worker is stopped, assign a correction limited to collision handling. Re-run I03, I06 and I08 and obtain independent review of the corrected change. If the same collision occurs again without progress, stop writes and investigate. Do not replay an installation against the real home.
 
 ## Implementation instructions
 

@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Specify [migration assignments and supervision](docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision) for all 16 packages, including independent checks, bounded retries and a read-only comparison. The [registry proposal](claude-home/model-registry.json) leaves active routing unchanged.
 - Document the [Codex architecture audit](docs/reports/20261215-codex-architecture-audit.md) and [migration plan](docs/superpowers/plans/20261215-codex-migration-plan.md) with per-skill decisions, acceptance scenarios and recovery procedures. Runtime migration is pending.
 - Record the [Spark and Codex routing evaluation](docs/reports/2026-12-15-spark-routing-evaluation.md), including read-only skill trials, independent code checks, web retrieval, Serena and Beads context restoration.
 - Record the [modular Codex workflow decision](docs/adr/ADR-006-modular-codex-workflows.md) and [audit of hooks, search and code navigation](docs/reports/2026-12-15-codex-hooks-and-tools.md). Runtime migration is pending.
