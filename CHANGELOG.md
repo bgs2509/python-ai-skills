@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Record the decision to retire GRACE 3 from the active skill collection. Implementation is pending. [ADR-005](docs/adr/ADR-005-retire-grace-3.md)
 - Add `--mode=glm` to vacancy and Git skills through the installed GLM Flash Codex profile. [Shared skill execution modes](claude-home/codex-qwen.md#skill-execution-modes)
 - Track worktrees assigned to a run and share verified branch, worktree, and integration evidence between the Git skills. [`git-finish`](Skills/git-and-sync/git-finish/SKILL.md) reconciles the run inventory, and [`git-branch`](Skills/git-and-sync/git-branch/SKILL.md) reports worktree ownership separately from the checkout and recognizes equivalent changes with different commit IDs. [Shared worktree procedure](claude-home/worktree-lifecycle.md)
 - Document the [implementation plan for Git branch and worktree cleanup](docs/superpowers/plans/20261209-git-worktree-lifecycle-plan.md).
