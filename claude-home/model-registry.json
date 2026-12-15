@@ -67,6 +67,90 @@
     }
   },
 
+  "routing_preview": {
+    "dispatch": false,
+    "entrypoints": ["do-feature", "do-autopilot", "do-multiagent"],
+    "legacy_entrypoints": {
+      "git-branch": ["maintenance", "branch-report"],
+      "git-commit": ["maintenance"],
+      "git-finish": ["maintenance"],
+      "v-audit": ["verification"],
+      "v-check-sources": ["collection", "discovery"],
+      "v-draft-reply": ["presentation", "reply-draft"],
+      "v-fetch-description": ["collection"],
+      "v-find-targets": ["collection"],
+      "v-handle-assessment": ["analysis"],
+      "v-intake": ["implementation", "discovery", "reply-draft"],
+      "v-prepare-final": ["presentation"],
+      "v-prepare-materials": ["presentation"],
+      "v-prepare-screening": ["presentation"],
+      "v-prepare-technical": ["presentation"],
+      "v-prioritize": ["analysis"],
+      "v-rebuild-html": ["maintenance"],
+      "v-record-sent": ["implementation"],
+      "v-refresh-analytics": ["maintenance"],
+      "v-research": ["collection"],
+      "v-review-questions": ["analysis"],
+      "v-review-round": ["analysis"],
+      "v-set-status": ["implementation"],
+      "v-transcribe": ["collection"],
+      "v-update": ["implementation"],
+      "v-update-all": ["coordination"]
+    },
+    "bindings": {
+      "lead": {"model_arg": "gpt-6.3-astra", "effort": "high"},
+      "diagnose": {"model_arg": "gpt-6.3-astra", "effort": "xhigh"},
+      "bounded": {"mode_ref": "balanced", "effort": "low"},
+      "build": {"mode_ref": "balanced"},
+      "complex": {"mode_ref": "balanced", "effort": "high"},
+      "collect": {"mode_ref": "fast"},
+      "extract": {"mode_ref": "local"},
+      "independent": {"model_arg": "gpt-6.2-astra", "effort": "high"},
+      "external": {"profile": "glm", "model_provider": "ZAI", "model_arg": "glm-5.3", "effort": "high"}
+    },
+    "review_order": {
+      "standard": ["independent", "external"]
+    },
+    "providers": {
+      "openai": {"locality": "cloud", "destination": "openai", "runners": ["codex"]},
+      "spark-qwen": {"locality": "local", "destination": "local", "runners": ["codex", "claude-spark-qwen38"]},
+      "ZAI": {"locality": "cloud", "destination": "ZAI", "runners": ["codex", "claude-glm"]},
+      "anthropic": {"locality": "cloud", "destination": "anthropic", "runners": ["claude"]}
+    },
+    "legacy_providers": {"openai": "openai", "zai": "ZAI", "local": "spark-qwen", "anthropic": "anthropic"},
+    "model_variants": {
+      "openai": {
+        "gpt-6-luna": {"efforts": ["low", "medium", "high", "xhigh"], "family": "gpt-6-luna", "source": "docs/reports/2026-12-15-spark-routing-evaluation.md#mixed-task-battery"},
+        "gpt-6.2-sol": {"efforts": ["low", "medium", "high", "xhigh"], "family": "gpt-6.2-sol", "source": "docs/reports/2026-12-15-spark-routing-evaluation.md#mixed-task-battery"},
+        "gpt-6.2-astra": {"efforts": ["low", "medium", "high", "xhigh"], "family": "gpt-6.2-astra", "source": "docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision"},
+        "gpt-6.3-astra": {"efforts": ["low", "medium", "high", "xhigh"], "family": "gpt-6.3-astra", "source": "docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision"}
+      },
+      "ZAI": {
+        "glm-5.3": {"efforts": ["high"], "family": "glm-5.3", "source": "docs/reports/2026-12-15-spark-routing-evaluation.md#narrow-extraction-and-review"},
+        "glm-5.3-flash": {"efforts": ["high"], "source": "docs/reports/2026-12-15-spark-routing-evaluation.md#narrow-extraction-and-review"}
+      }
+    },
+    "legacy_variant_refs": {"glm-5.3-high": "glm-5.3"},
+    "modes": {
+      "auto": {},
+      "economy": {"implementation": ["bounded"], "retrieval": ["collect", "bounded"]},
+      "quality": {"comprehension": ["lead"], "implementation": ["complex"], "analysis": ["lead"]},
+      "local-only": {"restrict_local": true, "default": ["extract"]}
+    },
+    "operations": {
+      "comprehension": ["complex", "lead"],
+      "planning": ["lead", "complex"],
+      "implementation": ["bounded", "build"],
+      "diagnosis": ["diagnose"],
+      "retrieval": ["collect", "bounded"],
+      "analysis": ["complex", "lead"]
+    },
+    "tools": {
+      "read-files": {"external": false},
+      "web-search": {"external": true, "destinations": ["exa", "parallel"]}
+    }
+  },
+
   "roles": {
     "planner": {
       "purpose": "Design, research, architecture, contracts, review. Quality outranks cost.",

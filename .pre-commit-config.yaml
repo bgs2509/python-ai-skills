@@ -76,6 +76,13 @@ repos:
         files: ^claude-home/scripts/
         pass_filenames: false
 
+      - id: routing-registry
+        name: routing preview registry and references
+        entry: python3 -B scripts/resolve_route.py validate
+        language: system
+        files: ^(claude-home/model-registry\.json|scripts/resolve_route\.py|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
       # Include contract-only edits and deletions of linked resources.
       - id: skill-contracts
         name: skill procedure contracts and dependencies

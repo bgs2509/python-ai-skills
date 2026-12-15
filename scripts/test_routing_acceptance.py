@@ -1,0 +1,1123 @@
+"""Offline W04 route decisions and registry-only pre-commit selection."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import test_skill_inventory
+
+safe_tmp_path = test_skill_inventory.safe_tmp_path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "resolve_route.py"
+REGISTRY = Path("claude-home/model-registry.json")
+CONFIG = ROOT / ".pre-commit-config.yaml"
+LEGACY_ENTRIES = (
+    "git-branch",
+    "git-commit",
+    "git-finish",
+    "v-audit",
+    "v-check-sources",
+    "v-draft-reply",
+    "v-fetch-description",
+    "v-find-targets",
+    "v-handle-assessment",
+    "v-intake",
+    "v-prepare-final",
+    "v-prepare-materials",
+    "v-prepare-screening",
+    "v-prepare-technical",
+    "v-prioritize",
+    "v-rebuild-html",
+    "v-record-sent",
+    "v-refresh-analytics",
+    "v-research",
+    "v-review-questions",
+    "v-review-round",
+    "v-set-status",
+    "v-transcribe",
+    "v-update",
+    "v-update-all",
+)
+SOL = "gpt-6.2-sol"
+LUNA = "gpt-6-luna"
+LEAD = "gpt-6.3-astra"
+REVIEWER = "gpt-6.2-astra"
+CATALOG = "synthetic-catalog-revision"
+
+
+@pytest.fixture
+def registry_file(safe_tmp_path):
+    path = safe_tmp_path / "policy.json"
+    shutil.copyfile(ROOT / REGISTRY, path)
+    return path
+
+
+def mutate(path, change):
+    registry = json.loads(path.read_bytes())
+    change(registry)
+    path.write_text(json.dumps(registry), encoding="utf-8")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def observed(model, effort, *, provider="openai", profile=None, family=None, **extra):
+    result = {
+        "provider": provider,
+        "model": model,
+        "effort": effort,
+        "catalog_revision": CATALOG,
+        "source": "fixture/observation",
+        "available": True,
+        **extra,
+    }
+    if profile:
+        result["profile"] = profile
+    if family:
+        result["identity"] = {
+            "family": family,
+            "kind": "served-model",
+            "source": "fixture/served-model",
+            "catalog_revision": result["catalog_revision"],
+        }
+    return result
+
+
+def local_catalog(*extra):
+    return {
+        "spark-qwen": {
+            "revision": CATALOG,
+            "source": "fixture/catalog",
+            "entries": [
+                {
+                    "slug": f"synthetic-qwen-{effort}",
+                    "default_reasoning_level": effort,
+                    "supported_reasoning_levels": [{"effort": effort}],
+                }
+                for effort in ("low", "medium", "high")
+            ]
+            + list(extra),
+        }
+    }
+
+
+def executor_observations():
+    return [
+        observed(LEAD, "high", family=LEAD),
+        observed(LEAD, "xhigh", family=LEAD),
+        observed(SOL, "low", family=SOL),
+        observed(SOL, "medium", family=SOL),
+        observed(SOL, "high", family=SOL),
+        observed(LUNA, "low", family=LUNA),
+        observed(LUNA, "medium", family=LUNA),
+        observed(REVIEWER, "high", family=REVIEWER),
+        observed(REVIEWER, "xhigh", family=REVIEWER),
+        observed("glm-5.3-flash", "high", provider="ZAI", profile="glm-flash"),
+        observed("glm-5.3", "high", provider="ZAI", profile="glm", family="glm-5.3"),
+        observed(
+            "synthetic-qwen-low", "low", provider="spark-qwen", profile="spark-qwen"
+        ),
+        observed(
+            "synthetic-qwen-medium",
+            "medium",
+            provider="spark-qwen",
+            profile="spark-qwen",
+        ),
+    ]
+
+
+def request(registry, *, entrypoint="do-feature", operation=None, **options):
+    if operation is None:
+        legacy = json.loads(registry.read_bytes())["routing_preview"][
+            "legacy_entrypoints"
+        ]
+        operation = legacy.get(entrypoint, ["planning"])[0]
+    return {
+        "policy_digest": digest(registry),
+        "entrypoint": entrypoint,
+        "operation": operation,
+        "session": {
+            **observed(SOL, "high", family=SOL),
+            "origin": "cloud",
+            "locality": "cloud",
+            "contained": False,
+        },
+        "scope": {
+            "operations": [operation],
+            "providers": ["openai", "spark-qwen", "ZAI"],
+            "tools": ["read-files", "web-search"],
+            "destinations": ["openai", "local", "ZAI", "exa"],
+            "data": ["public-query", "synthetic", "private"],
+        },
+        "observations": executor_observations(),
+        "catalogs": local_catalog(),
+        "catalog_revisions": {
+            provider: {"revision": CATALOG, "source": "fixture/active-catalog"}
+            for provider in ("openai", "ZAI", "spark-qwen")
+        },
+        **options,
+    }
+
+
+def cli(registry, *args, data=None, executable=SCRIPT):
+    return subprocess.run(
+        [sys.executable, "-B", str(executable), "--registry", str(registry), *args],
+        input=json.dumps(data) if data is not None else None,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        cwd=ROOT,
+    )
+
+
+def preview(registry, **options):
+    result = cli(registry, "preview", "-", data=request(registry, **options))
+    assert result.returncode == 0, result.stderr + result.stdout
+    report = json.loads(result.stdout)
+    assert report["launch_allowed"] is False
+    return report
+
+
+def selection(report):
+    assert report["status"] == "preview", report
+    return report["selection"]
+
+
+@pytest.mark.parametrize("entrypoint", LEGACY_ENTRIES)
+def test_r01_legacy_default(registry_file, entrypoint):
+    actual_entries = {
+        path.parent.name: json.loads(path.read_bytes())["operation"]
+        for path in (ROOT / "Skills").glob("*/*/contract.json")
+        if path.parent.name.startswith(("v-", "git-"))
+    }
+    assert actual_entries.keys() == set(LEGACY_ENTRIES)
+    assert (
+        request(registry_file, entrypoint=entrypoint)["operation"]
+        == actual_entries[entrypoint]
+    )
+    inherited = preview(registry_file, entrypoint=entrypoint)
+    explicit = preview(
+        registry_file, entrypoint=entrypoint, arguments=["--mode=default"]
+    )
+    assert inherited == explicit
+    assert (selection(inherited)["model"], selection(inherited)["effort"]) == (
+        SOL,
+        "high",
+    )
+    assert inherited["execution"] == "inline"
+
+
+@pytest.mark.parametrize("arguments", [["--report"], ["--report", "--mode=default"]])
+def test_r01_unavailable_inherited_session_cannot_delegate(registry_file, arguments):
+    options = request(registry_file, entrypoint="git-branch", operation="branch-report")
+    options["session"]["available"] = False
+    report = preview(registry_file, **(options | {"arguments": arguments}))
+    assert report["status"] == "hold"
+    assert report["selection"] is None
+    assert report["execution"] is None
+    assert "session" in report["reason"] and "unavailable" in report["reason"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "provider", "profile", "model", "effort"),
+    [
+        ("fast", "openai", None, LUNA, "low"),
+        ("balanced", "openai", None, SOL, "medium"),
+        ("local", "spark-qwen", "spark-qwen", "synthetic-qwen-medium", "medium"),
+        ("glm", "ZAI", "glm-flash", "glm-5.3-flash", "high"),
+    ],
+)
+def test_r02_explicit_modes(registry_file, mode, provider, profile, model, effort):
+    report = preview(registry_file, entrypoint="v-intake", arguments=[f"--mode={mode}"])
+    assert {
+        k: selection(report)[k] for k in ("provider", "profile", "model", "effort")
+    } == {
+        "provider": provider,
+        "profile": profile,
+        "model": model,
+        "effort": effort,
+    }
+    assert report["execution"] == "delegate"
+
+
+def test_inherited_session_validates_effective_effort(registry_file):
+    options = {"entrypoint": "git-branch", "operation": "branch-report"}
+    caller = request(registry_file)["session"]
+    invalid = preview(registry_file, **options, session=dict(caller, effort="invalid"))
+    assert invalid["status"] == "hold"
+    assert "observed effort" in invalid["reason"]
+    custom = dict(
+        caller,
+        model="synthetic-custom",
+        effort="medium",
+        supported_efforts=["low", "medium"],
+    )
+    assert (
+        selection(preview(registry_file, **options, session=custom))["effort"]
+        == "medium"
+    )
+    unknown = preview(
+        registry_file, **options, session=dict(custom, supported_efforts=[])
+    )
+    assert unknown["status"] == "hold"
+    assert "catalog" in unknown["reason"]
+
+
+def test_r03_effort_override_is_one_invocation(registry_file):
+    old = registry_file.read_bytes()
+    options = {"entrypoint": "git-branch"}
+    local = preview(
+        registry_file, **options, arguments=["--mode=local", "--effort=low"]
+    )
+    assert selection(local)["model"] == "synthetic-qwen-low"
+    fast_override = preview(
+        registry_file, **options, arguments=["--mode=fast", "--effort=medium"]
+    )
+    assert selection(fast_override)["effort"] == "medium"
+    balanced = ["--mode=balanced"]
+    match = preview(registry_file, **options, arguments=[*balanced, "--effort=high"])
+    assert match["execution"] == "inline"
+    assert (
+        selection(preview(registry_file, **options, arguments=balanced))["effort"]
+        == "medium"
+    )
+    assert registry_file.read_bytes() == old
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--mode"],
+        ["--mode="],
+        ["--mode=fast", "--mode=fast"],
+        ["--mode=bogus"],
+        ["--effort="],
+        ["--effort=high"],
+        ["--mode=default", "--effort=high"],
+        ["--mode=glm", "--effort=medium"],
+        ["--mode=auto"],
+        ["--planner=complex"],
+    ],
+)
+def test_r04_invalid_options_hold(registry_file, args):
+    report = preview(registry_file, entrypoint="v-intake", arguments=args)
+    assert report["status"] == "hold"
+    assert report["selection"] is None
+    assert report["reason"]
+
+
+def test_r05_retired_option_diagnostic(registry_file):
+    report = preview(registry_file, entrypoint="git-finish", arguments=["--spark-main"])
+    assert report["status"] == "hold"
+    assert report["reason"] == "Use --mode=local instead of --spark-main."
+    assert report["report_entrypoint"] == "git-finish"
+
+
+def test_r06_only_parse_invocation_arguments(registry_file):
+    forwarded = [
+        "--report",
+        "vacancy excerpt '--mode=unknown'",
+        "https://example.test/--mode=broken",
+        "--no-push",
+        "--keep-branch",
+        "--",
+        "--mode=embedded",
+        "--spark-main",
+    ]
+    report = preview(
+        registry_file, entrypoint="git-finish", arguments=["--mode=fast", *forwarded]
+    )
+    assert selection(report)["model"] == LUNA
+    assert report["forwarded_arguments"] == forwarded
+
+
+@pytest.mark.parametrize(
+    ("entrypoint", "operation"),
+    [
+        ("v-intake", "discovery"),
+        ("v-intake", "reply-draft"),
+        ("git-branch", "branch-report"),
+    ],
+)
+def test_r07_natural_intent_bounds_authority(registry_file, entrypoint, operation):
+    report = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        operation=operation,
+        intent={"operation": operation, "mode": "fast"},
+        project={"mode": "glm"},
+    )
+    assert selection(report)["model"] == LUNA
+    assert report["scope"]["operations"] == [operation]
+    conflict = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        operation=operation,
+        intent={"mode": "fast"},
+        arguments=["--mode=glm"],
+    )
+    assert conflict["status"] == "hold"
+    assert "conflict" in conflict["reason"].lower()
+
+
+def test_r07_report_switch_is_an_explicit_operation(registry_file):
+    report = preview(
+        registry_file,
+        entrypoint="git-branch",
+        arguments=["--report"],
+        scope={**request(registry_file)["scope"], "operations": ["branch-report"]},
+    )
+    assert report["status"] == "preview"
+    assert report["operation"] == "branch-report"
+    assert report["forwarded_arguments"] == ["--report"]
+    conflicting = preview(
+        registry_file,
+        entrypoint="git-branch",
+        arguments=["--report"],
+        intent={"operation": "maintenance"},
+    )
+    assert conflicting["status"] == "hold"
+    assert "conflict" in conflicting["reason"].lower()
+    invalid = preview(registry_file, entrypoint="git-branch", operation="invalid-op")
+    assert invalid["status"] == "hold"
+    assert "operation" in invalid["reason"].lower()
+
+
+def test_r08_defaults_and_escalation_stay_operation_scoped(registry_file):
+    expected = [
+        ("comprehension", SOL, "high"),
+        ("planning", LEAD, "high"),
+        ("implementation", SOL, "low"),
+        ("diagnosis", LEAD, "xhigh"),
+    ]
+    for operation, model, effort in expected:
+        report = preview(registry_file, operation=operation)
+        assert (selection(report)["model"], selection(report)["effort"]) == (
+            model,
+            effort,
+        )
+        assert report["reason"] and report["policy_digest"] == digest(registry_file)
+    options = {"operation": "implementation", "signals": ["failed-check"]}
+    blocked = preview(registry_file, **options)
+    assert blocked["status"] == "hold"
+    assert "diagnosis" in blocked["reason"]
+    scope = request(registry_file, **options)["scope"]
+    scope["operations"].append("diagnosis")
+    escalation = preview(registry_file, **options, scope=scope)
+    assert escalation["operation"] == "diagnosis"
+    assert selection(escalation)["effort"] == "xhigh"
+
+
+def review_context(*, contributors=None, attempts=(), **history):
+    revisions = {
+        "base_revision": "base-1",
+        "plan_revision": "plan-2",
+        "change_revision": "change-3",
+    }
+    if contributors is None:
+        contributors = [
+            {"role": "planner", **observed(SOL, "high", family=SOL)},
+            {"role": "coordinator", **observed(LEAD, "high", family=LEAD)},
+            {"role": "author", **observed(SOL, "low", family=SOL)},
+        ]
+    return {
+        **revisions,
+        "history": {
+            **revisions,
+            "complete": True,
+            "contributors": contributors,
+            **history,
+        },
+        "attempts": list(attempts),
+    }
+
+
+def test_r09_equal_natural_control_and_typed_review_effort(registry_file):
+    options = {"operation": "review", "review": review_context()}
+    typed = preview(registry_file, **options, arguments=["--reviewer-effort=xhigh"])
+    natural = preview(registry_file, **options, intent={"reviewer_effort": "xhigh"})
+    assert typed == natural
+    assert selection(typed)["effort"] == "xhigh"
+    report = preview(
+        registry_file, operation="planning", arguments=["--reviewer-effort=xhigh"]
+    )
+    assert selection(report)["effort"] == "high"
+
+
+def test_r10_no_substitution_for_pinned_executor(registry_file):
+    report = preview(
+        registry_file,
+        operation="retrieval",
+        arguments=["--mode=fast"],
+        required_tools=["web-search"],
+    )
+    assert report["status"] == "hold"
+    assert [item["binding"] for item in report["rejections"]] == ["fast"]
+    assert "web-search" in report["rejections"][0]["reason"]
+
+
+def test_r11_validate_bindings_efforts_catalog_and_launcher(registry_file):
+    duplicate = local_catalog()["spark-qwen"]["entries"][1]
+    report = preview(
+        registry_file,
+        entrypoint="git-branch",
+        arguments=["--mode=local"],
+        catalogs=local_catalog({**duplicate, "slug": "duplicate-medium"}),
+    )
+    assert report["status"] == "hold"
+    assert "ambiguous" in report["rejections"][0]["reason"]
+    unavailable = preview(
+        registry_file,
+        entrypoint="git-branch",
+        arguments=["--mode=glm"],
+        observations=[],
+    )
+    assert unavailable["status"] == "hold"
+    assert "availability" in unavailable["rejections"][0]["reason"]
+    mutate(
+        registry_file,
+        lambda registry: registry["skill_execution_modes"]["glm"].update(
+            effort="bogus"
+        ),
+    )
+    invalid = cli(registry_file, "validate")
+    assert invalid.returncode != 0
+    assert "glm" in invalid.stderr and "effort" in invalid.stderr
+
+
+@pytest.mark.parametrize("late_role", ["planner", "author"])
+def test_r12_material_planner_and_late_authorship_exclusions(registry_file, late_role):
+    options = {"operation": "review", "review": review_context()}
+    aliased = preview(registry_file, **options, arguments=["--reviewer=complex"])
+    assert aliased["status"] == "review_pending"
+    assert aliased["rejections"][0]["reason"] == "contributor identity"
+    late = options["review"]["history"]["contributors"]
+    late.append(
+        {
+            "role": late_role,
+            **observed(REVIEWER, "xhigh", profile="late-edit", family=REVIEWER),
+        }
+    )
+    result = preview(registry_file, **options)
+    assert selection(result)["model"] == "glm-5.3"
+    assert result["review"]["plan_revision"] == "plan-2"
+    assert REVIEWER in result["review"]["excluded_families"]
+
+    for mode in ("default", "balanced"):
+        report = preview(
+            registry_file,
+            operation="review",
+            review=review_context(),
+            arguments=[f"--mode={mode}"],
+        )
+        assert report["status"] == "review_pending"
+        assert report["rejections"][0]["reason"] == "contributor identity"
+
+
+def test_r12_legacy_provider_alias_is_same_identity_when_attested(registry_file):
+    review = review_context()
+    review["history"]["contributors"].append(
+        {
+            "role": "planner",
+            **observed(
+                "fable", "high", provider="ZAI", runner="claude-glm", family="glm-5.3"
+            ),
+        }
+    )
+    result = preview(
+        registry_file,
+        operation="review",
+        review=review,
+        arguments=["--reviewer=external"],
+    )
+    assert result["status"] == "review_pending"
+    assert result["rejections"][0]["reason"] == "contributor identity"
+    review["history"]["contributors"][-1]["identity"]["kind"] = "configuration-alias"
+    result = preview(
+        registry_file,
+        operation="review",
+        review=review,
+        arguments=["--reviewer=external"],
+    )
+    assert result["status"] == "review_pending"
+    assert "Contributor identity is unverified" in result["reason"]
+
+
+def test_r13_retry_exhausted_stale_unknown_or_negative_review(registry_file):
+    failed = {"outcome": "unavailable", **observed(REVIEWER, "high", family=REVIEWER)}
+    review = review_context(attempts=[failed])
+    review["history"]["contributors"].append(
+        {
+            "role": "planner",
+            **observed(
+                "fable", "high", provider="ZAI", runner="claude-glm", family="glm-5.3"
+            ),
+        }
+    )
+    result = preview(registry_file, operation="review", review=review)
+    assert result["status"] == "review_pending"
+    assert [row["reason"] for row in result["rejections"]] == [
+        "attempted identity",
+        "contributor identity",
+    ]
+    for field in ("base_revision", "plan_revision", "change_revision"):
+        stale = preview(
+            registry_file, operation="review", review=review_context(**{field: "stale"})
+        )
+        assert stale["status"] == "review_pending"
+        assert "revision" in stale["reason"]
+    unknown = review_context()
+    del unknown["history"]["contributors"][0]["identity"]
+    assert (
+        preview(registry_file, operation="review", review=unknown)["status"]
+        == "review_pending"
+    )
+    negative = review_context(attempts=[{**failed, "outcome": "negative"}])
+    assert (
+        "negative"
+        in preview(registry_file, operation="review", review=negative)["reason"]
+    )
+
+
+def test_r13_catalog_refresh_requires_new_identity_evidence(registry_file):
+    options = request(registry_file, operation="review", review=review_context())
+    options["catalog_revisions"]["openai"]["revision"] = "refreshed-catalog"
+    options["scope"]["providers"] = ["openai"]
+    result = preview(registry_file, **options)
+    assert result["status"] == "review_pending"
+    assert "catalog revision" in result["rejections"][0]["reason"]
+    refreshed = [row for row in options["observations"] if row["model"] == REVIEWER]
+    for row in refreshed:
+        row["catalog_revision"] = "refreshed-catalog"
+        row["identity"]["catalog_revision"] = CATALOG
+    stale_identity = preview(registry_file, **options)
+    assert stale_identity["status"] == "review_pending"
+    assert "identity" in stale_identity["rejections"][0]["reason"].lower()
+
+    for row in refreshed:
+        row["identity"]["catalog_revision"] = "refreshed-catalog"
+    report = preview(registry_file, **options)
+    assert selection(report)["model"] == REVIEWER
+    assert selection(report)["identity"]["catalog_revision"] == "refreshed-catalog"
+    assert SOL in report["review"]["excluded_families"]
+
+
+def test_r13_unknown_review_material_cannot_bypass_author_history(registry_file):
+    review = review_context()
+    review["history"]["contributors"].pop()
+    review["reviewed_material"] = "unknown"
+    result = preview(registry_file, operation="review", review=review)
+    assert result["status"] == "review_pending"
+    assert "review material" in result["reason"]
+
+    review["reviewed_material"] = "plan"
+    mixed = preview(registry_file, operation="review", review=review)
+    assert mixed["status"] == "review_pending"
+    assert "change revision" in mixed["reason"]
+    del review["change_revision"]
+    del review["history"]["change_revision"]
+    assert (
+        selection(preview(registry_file, operation="review", review=review))["model"]
+        == REVIEWER
+    )
+
+
+def local_session():
+    return {
+        **observed(
+            "synthetic-qwen-medium",
+            "medium",
+            provider="spark-qwen",
+            profile="spark-qwen",
+        ),
+        "origin": "local",
+        "locality": "local",
+        "contained": True,
+    }
+
+
+def test_r14_strict_local_holds_cloud_ingress_external_tools_and_missing_executor(
+    registry_file,
+):
+    mode = {"arguments": ["--mode=local-only"]}
+    cloud = preview(registry_file, **mode)
+    assert cloud["status"] == "hold"
+    assert "locally initiated" in cloud["reason"]
+    local = preview(registry_file, **mode, session=local_session())
+    assert selection(local)["provider"] == "spark-qwen"
+    assert local["execution"] == "inline"
+    assert local["external_telemetry"] is False
+    assert local["remote_verification"] is False
+    assert local["permitted_tools"] == []
+    assert local["scope"]["providers"] == ["spark-qwen"]
+    assert local["scope"]["destinations"] == ["local"]
+    for options in (
+        {"required_tools": ["web-search"]},
+        {"arguments": ["--mode=local-only", "--planner=lead"]},
+    ):
+        blocked = preview(registry_file, session=local_session(), **(mode | options))
+        assert blocked["status"] == "hold"
+    malformed_scope = dict(request(registry_file)["scope"], local_only="true")
+    malformed = preview(registry_file, scope=malformed_scope)
+    assert malformed["status"] == "hold"
+    assert "boolean" in malformed["reason"]
+    other_session = dict(local_session(), model="different-model")
+    unavailable = preview(registry_file, **mode, session=other_session, observations=[])
+    assert unavailable["status"] == "hold"
+    candidate = observed(
+        "synthetic-qwen-medium", "medium", provider="spark-qwen", profile="spark-qwen"
+    )
+    uncontained = preview(
+        registry_file, **mode, session=other_session, observations=[candidate]
+    )
+    assert "containment" in uncontained["reason"]
+    contained = preview(
+        registry_file,
+        **mode,
+        session=other_session,
+        observations=[dict(candidate, contained=True, locality="local")],
+    )
+    assert selection(contained)["provider"] == "spark-qwen"
+    assert contained["execution"] == "delegate"
+
+
+def search_evidence(status):
+    return {
+        "web-search": {
+            "status": status,
+            "source": "fixture/tool-observation",
+            "locality": "external",
+            "destination": "exa",
+        }
+    }
+
+
+def test_r15_public_lookup_reports_only_authorized_public_data(registry_file):
+    report = preview(
+        registry_file,
+        operation="retrieval",
+        required_tools=["web-search"],
+        input_data=["public-query"],
+        observations=[observed(LUNA, "low", tools=search_evidence("working"))],
+    )
+    assert selection(report)["model"] == LUNA
+    assert report["data"] == ["public-query"]
+    assert report["permitted_tools"] == ["web-search"]
+    assert report["tool_evidence"]["web-search"]["destination"] == "exa"
+    held = preview(
+        registry_file,
+        operation="retrieval",
+        required_tools=["web-search"],
+        input_data=["public-query", "private"],
+        observations=[observed(LUNA, "low", tools=search_evidence("working"))],
+    )
+    assert held["status"] == "hold"
+
+
+@pytest.mark.parametrize("reported_destination", ["exa", "unknown-search", None])
+def test_r15_external_tool_destination_requires_explicit_permission(
+    registry_file, reported_destination
+):
+    options = request(
+        registry_file,
+        operation="retrieval",
+        arguments=["--mode=local"],
+        session=local_session(),
+        required_tools=["web-search"],
+        input_data=["public-query"],
+    )
+    tools = search_evidence("working")
+    tools["web-search"]["destination"] = reported_destination
+    options["session"]["tools"] = tools
+    scope = options["scope"]
+    scope["providers"] = ["spark-qwen"]
+    scope["destinations"] = ["local"]
+    blocked = preview(registry_file, **options)
+    assert blocked["status"] == "hold"
+    assert "destination" in blocked["rejections"][0]["reason"].lower()
+    assert blocked["permitted_tools"] == []
+
+    scope["destinations"].append(reported_destination or "exa")
+    permitted = preview(registry_file, **options)
+    if reported_destination == "exa":
+        assert selection(permitted)["provider"] == "spark-qwen"
+        assert permitted["data_destination"] == "local"
+        assert permitted["tool_evidence"]["web-search"]["destination"] == "exa"
+    else:
+        assert permitted["status"] == "hold"
+
+
+def test_r16_advertised_search_is_insufficient(registry_file):
+    observations = [
+        observed(LUNA, "low", tools=search_evidence("advertised")),
+        observed(SOL, "low", tools=search_evidence("working")),
+    ]
+    report = preview(
+        registry_file,
+        operation="retrieval",
+        required_tools=["web-search"],
+        observations=observations,
+    )
+    assert selection(report)["model"] == SOL
+    assert report["tool_evidence"]["web-search"]["source"] == "fixture/tool-observation"
+    assert report["retrieval_verified"] is False
+    incomplete = preview(
+        registry_file,
+        operation="retrieval",
+        required_tools=["web-search"],
+        observations=observations[:1],
+    )
+    assert incomplete["status"] == "hold"
+    assert incomplete["retrieval_verified"] is False
+
+
+def test_r17_contradiction_broadens_retrieval_escalates_analysis(registry_file):
+    options = {"signals": ["stale-result", "contradictory-sources", "throttled-index"]}
+    collect = preview(
+        registry_file,
+        operation="retrieval",
+        required_tools=["web-search"],
+        observations=[observed(LUNA, "low", tools=search_evidence("working"))],
+        **options,
+    )
+    assert collect["follow_up"] == [
+        "alternate-queries",
+        "alternate-index",
+        "open-primary-sources",
+        "analysis",
+    ]
+    assert collect["gaps"] == options["signals"]
+    synthesize = preview(registry_file, operation="analysis", **options)
+    assert selection(synthesize)["effort"] == "xhigh"
+
+
+def test_project_mode_operation_preference_and_explicit_priority(registry_file):
+    project = {"mode": "economy", "operations": {"planning": {"binding": "complex"}}}
+    preferred = preview(registry_file, project=project, arguments=["--mode=quality"])
+    assert selection(preferred)["model"] == SOL
+    controlled = preview(
+        registry_file,
+        project=project,
+        arguments=["--mode=quality", "--planner=lead"],
+    )
+    assert selection(controlled)["model"] == LEAD
+    auto_impl = preview(
+        registry_file, operation="implementation", arguments=["--mode=economy"]
+    )
+    quality_impl = preview(
+        registry_file, operation="implementation", arguments=["--mode=quality"]
+    )
+    assert selection(auto_impl)["effort"] == "low"
+    assert selection(quality_impl)["effort"] == "high"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "status"),
+    [
+        ([], "preview"),
+        (["--mode=local-only"], "hold"),
+        (["--mode"], "hold"),
+    ],
+)
+def test_preview_is_offline_and_uses_only_declared_metadata(
+    registry_file,
+    safe_tmp_path,
+    monkeypatch,
+    capsys,
+    arguments,
+    status,
+):
+    import socket
+
+    import resolve_route
+
+    request_path = safe_tmp_path / "request.json"
+    request_path.write_text(
+        json.dumps(request(registry_file, arguments=arguments)), encoding="utf-8"
+    )
+    read_bytes = Path.read_bytes
+    observed_reads = []
+
+    def audited_read(path):
+        observed_reads.append(path)
+        assert path in {registry_file, request_path}
+        return read_bytes(path)
+
+    def unexpected_effect(*args, **kwargs):
+        pytest.fail(
+            "The preview attempted to start a subprocess, open a socket or write a file"
+        )
+
+    monkeypatch.setattr(Path, "read_bytes", audited_read)
+    monkeypatch.setattr(Path, "write_text", unexpected_effect)
+    monkeypatch.setattr(subprocess, "Popen", unexpected_effect)
+    monkeypatch.setattr(socket, "socket", unexpected_effect)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(SCRIPT), "--registry", str(registry_file), "preview", str(request_path)],
+    )
+    assert resolve_route.main() == 0
+    assert observed_reads == [registry_file, request_path]
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == status
+    assert report["launch_allowed"] is False
+
+
+def test_product_preview_does_not_consume_temporary_migration_assignments(
+    registry_file,
+):
+    baseline = selection(preview(registry_file))
+    mutate(
+        registry_file,
+        lambda registry: registry["_migration_plan"]["bindings"].update(
+            lead={"mode_ref": "fast"}
+        ),
+    )
+    assert selection(preview(registry_file)) == baseline
+    mutate(
+        registry_file,
+        lambda registry: registry["_migration_plan"]["bindings"].update(
+            lead={"mode_ref": "bad-migration-ref"}
+        ),
+    )
+    validation = cli(registry_file, "validate")
+    assert validation.returncode == 2
+    assert "bad-migration-ref" in validation.stderr
+    assert selection(preview(registry_file)) == baseline
+
+
+def test_stale_policy_pin_holds_without_launch(registry_file):
+    stale = digest(registry_file)
+    mutate(registry_file, lambda registry: registry.update(updated="synthetic-update"))
+    report = preview(registry_file, policy_digest=stale)
+    assert report["status"] == "hold"
+    assert report["policy_digest"] == digest(registry_file)
+    assert "policy" in report["reason"]
+
+
+@pytest.mark.parametrize("entrypoint", ["do-feature", "do-autopilot", "do-multiagent"])
+@pytest.mark.parametrize(
+    ("args", "risk", "evidence"),
+    [
+        ([], "low", "strong"),
+        (["--ask"], "low", "strong"),
+        (["--auto-approve"], "high", "strong"),
+        (["--auto-approve"], "medium", "weak"),
+    ],
+)
+def test_r29_approval_parity(registry_file, entrypoint, args, risk, evidence):
+    approval = {
+        "gate": "plan",
+        "risk": risk,
+        "evidence": evidence,
+        "evidence_ref": "fixture:1",
+        "revision": "plan-2",
+        "opt_in": {"kind": "memory", "source": "fixture:opt-in"}
+        if args == ["--ask"]
+        else None,
+    }
+    report = preview(
+        registry_file, entrypoint=entrypoint, arguments=args, approval=approval
+    )
+    assert report["status"] == "hold"
+    assert report["approval"]["decision"] == "interactive"
+    assert report["selection"] is None
+
+
+def test_r30_approval_applies_only_to_evaluated_gate(registry_file):
+    approval = {
+        "gate": "plan",
+        "risk": "medium",
+        "evidence": "strong",
+        "evidence_ref": "fixture:1",
+        "revision": "plan-2",
+        "pending": ["deviation", "destructive"],
+    }
+    options = {"arguments": ["--auto-approve"]}
+    result = preview(registry_file, approval=approval, **options)
+    assert result["approval"] == {
+        "decision": "auto-approve",
+        "gate": "plan",
+        "risk": "medium",
+        "evidence": "strong",
+        "evidence_ref": "fixture:1",
+        "revision": "plan-2",
+        "source": "--auto-approve",
+        "pending": ["deviation", "destructive"],
+    }
+    weak_low = preview(
+        registry_file, approval=dict(approval, risk="low", evidence="weak"), **options
+    )
+    assert weak_low["approval"]["record_open_questions"] is True
+    deviation = dict(approval, gate="deviation", revision="plan-3", evidence="weak")
+    destructive = dict(approval, gate="destructive", revision="change-4")
+    for gate in (deviation, destructive):
+        result = preview(registry_file, approval=gate, **options)
+        assert result["status"] == "hold"
+        assert result["approval"]["decision"] == "interactive"
+        assert result["approval"]["revision"] == gate["revision"]
+
+
+@pytest.mark.parametrize("kind", ["memory", "orchestrator"])
+@pytest.mark.parametrize("entrypoint", ["do-feature", "do-autopilot", "do-multiagent"])
+def test_r30_standing_opt_in_requires_exact_gate_and_revision(
+    registry_file, kind, entrypoint
+):
+    approval = {
+        "gate": "plan",
+        "revision": "current",
+        "risk": "low",
+        "evidence": "strong",
+        "evidence_ref": "fixture",
+    }
+    for scope in (
+        {"gate": "design", "revision": "current"},
+        {"gate": "plan", "revision": "previous"},
+        {"gate": "design", "revision": "previous"},
+        {},
+    ):
+        opt_in = {"kind": kind, "source": "fixture/opt-in", "scope": scope}
+        candidate = dict(approval, opt_in=opt_in)
+        blocked = preview(registry_file, entrypoint=entrypoint, approval=candidate)
+        assert blocked["status"] == "hold"
+        assert blocked["approval"]["decision"] == "interactive"
+        explicit = preview(
+            registry_file,
+            entrypoint=entrypoint,
+            approval=candidate,
+            arguments=["--auto-approve"],
+        )
+        assert explicit["status"] == "preview"
+        assert explicit["approval"]["decision"] == "auto-approve"
+        assert explicit["approval"]["source"] == "--auto-approve"
+
+    exact = {
+        "kind": kind,
+        "source": "fixture/opt-in",
+        "scope": {"gate": "plan", "revision": "current"},
+    }
+    allowed = preview(
+        registry_file, entrypoint=entrypoint, approval=dict(approval, opt_in=exact)
+    )
+    assert allowed["approval"]["decision"] == "auto-approve"
+    assert allowed["approval"]["source"] == "fixture/opt-in"
+    ask = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        approval=dict(approval, opt_in=exact),
+        arguments=["--ask"],
+    )
+    assert ask["status"] == "hold"
+    assert ask["approval"]["decision"] == "interactive"
+    conflict = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        approval=dict(approval, opt_in=exact),
+        arguments=["--auto-approve", "--ask"],
+    )
+    assert conflict["status"] == "hold"
+    assert "Conflicting explicit approval options" in conflict["reason"]
+    unknown = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        approval=dict(approval, opt_in=exact | {"kind": "unknown"}),
+    )
+    assert unknown["status"] == "hold"
+
+
+@pytest.fixture
+def staged_registry(safe_tmp_path):
+    root = safe_tmp_path / "staged"
+    root.mkdir()
+    home = safe_tmp_path / "home"
+    home.mkdir()
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "PRE_COMMIT_HOME": str(safe_tmp_path / "pre-commit-cache"),
+    }
+
+    def run(*command):
+        return subprocess.run(
+            command, cwd=root, env=env, text=True, capture_output=True, timeout=45
+        )
+
+    assert run("git", "init", "--quiet", "--template=").returncode == 0
+    for target in (
+        REGISTRY,
+        Path("scripts/resolve_route.py"),
+        Path(".pre-commit-config.yaml"),
+    ):
+        (root / target).parent.mkdir(parents=True, exist_ok=True)
+        if (ROOT / target).is_file():
+            shutil.copyfile(ROOT / target, root / target)
+    assert run("git", "add", ".").returncode == 0
+    initial = run(
+        "git",
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture baseline",
+    )
+    assert initial.returncode == 0, initial.stderr
+    return root, run
+
+
+@pytest.mark.parametrize(
+    ("case", "diagnostic"),
+    [
+        ("valid", None),
+        ("missing-reference", "missing-binding"),
+        ("legacy-role-reference", "missing-legacy-model"),
+        ("planner-alias", "no independent reviewer"),
+    ],
+)
+def test_registry_only_pre_commit_selects_real_gate(staged_registry, case, diagnostic):
+    pre_commit = shutil.which("pre-commit")
+    if pre_commit is None:
+        pytest.skip(
+            "pre-commit is required to exercise the staged registry path filter"
+        )
+    root, run = staged_registry
+
+    def change(registry):
+        if case == "missing-reference":
+            registry["routing_preview"]["bindings"]["complex"]["mode_ref"] = (
+                "missing-binding"
+            )
+        elif case == "legacy-role-reference":
+            registry["roles"]["reviewer"]["models"] = ["missing-legacy-model"]
+        elif case == "planner-alias":
+            registry["routing_preview"]["bindings"]["independent"] = {
+                "mode_ref": "balanced",
+                "effort": "high",
+            }
+            registry["routing_preview"]["bindings"]["external"] = {
+                "mode_ref": "balanced",
+                "effort": "low",
+            }
+        else:
+            registry["updated"] = "synthetic-registry-only-update"
+
+    mutate(root / REGISTRY, change)
+    assert run("git", "add", str(REGISTRY)).returncode == 0
+    assert run("git", "status", "--porcelain=v1").stdout.splitlines() == [
+        f"M  {REGISTRY}"
+    ]
+    gate = run(pre_commit, "run", "routing-registry")
+    assert gate.returncode == int(diagnostic is not None), gate.stdout + gate.stderr
+    assert (diagnostic or "Passed") in gate.stdout

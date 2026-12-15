@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Preview [operation routing](claude-home/codex-qwen.md#read-only-route-preview) against a pinned registry with legacy invocation compatibility, scoped model choices, explicit external tool destinations and independent review exclusions backed by catalog revisions. Give explicit approval flags priority over scoped standing opt-in. Validate registry-only changes through the staged gate. Preview results carry no launch authority.
 - Define and validate the [procedure contracts](docs/skill-contracts.md) for all 71 public skills. Preserve native discovery metadata and report declared dependencies, permitted callers, and remaining compatibility references.
 - Verify the audited skill names and source paths, characterize the legacy instruction collision in a disposable profile, and compare the tests collected by `make test` with independent discovery using `make test-collection`.
 - Specify [migration assignments and supervision](docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision) for all 16 packages, including independent checks, bounded retries and a read-only comparison. The [registry proposal](claude-home/model-registry.json) leaves active routing unchanged.

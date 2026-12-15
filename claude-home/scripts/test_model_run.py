@@ -794,6 +794,22 @@ def test_role_timeout_must_be_a_json_positive_integer(bad, env):
     assert "timeout_seconds" in result.stderr
 
 
+def test_preview_policy_stays_out_of_the_legacy_role_runner(env):
+    data = registry(
+        {"legacy": model("printf 'LEGACY ROLE\\n'"), "other": model("printf 'WRONG ROUTE\\n'")},
+        {"reviewer": {"models": ["legacy"]}},
+    )
+    data["routing_preview"] = {"dispatch": False, "review_order": {"standard": ["other"]}}
+    data["_migration_plan"] = {"dispatch": False, "review_order": {"standard": ["other"]}}
+    write_registry(env, data)
+
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]))
+
+    assert result.returncode == 0, result.stderr
+    assert env["out"].read_text().strip() == "LEGACY ROLE"
+    assert [row["model"] for row in journal_lines(env)] == ["legacy"]
+
+
 def test_reference_only_role_is_refused(env):
     write_registry(
         env,

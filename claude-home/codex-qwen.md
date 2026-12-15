@@ -33,6 +33,49 @@ Follow this procedure at the entry point of every `v-*` and `git-*` skill. An ex
 2. Before taking over, confirm the prior executor has stopped. Inspect the worktree and establish which writes, commits or external operations completed. For `git-finish`, check the remote if the push may have started. Keep verified work and resume only the outstanding authorized actions. If the previous executor's termination or a side effect is uncertain, report the exact blocker and verify it before any action could repeat it.
 3. Handle a missing source using the skill's source-coverage rules. A validation error stops at the invocation boundary. Continue to apply all handoff, approval and verification gates after recovery.
 
+## Read-only route preview
+
+Run the preview from an isolated checkout with synthetic or authorized metadata. Select an explicit registry file with `--registry` and pin its SHA-256 digest from a separately verified release. `validate` checks registry coverage and references. `preview` compares the supplied digest with the exact bytes it reads. A changed policy requires a fresh preview under a newly verified pin. The installed skill procedures above remain the active entry points. The `routing_preview` policy and `_migration_plan` dispatch settings remain inactive.
+
+```bash
+policy_digest=$(python3 -B scripts/resolve_route.py validate |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["policy_digest"])')
+python3 -B scripts/resolve_route.py preview - <<EOF
+{
+  "policy_digest": "$policy_digest",
+  "entrypoint": "git-branch",
+  "operation": "branch-report",
+  "arguments": ["--report"],
+  "session": {
+    "provider": "openai", "model": "gpt-6.2-sol", "effort": "high",
+    "origin": "cloud", "locality": "cloud", "contained": false,
+    "available": true, "source": "fixture/observation",
+    "catalog_revision": "fixture-catalog"
+  },
+  "scope": {
+    "operations": ["branch-report"], "providers": ["openai"],
+    "tools": [], "destinations": ["openai"], "data": []
+  }
+}
+EOF
+```
+
+### Request metadata
+
+- The caller supplies the authorized `scope` before selecting a candidate. Include the operation, permitted providers, tool names, data destinations and data classes. Optional `paths` name the authorized paths. Put any stricter inherited locality in `scope.local_only` as a boolean. Private input to a cloud destination also needs an explicit `scope.data_by_destination` entry for that destination. A request to an external tool can carry only the `public-query` data class. Keep the actual query, source records and private correspondence outside the preview metadata.
+- Put real invocation tokens in `arguments`. The `--` token ends option parsing. The preview forwards the remaining skill arguments in order. For natural-language requests the calling workflow interprets only the user's instruction and supplies an `intent` object with the corresponding fields, such as `{"operation": "discovery", "mode": "fast"}`. Conflicting typed and natural-language values return a hold. `--operation=branch-report` and a branch report requested in natural language select the same operation. The existing `git-branch --report` also selects that operation.
+- Omitted legacy mode and `--mode=default` preserve the session settings. An unavailable calling session produces a hold even when another executor offers matching settings. The five existing modes remain available on Git and vacancy entry points. The development preview also accepts `auto`, `economy`, `quality` and `local-only`. `--planner`, `--coder` and `--reviewer` pin a binding for planning, implementation and review respectively. Their effort overrides apply only to the same operation. Use the same keys with underscores in `intent`. `project.mode` and `project.operations.<operation>` supply a preference for a mode or binding and an optional effort. A pinned selection that fails an eligibility check produces a hold. Authorized reserves use the same eligibility checks.
+- Supply effective session coordinates and scoped executor `observations`. Each observation identifies the provider, runner when it differs from Codex, profile when used, model, effort, availability, catalog revision and an evidence reference. A custom inherited model carries `supported_efforts` from its observed catalog. An inherited model with no applicable effort uses `effort: null` and `effort_state: "not-applicable"`. For an effort-specific local profile, supply `catalogs.<profile>` with a revision, source and advertised entries. An eligible entry advertises the same supported effort and default reasoning level as the request. Its availability observation uses that catalog revision.
+- List the necessary tools in `required_tools` and the selected payload classes in `input_data`. The input classes are `public-query`, `synthetic` and `private`. A tool observation contains its working status, locality and source reference. An external tool also supplies its observed service in `destination`. For example, an Exa search uses `destination: "exa"` and requires `"exa"` in `scope.destinations`. The preview checks the service against the registry and reports it in the tool evidence for the selected route and eligible reserves. Successful search evidence for a particular operation belongs to execution. Use `signals` to identify a failed check, broken assumption or retrieval gaps already observed. Diagnosis must be within scope. When retrieval evidence is stale, contradictory or throttled, the preview retains the gaps and identifies follow-up evidence collection.
+
+### Review, locality and approvals
+
+- Supply the authoritative `review` current base and plan revisions and, for review of changes, the current change revision. A plan-only review declares `reviewed_material: "plan"`. The history repeats the applicable revisions and declares completeness across the coordinator, every material planner and, for changes, every author. Include aliases, inline contributions, late changes and contributions across retries. Each contributor and prior reviewer attempt carries its actual observed identity. An identity attestation names the canonical family, attestation kind, source and its own `identity.catalog_revision`, which must match the revision of the corresponding observation. Model, profile and effort spellings remain selection coordinates. Supply `review.attempts` as an empty array for the first review and include later attempts when resuming. A prospective reviewer's observation and attestation must match the current revision in `catalog_revisions.<provider>`. Historical contributor evidence retains its original observed revision. Unverified identities, stale history and an exhausted independent set leave review pending. A negative independent verdict requires investigation before continuation.
+- Strict locality requires a locally initiated and contained calling path. The selected executor also needs local containment evidence. External tools, telemetry, remote verification and cloud destinations are outside the strict preview. A cloud caller receives a hold at the metadata boundary. Local catalog names identify launch settings. Attestation of the weights that served a request requires separate evidence.
+- The caller supplies each `approval` gate's revision, risk, evidence classification and evidence reference. An explicit approval flag takes precedence over standing opt-in. `--ask` requires interaction, and `--auto-approve` may qualify a gate under the workflow's existing matrix. Without an explicit flag, auto-approval requires verified standing opt-in and a passing matrix. A standing opt-in supplies a source, `kind: "memory"` or `kind: "orchestrator"`, and an `opt_in.scope` with the exact `gate` and `revision` under evaluation. Evaluate deviations on their new evidence and retain separate destructive confirmations. [Approval matrix](../Skills/development-workflows/do-feature/SKILL.md#auto-approve-precondition--risk--evidence-matrix)
+
+The JSON result reports the requested and proposed selection, reason, policy digest, scope, fallback conditions and rejections. An eligible route yields `preview`. An unresolved constraint yields `hold` or `review_pending`. Each result carries `launch_allowed: false`. A malformed policy or invalid JSON exits with a validation error. Run `python3 -m pytest scripts/test_routing_acceptance.py -q` for the offline acceptance scenarios.
+
 ## Background delegation
 
 Use the shared launch procedure for an explicitly eligible mechanical step in a skill or for public web lookup below. The skill's own instructions define the eligible inputs and output. Keep audits, substantive reviews, research analysis, planning, and other work requiring deep reasoning in the calling workflow. The calling agent owns decisions, approvals, and final verification.
