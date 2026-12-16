@@ -14,6 +14,7 @@ argument-hint: "[--check to diagnose only, never push] [--yes to skip the confir
 # /beads-sync — Verify & Sync Beads/Dolt to Remote
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+Resolve the [store inspector](lib/store.py) from this skill's real source.
 
 > Diagnose the beads/Dolt sync state, report drift, and push to the remote on
 > confirmation. The authoritative manual gate when git hooks may not have fired.
@@ -34,16 +35,20 @@ that a hook fired — it checks and synchronizes explicitly, idempotently.
 
 ## Phase 1: Collect diagnostics (READ-ONLY)
 
-Run from the repository root. Do NOT mutate anything in this phase. Run in parallel:
+Use the exact authorized repository root. Run `python3 -B "$store_inspector" "$checkout_root"`.
+The inspector uses read-only `bd where`, `bd dolt show`, `bd dolt status` and
+`bd dolt remote list`. Confirm the actual Beads store, supported Dolt engine,
+database and configured remote. For an explicitly approved store redirect, pass
+its physical directory with `--store`. A missing store, unrecognized mode,
+unreachable engine or unresolved remote stops sync. Report what was observed and
+what remains unknown. Diagnosis leaves issue data, storage configuration and Git
+state unchanged. Within the same verified repository, inspect hook wiring:
 
-1. `bd dolt status` — Dolt engine status (embedded vs server, reachable).
-2. `bd dolt show` — database name, configured **remotes**, connection status.
-3. `git config core.hooksPath` (fallback: `git rev-parse --git-path hooks`) — the
-   **active** hooks directory git actually uses.
-4. List the active hooks directory and check whether `pre-push`, `post-merge`,
+1. `git rev-parse --path-format=absolute --git-path hooks` — the active hooks directory.
+2. List the active hooks directory and check whether `pre-push`, `post-merge`,
    `prepare-commit-msg` contain the marker `BEGIN BEADS INTEGRATION`
    (e.g. `grep -l "BEGIN BEADS INTEGRATION" <activeHooksDir>/* 2>/dev/null`).
-5. List `.beads/hooks/` and check the same marker there (the beads-managed source).
+3. Check `hooks/` in the verified Beads store for the same marker (the Beads-managed source).
 
 ### Embedded-mode constraint (IMPORTANT)
 
@@ -60,8 +65,9 @@ Assess and present, with no mutations yet:
 
 1. **Engine** — up / embedded / unreachable (Fail-Fast: if unreachable, stop and
    report; nothing else is meaningful).
-2. **Remote** — is a Dolt remote configured? If **none**, Fail-Fast: there is
-   nothing to push to; report and stop with the `bd dolt remote add` hint.
+2. **Remote** — show each configured Dolt remote's name and sanitized destination. The
+   report's URL digest detects destination changes. With no configured remote, report the
+   hold and give the `bd dolt remote add` hint. Select a remote explicitly when multiple exist.
 3. **Hook wiring** — compare active hooks dir vs `.beads/hooks/`:
    - If the active `pre-push`/`post-merge`/`prepare-commit-msg` lack the
      `BEGIN BEADS INTEGRATION` marker → **WARN**: beads git-hook integration is
@@ -69,7 +75,9 @@ Assess and present, with no mutations yet:
      not fire. State that `/beads-sync` must be run manually, and point to the
      follow-up issue for fixing the wiring (do NOT fix it here).
 4. **Sync intent** — what the sync step will do: `bd dolt commit` (flush any
-   pending working-set changes) then `bd dolt push` to the named remote.
+   pending working-set changes) then `bd dolt push --no-adopt --remote <name>` to
+   the configured destination. Use Beads evidence for the issue-store outcome, independent
+   of any Git commit, push or hook result.
 
 Report format (no tables — terminal/Telegram friendly):
 
@@ -78,7 +86,7 @@ Report format (no tables — terminal/Telegram friendly):
 
 Engine:   embedded (reachable)
 Database: <name>
-Remote:   <name> → <url>
+Remote:   <name> → <sanitized destination>
 
 Hook wiring:
   active hooksPath: <path>
@@ -87,7 +95,7 @@ Hook wiring:
 
 Plan on confirm:
   1) bd dolt commit   (flush pending issue changes into a Dolt commit)
-  2) bd dolt push     (push to <remote>)
+  2) bd dolt push --no-adopt --remote <name>
 ```
 
 If `--check` was passed → **stop here**. Print the report and exit. No mutations.
@@ -100,17 +108,23 @@ Default (no `--yes`): after the report, ask
 - **no** → stop, change nothing.
 - **yes** → Phase 4.
 
-If `--yes` was passed → skip the question, go to Phase 4.
+If `--yes` was passed and the report identifies the authorized store and one intended
+configured remote, skip the question and go to Phase 4. Resolve ambiguous destinations
+first. `--check` takes precedence and ends after the report.
 
 ## Phase 4: Sync (only after confirm or `--yes`)
 
-1. `bd dolt commit` — capture output. It reports either "committed N change(s)"
+1. Repeat the inspector to confirm the same store, database and destination immediately
+   before `bd -C "$checkout_root" --sandbox dolt commit`. Capture sanitized output. It reports either "committed N change(s)"
    or "nothing to commit" (idempotent — both are fine).
-2. `bd dolt push` — capture output. On success it prints
+2. Recheck the approved store and remote identity and run
+   `bd -C "$checkout_root" dolt push --no-adopt --remote "$remote_name"`. Capture sanitized output. On success it prints
    `Pushing to Dolt remote... / Push complete.` (the same text whether or not
    there was anything new — it is idempotent, success = exit 0). Use `--json`
    when you need machine-parseable output.
-3. On push failure:
+3. If interrupted after a possible effect, reconcile the local Dolt working set and
+   the authorized remote using store-specific evidence. Freeze further writes if the
+   effect remains uncertain. On a confirmed push failure:
    - Authentication error (Hosted Dolt) → report that `DOLT_REMOTE_USER` /
      `DOLT_REMOTE_PASSWORD` env vars are required; do NOT print or guess secrets.
    - Remote has diverged ("uncommitted changes in working set" / non-fast-forward)
@@ -120,13 +134,15 @@ If `--yes` was passed → skip the question, go to Phase 4.
 
 ## Phase 5: Re-verify & summary
 
-1. Re-run `bd dolt push` once more as an idempotency check. **Note:** `bd` (as of
+1. After a confirmed successful push, recheck store and remote identity, then re-run
+   the same named Dolt push once as the existing idempotency check. **Note:** `bd` (as of
    1.0.5) always prints `Pushing to Dolt remote... / Push complete.` on success —
    it does **not** emit an "everything up-to-date" string even when there is
    nothing new. So the proof of a synced state is that the re-run **exits 0 with
-   no error**, not any specific phrase. Do NOT report "up-to-date" as if `bd` said
-   it — report "re-run clean (exit 0)". If `bd dolt show` is preferred, a healthy
-   connection status is also acceptable evidence.
+   no error**, not any specific phrase. Report "re-run clean (exit 0)" if that is
+   the observed result. A healthy connection or a configured remote only establishes
+   availability. Report incomplete verification if the selected Beads store's push
+   result cannot be established.
 2. Summary:
 
 ```
@@ -141,11 +157,10 @@ until follow-up <bd-id> is resolved.
 
 ## Rules
 
-1. **Report-first** — never commit or push in Phase 1–2. Mutations happen only in
-   Phase 4, after confirmation (or `--yes`). `--check` never mutates at all.
-2. **Idempotent** — `bd dolt commit` and `bd dolt push` are safe to re-run; a
-   clean repo yields "nothing to commit" / a successful "Push complete." (exit 0),
-   not an error. Success is exit 0, not a specific output phrase.
+1. **Report-first** — Beads changes require the confirmation or applicable `--yes`
+   from Phase 3. `--check` stops before those steps.
+2. **Receipt-based retry** — verify the actual store and effect before retrying an
+   interrupted operation. Success requires exit 0 and a verified scope.
 3. **Embedded-safe** — never call `bd doctor` for verification (unsupported in
    embedded mode). Never claim a pending-commit count you could not actually read.
 4. **No secrets** — never print, log, or guess `DOLT_REMOTE_USER` /

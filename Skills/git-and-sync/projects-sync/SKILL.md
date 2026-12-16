@@ -14,42 +14,14 @@ argument-hint: "[discovery-root on gpu-1, default $HOME] [--check] [--with-artif
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-> Все репо, найденные на gpu-1 ↔ GitHub ↔ эта машина. Цикл `/project-sync` по каждому.
+Resolve the [shared project sync engine](../project-sync/lib/sync.py) relative to this skill's real source. Use [Inline procedure: project-sync](../project-sync/SKILL.md) for all per-repository diagnostics, confirmations, actions, and verification.
 
-## Общий инструмент (SSoT)
-
-Use the [shared project sync engine](../project-sync/lib/sync.py) for each repository. Дублирующей логики нет.
-
-- Discovery репо на ВПС → `python3 ~/.claude/skills/project-sync/lib/sync.py discover gpu-1 <root>` (JSON-список путей репо на gpu-1; `root` — параметр, default `$HOME` на gpu-1).
-- Диагностика одного репо → `… diagnose <path>` (см. `/project-sync`).
-
-## Алгоритм
-
-1. **Discovery root** — аргумент скила; если не передан, default = `$HOME` на gpu-1. Покажи пользователю, где будешь искать.
-2. **Найди репо на gpu-1** — CLI `discover gpu-1 <root>`. Покажи список и количество. *(gpu-1 в `~/.ssh/config` через ProxyJump vpn-gpu-1.)*
-3. **Сопоставь с локальными** — для каждого репо с ВПС определи, есть ли он локально (по origin-URL GitHub или пути).
-4. **Обработай каждый репо** (report-first сводкой по всем, затем действия):
-   - **Есть и локально** → полный 3-way sync как в `/project-sync`: локальная сторона ↔ GitHub, затем `ssh gpu-1 git -C <path> pull --ff-only`. Состояния `dirty`/`diverged` на любой стороне → **СПРОСИТЬ** (по контракту).
-   - **Только на ВПС (VPS-only)** → **GitHub-only**: обеспечить `origin` (если нет — создать репо на GitHub: `ssh gpu-1` + `gh repo create --source <path> --private --remote origin --push`), запушить gpu-1 → GitHub. **Локально не клонировать.**
-   - **Только локально (local-only)** → **игнорировать** (discovery-набор = то, что на ВПС; клонов не плодим).
-5. **Сводный отчёт** — в конце: сколько синхронизировано, сколько создано на GitHub, сколько пропущено и почему.
-6. **Артефакты** (только `--with-artifacts`) → **СПРОСИТЬ** пути, `rsync` с `--dry-run` сначала.
-
-## Политики (зафиксированы)
-
-1. VPS-only репо → GitHub-only (создать origin при отсутствии, push gpu-1→GitHub, без локального клона).
-2. Local-only репо → игнорировать.
-3. `dirty` → спросить. `diverged` → спросить (rebase/merge/skip, без авто-force).
-4. Discovery root → параметр (default `$HOME` gpu-1).
-
-## Флаги
-
-- `--check` — только discovery + диагностика + отчёт, без действий.
-- `--with-artifacts` — предложить rsync gitignored-артефактов.
-- `--yes` — пропустить gate для заведомо безопасных `behind`/`ahead` (не действует на `dirty`/`diverged`).
-
-## Правила
-
-1. **Report-first** и **user-invoked** — как у `/project-sync`.
-2. Никогда не `--force` и не клонировать VPS-only автоматически сверх политики.
-3. Для одного репо — `/project-sync`.
+1. Show the authorized discovery root. Run `python3 -B "$sync_engine" discover gpu-1 "$discovery_root"`, or omit the root to use `$HOME` on `gpu-1`. Report the discovered repositories and any discovery failure. A failed discovery is incomplete coverage, even if some paths were already observed.
+2. Diagnose each discovered checkout at its exact root. Match a local checkout by the verified GitHub repository identity. If a candidate path matches but the origin, branch or identity cannot be verified, report the ambiguity and hold its effects. Deduplicate matching sources by checkout and repository identity, and obtain a choice when more than one checkout could act on the same target ref.
+3. Show a report for the entire scoped set before any action. Include evidence and blockers per repository. `--check` ends after discovery and diagnosis. `--yes` has the same limited meaning as in the per-repository procedure, including the requirement for explicit push authority. It does not cover repository creation, divergence, dirty files or artifacts.
+4. With authority, follow the shared engine for the affected repository states:
+   - **On both machines** — move tracked changes through GitHub. Use separate verified actions for each checkout, including the fast-forward-only pull from GitHub on `gpu-1`.
+   - **Only on `gpu-1`** — synchronize between the server checkout and GitHub. Use the explicit private creation and publication approval if it has no `origin`. Keep it server-only, without cloning it locally.
+   - **Only on the local machine** — leave it outside the set discovered on `gpu-1`.
+5. With `--with-artifacts`, obtain exact paths and the separate transfer confirmation per repository. Apply the same checks for the ignored source and effective receiving destination and the same dry-run as for a single repository.
+6. Report repositories synchronized, created, skipped, held or failed, with their reasons and verified results. A failed check, command, or incomplete receipt holds the affected repository. Continue independent repositories only where their identity, evidence and authority are complete.

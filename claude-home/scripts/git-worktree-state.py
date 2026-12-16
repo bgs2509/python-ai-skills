@@ -36,13 +36,19 @@ class Entry:
 
 def git(repo: Path, *args: str, ok: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        ["git", "--no-optional-locks", "--no-replace-objects", "-C", str(repo), *args],
-        env=git_environment(), capture_output=True, text=True, errors="surrogateescape", timeout=60,
+        ["git", "--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false",
+         "-C", str(repo), *args],
+        env=git_environment(), capture_output=True, timeout=60,
     )
+    stderr = os.fsdecode(result.stderr)
     if result.returncode not in ok:
-        diagnostic = result.stderr.strip() or f"exit {result.returncode}"
+        diagnostic = stderr.strip() or f"exit {result.returncode}"
         raise ValueError(f"git {args[0]}: {diagnostic}")
-    return result
+    return subprocess.CompletedProcess(result.args, result.returncode, os.fsdecode(result.stdout), stderr)
+
+
+def rev_parse_path(repo: Path, *args: str) -> Path:
+    return Path(git(repo, "rev-parse", *args).stdout.removesuffix("\n"))
 
 
 @cache
@@ -72,10 +78,10 @@ def commit_id(repo: Path, value: str) -> str:
     return git(repo, "rev-parse", "--verify", f"{value}^{{commit}}").stdout.strip()
 
 
-def branch_tips(repo: Path) -> dict[str, str]:
-    return dict(line.split() for line in git(
-        repo, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/",
-    ).stdout.splitlines())
+def branch_refs(repo: Path) -> dict[str, tuple[str, str]]:
+    output = git(repo, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads/").stdout
+    rows = (line.split("\0") for line in output.split("\n") if line)
+    return {ref: (tip, target) for ref, tip, target in rows}
 
 
 def load_run(path: Path) -> dict[str, Entry]:
@@ -170,7 +176,7 @@ def index_flags(repo: Path) -> list[str]:
 
 
 def inspect_worktrees(repo: Path, common: Path) -> tuple[dict[str, list[dict]], dict[str, dict]]:
-    current = Path(git(repo, "rev-parse", "--show-toplevel").stdout.rstrip("\n")).resolve()
+    current = rev_parse_path(repo, "--show-toplevel").resolve()
     trees = defaultdict(list)
     paths_by_name = {}
     for index, fields in enumerate(worktree_entries(repo)):
@@ -183,17 +189,15 @@ def inspect_worktrees(repo: Path, common: Path) -> tuple[dict[str, list[dict]], 
         if ref:
             trees[ref].append(row)
         try:
-            tree_root = git(path, "rev-parse", "--show-toplevel").stdout.rstrip("\n")
-            tree_common = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.rstrip("\n")
-            tree_ref = git(path, "symbolic-ref", "--quiet", "HEAD", ok=(0, 1)).stdout.strip() or None
-            if Path(tree_root).resolve() != path.resolve() or Path(tree_common) != common or tree_ref != ref:
+            tree_root = rev_parse_path(path, "--show-toplevel")
+            tree_common = rev_parse_path(path, "--path-format=absolute", "--git-common-dir")
+            tree_ref = git(path, "symbolic-ref", "--quiet", "HEAD", ok=(0, 1)).stdout.removesuffix("\n") or None
+            if tree_root.resolve() != path.resolve() or tree_common != common or tree_ref != ref:
                 raise ValueError("worktree checkout differs from its Git registration")
             row["changes"] = changes_in(path)
             row["index_flags"] = index_flags(path)
-            names = [arg for marker in OPERATIONS for arg in ("--git-path", marker)]
-            paths = git(path, "rev-parse", "--path-format=absolute", *names).stdout.splitlines()
-            row["operations"] = [marker for marker, item in zip(OPERATIONS, paths, strict=True)
-                                 if Path(item).exists()]
+            row["operations"] = [marker for marker in OPERATIONS
+                                 if rev_parse_path(path, "--path-format=absolute", "--git-path", marker).exists()]
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             row["errors"].append(str(error))
     return trees, paths_by_name
@@ -209,10 +213,13 @@ def base_relation(repo: Path, tip: str, base: str) -> str:
 
 
 def inspect(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
-    tips = branch_tips(repo)
+    local_refs = branch_refs(repo)
     base = validate_ref(repo, args.base)
-    if base not in tips:
+    if base not in local_refs:
         raise ValueError(f"Base branch {base} is absent")
+    base_tip, base_target = local_refs[base]
+    if base_target:
+        raise ValueError(f"Base branch is a symbolic ref to {base_target!r}")
     runs, inventory_errors = load_runs(directory)
     if args.run is not None and validate_run(args.run) not in runs:
         detail = "; ".join(inventory_errors) or "inventory does not exist"
@@ -223,18 +230,20 @@ def inspect(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
     for run, entries in runs.items():
         for ref, entry in entries.items():
             owners[ref].append({"run": run, **asdict(entry)})
-    refs = recorded if args.run is not None else set(tips) | set(trees)
+    refs = recorded if args.run is not None else set(local_refs) | set(trees)
     branches = []
     for ref in sorted(refs):
-        tip = tips.get(ref)
+        tip, symbolic_target = local_refs.get(ref, (None, ""))
         record = recorded.get(ref)
         errors: list[str] = []
         relation, integration_on_base = "unknown", None
         try:
-            relation = base_relation(repo, tip, tips[base]) if tip else "absent"
+            if symbolic_target:
+                raise ValueError(f"Branch is a symbolic ref to {symbolic_target!r}")
+            relation = base_relation(repo, tip, base_tip) if tip else "absent"
             if record and record.integration:
                 dest = commit_id(repo, record.integration["destination"])
-                integration_on_base = git(repo, "merge-base", "--is-ancestor", dest, tips[base],
+                integration_on_base = git(repo, "merge-base", "--is-ancestor", dest, base_tip,
                                           ok=(0, 1)).returncode == 0
         except (ValueError, subprocess.TimeoutExpired) as error:
             errors.append(str(error))
@@ -244,7 +253,7 @@ def inspect(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
                          "recorded_path_exists": bool(record and path_exists(record.worktree)),
                          "integration_on_base": integration_on_base,
                          "tip_changed": bool(tip and record and tip != record.tip), "errors": errors})
-    return {"repository": str(repo), "base": base, "base_tip": tips[base], "branches": branches,
+    return {"repository": str(repo), "base": base, "base_tip": base_tip, "branches": branches,
             "unassociated_worktrees": [row for row in paths.values() if row["ref"] is None],
             "inventory_errors": inventory_errors}
 
@@ -258,7 +267,10 @@ def update_assignment(repo: Path, args: argparse.Namespace, entry: Entry) -> Non
         raise ValueError("Assignment changes require the observed --tip")
     if args.tip:
         tip = commit_id(repo, args.tip)
-        if tip != branch_tips(repo).get(args.ref):
+        actual, symbolic_target = branch_refs(repo).get(args.ref, ("", ""))
+        if symbolic_target:
+            raise ValueError(f"Branch is a symbolic ref to {symbolic_target!r}")
+        if tip != actual:
             raise ValueError(f"Branch tip differs from --tip: {args.ref}")
         if tip != entry.tip and entry.state == "released" and args.state is None:
             raise ValueError(f"Changed tip requires explicit assignment or release: {args.ref}")
@@ -300,7 +312,9 @@ def record(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
                 repo, "merge-base", "--is-ancestor", source, destination, ok=(0, 1),
             ).returncode:
                 raise ValueError("Merge destination does not contain the accepted source commit")
-            target = branch_tips(repo).get(entry.target)
+            target, symbolic_target = branch_refs(repo).get(entry.target, ("", ""))
+            if symbolic_target:
+                raise ValueError(f"Recorded target is a symbolic ref to {symbolic_target!r}")
             if not target or git(repo, "merge-base", "--is-ancestor", destination, target, ok=(0, 1)).returncode:
                 raise ValueError("Destination commit has not reached the recorded target")
             entry.integration = {"source": source, "destination": destination, "method": args.method}
@@ -308,7 +322,7 @@ def record(repo: Path, directory: Path, args: argparse.Namespace) -> dict:
             if not args.outcome or not args.reason:
                 raise ValueError("Cleanup results require --outcome and --reason")
             if args.outcome in ("deleted", "already_absent") and (
-                ref in branch_tips(repo) or any(tree.get("branch") == ref or (
+                ref in branch_refs(repo) or any(tree.get("branch") == ref or (
                     entry.worktree and tree["worktree"] == entry.worktree
                 ) for tree in worktree_entries(repo)) or path_exists(entry.worktree)
             ):
@@ -339,8 +353,7 @@ def main() -> int:
     args = parse_args()
     repo = args.repo.resolve()
     try:
-        common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.rstrip("\n")
-        directory = Path(common) / "worktree-runs"
+        directory = rev_parse_path(repo, "--path-format=absolute", "--git-common-dir") / "worktree-runs"
         if args.command == "inspect":
             result = inspect(repo, directory, args)
         elif args.command == "record":

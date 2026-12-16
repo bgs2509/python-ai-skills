@@ -4,13 +4,13 @@
   "inputs": {
     "sync_scope": [
       "record",
-      "Repositories, existing Beads store, check mode and sync authority."
+      "Exact checkout, verified Beads store and named Dolt remote, original flags and separate issue-store sync authority."
     ]
   },
   "evidence": {
     "sync_receipt": [
       "record",
-      "Store mode, per-repository divergence and confirmed sync result."
+      "Observed Dolt store and engine mode, remote identity, read-only coverage and confirmed issue-store sync result."
     ]
   },
   "effects": {
@@ -21,5 +21,10 @@
     "user"
   ],
   "on_failure": "Hold unsupported storage modes and report any repository that failed to synchronize.",
-  "dependencies": []
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "lib/store.py"
+    }
+  ]
 }

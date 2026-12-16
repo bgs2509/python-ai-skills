@@ -4,33 +4,31 @@
   "inputs": {
     "commit_scope": [
       "record",
-      "Repository, intended paths, change groups and confirmation state."
+      "Verified checkout, approved paths and change groups, confirmation state, and any scoped draft consent."
     ]
   },
   "evidence": {
     "commit_receipt": [
       "record",
-      "Committed revision and paths, hook outcomes and open groups."
+      "Git-derived staged paths and digest, committed revision and paths, hook outcomes and open groups."
     ]
   },
   "effects": {
-    "git": "Stage and commit only authorized paths with active hooks."
+    "git": "The coordinator stages and commits the exact approved group with active hooks.",
+    "read": "A bounded commit-message draft uses only approved evidence and returns text."
   },
   "callers": [
     "user"
   ],
-  "on_failure": "Preserve staged state after a failed gate and report what blocked the commit.",
+  "on_failure": "Preserve staged state after a failed gate, report the hold and reconcile any uncertain commit before retrying.",
   "dependencies": [
     {
       "kind": "policy",
       "target": "../../../claude-home/codex-qwen.md"
-    }
-  ],
-  "legacy": [
+    },
     {
-      "package": "W08",
-      "reference": "Current installed draft routing",
-      "reason": "Retain the commit authority procedure while mode routing migrates."
+      "kind": "data",
+      "target": "lib/commit.py"
     }
   ]
 }

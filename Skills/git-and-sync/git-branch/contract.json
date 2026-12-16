@@ -4,17 +4,18 @@
   "inputs": {
     "branch_scope": [
       "record",
-      "Repository, requested report and any separately authorized local cleanup scope."
+      "Verified checkout and base, original routing and report flags, and any separately authorized local cleanup scope."
     ]
   },
   "evidence": {
     "branch_evidence": [
       "record",
-      "Observed checkout status, reachability, ownership and actions performed."
+      "Observed checkout status, reachability, patch equivalence, ownership, before and after read-only state, and actions performed."
     ]
   },
   "effects": {
-    "subprocess": "Inspect branch and worktree state.",
+    "subprocess": "Inspect branch and worktree state from the versioned helper.",
+    "network-read": "Read remote-tracking freshness only with scoped authority and --include-remote.",
     "git": "Apply only confirmed local branch operations."
   },
   "callers": [
@@ -33,13 +34,6 @@
     {
       "kind": "data",
       "target": "../../../claude-home/scripts/git-worktree-state.py"
-    }
-  ],
-  "legacy": [
-    {
-      "package": "W08",
-      "reference": "Current installed worktree inspector and execution paths",
-      "reason": "Keep report-first behavior while portable inspection migrates."
     }
   ]
 }

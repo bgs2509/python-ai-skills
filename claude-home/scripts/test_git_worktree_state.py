@@ -1,6 +1,7 @@
 """Exercise the shared worktree inventory against disposable Git repositories."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -53,6 +54,40 @@ def record(repo, env, run, path, tip):
 def stage_status(repo, env, *args):
     result = command(repo, env, "inspect", "--base", BASE, *args)
     return next(row for row in result["branches"] if row["ref"] == STAGE)
+
+
+@pytest.mark.parametrize("separator", ["\u00a0", "\u2028"])
+def test_inspect_preserves_distinct_refs_with_unicode_whitespace(repo, env, tmp_path, separator):
+    alternate = f"main{separator}"
+    alternate_ref = f"refs/heads/{alternate}"
+    linked = tmp_path / "linked"
+    main_tip = git(repo, env, "rev-parse", "HEAD").stdout.strip()
+    git(repo, env, "worktree", "add", "-qb", alternate, str(linked))
+    alternate_tip = commit(linked, env, "alternate.txt", "different tip\n")
+    git(repo, env, "tag", BASE, alternate_tip)
+
+    report = command(repo, env, "inspect", "--base", BASE)
+    rows = {row["ref"]: row for row in report["branches"]}
+    assert report["base_tip"] == main_tip
+    assert rows[BASE]["tip"] == main_tip
+    assert rows[alternate_ref]["tip"] == alternate_tip
+    assert rows[alternate_ref]["relation"] == "unmatched"
+    worktree, = rows[alternate_ref]["worktrees"]
+    assert worktree["path"] == str(linked) and not worktree["errors"]
+
+
+def test_inspect_blocks_symbolic_local_branch_even_when_worktree_lists_its_target(repo, env):
+    alias = "refs/heads/alias"
+    git(repo, env, "symbolic-ref", alias, BASE)
+    git(repo, env, "symbolic-ref", "HEAD", alias)
+
+    result = command(repo, env, "inspect", "--base", BASE)
+    rows = {row["ref"]: row for row in result["branches"]}
+    assert rows[BASE]["worktrees"][0]["current"]
+    assert rows[alias]["relation"] == "unknown"
+    assert rows[alias]["errors"] == [f"Branch is a symbolic ref to {BASE!r}"]
+    blocked = command(repo, env, "inspect", "--base", alias, check=False)
+    assert blocked.returncode == 1 and "symbolic ref" in blocked.stderr
 
 
 def test_read_only_probe_from_base_distinguishes_merge_and_copied_change(repo, env, stage):
@@ -291,3 +326,64 @@ def test_explicit_repository_overrides_inherited_git_location(repo, env, stage, 
     assert inspected["repository"] == str(other)
     assert [row["ref"] for row in inspected["branches"]] == [BASE]
     assert inspected["branches"][0]["worktrees"][0]["path"] == str(other)
+
+
+def test_report_preserves_refs_tracked_bytes_and_indices(repo, env, stage, tmp_path):
+    assigned, tip = stage
+    record(repo, env, "assigned-owner", assigned, tip)
+    unknown = tmp_path / "unknown"
+    detached = tmp_path / "detached"
+    git(repo, env, "worktree", "add", "-qb", "unknown", str(unknown))
+    git(repo, env, "worktree", "add", "--detach", "-q", str(detached))
+    (unknown / "a.txt").write_bytes(b"edited bytes\0\n")
+    git(unknown, env, "add", "a.txt")
+
+    def snapshot():
+        checkouts = {}
+        for path in (repo, assigned, unknown, detached):
+            tracked = git(path, env, "ls-files", "-z").stdout.strip("\0").split("\0")
+            index = path / git(path, env, "rev-parse", "--git-path", "index").stdout.strip()
+            checkouts[path] = (index.read_bytes(), {name: (path / name).read_bytes() for name in tracked})
+        return git(repo, env, "show-ref", "--head").stdout, checkouts
+
+    before = snapshot()
+    result = command(repo, env, "inspect", "--base", BASE)
+    rows = {branch["ref"]: branch for branch in result["branches"]}
+    assert rows[BASE]["relation"] == "merged"
+    assert rows[STAGE]["owners"][0]["state"] == "assigned"
+    assert rows["refs/heads/unknown"]["owners"] == []
+    assert rows["refs/heads/unknown"]["worktrees"][0]["changes"] == ["tracked"]
+    assert [row["path"] for row in result["unassociated_worktrees"]] == [str(detached)]
+    assert snapshot() == before
+
+
+def test_read_only_inspection_does_not_run_checkout_fsmonitor(repo, env, tmp_path):
+    monitor = tmp_path / "monitor"
+    marker = tmp_path / "side-effect"
+    monitor.write_text(f'#!/bin/sh\ntouch "{marker}"\n')
+    monitor.chmod(0o755)
+    git(repo, env, "config", "core.fsmonitor", str(monitor))
+    result = command(repo, env, "inspect", "--base", BASE)
+    assert not result["branches"][0]["worktrees"][0]["errors"]
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("name", ["repo\rpath", "repo\npath\n", os.fsdecode(b"repo-\xff")])
+def test_inspection_preserves_checkout_paths_and_operation_markers(tmp_path, env, name):
+    repo = init(tmp_path / name, env)
+    linked = tmp_path / os.fsdecode(b"linked\rwith\nnewline-\xff\n")
+    git(repo, env, "worktree", "add", "-qb", STAGE.removeprefix("refs/heads/"), str(linked))
+    tip = commit(linked, env, "stage.txt", "change\n")
+    git(repo, env, "merge", "--no-ff", "--no-commit", STAGE)
+    before = git(repo, env, "show-ref").stdout
+
+    record(repo, env, "literal-paths", linked, tip)
+    assert (repo / ".git/worktree-runs/literal-paths.json").is_file()
+    result = command(linked, env, "inspect", "--base", BASE)
+    rows = {branch["ref"]: branch["worktrees"][0] for branch in result["branches"]}
+    assert rows[BASE]["path"] == str(repo)
+    assert not rows[BASE]["errors"]
+    assert rows[BASE]["operations"] == ["MERGE_HEAD"]
+    assert rows[STAGE]["path"] == str(linked)
+    assert rows[STAGE]["current"] and not rows[STAGE]["errors"]
+    assert git(repo, env, "show-ref").stdout == before

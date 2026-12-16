@@ -83,6 +83,23 @@ repos:
         files: ^(claude-home/model-registry\.json|scripts/resolve_route\.py|\.pre-commit-config\.yaml)$
         pass_filenames: false
 
+      - id: git-scope-tests
+        name: pytest (Git state, staging and Beads scope)
+        entry: *pytest-entry
+        args: [claude-home/scripts/test_git_finish_state.py, claude-home/scripts/test_git_worktree_state.py, -q]
+        language: system
+        files: ^Skills/git-and-sync/(beads-sync|git-commit)/lib/
+        pass_filenames: false
+
+      - id: project-sync-tests
+        name: pytest (project-sync with its own test configuration)
+        entry: >-
+          bash -c 'git_env=$(git rev-parse --local-env-vars) &&
+          unset $git_env && cd Skills/git-and-sync/project-sync && exec python3 -m pytest'
+        language: system
+        files: ^Skills/git-and-sync/(project-sync|projects-sync)/
+        pass_filenames: false
+
       - id: routing-execution
         name: pytest (offline routing and operation receipts)
         entry: *pytest-entry

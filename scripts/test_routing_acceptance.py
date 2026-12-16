@@ -347,6 +347,84 @@ def test_r06_only_parse_invocation_arguments(registry_file):
     assert report["forwarded_arguments"] == forwarded
 
 
+@pytest.mark.parametrize(("entrypoint", "operation", "flags"), [
+    ("git-branch", "branch-report", ["--stale-days", "45", "--report", "--include-remote"]),
+    ("git-commit", "maintenance", ["--all"]),
+    ("git-finish", "maintenance", ["--base", "main", "--no-push", "--keep-branch"]),
+])
+@pytest.mark.parametrize(("mode", "model", "effort"), [
+    (None, SOL, "high"),
+    ("default", SOL, "high"),
+    ("fast", LUNA, "low"),
+    ("balanced", SOL, "medium"),
+    ("local", "synthetic-qwen-medium", "medium"),
+    ("glm", "glm-5.3-flash", "high"),
+])
+def test_git_entry_modes_keep_argument_order_and_operation(registry_file, entrypoint, operation, flags, mode, model, effort):
+    arguments = [*flags[:1], f"--mode={mode}", *flags[1:]] if mode else flags
+    report = preview(registry_file, entrypoint=entrypoint, operation=operation, arguments=arguments)
+    assert (selection(report)["model"], selection(report)["effort"]) == (model, effort)
+    assert report["operation"] == operation and report["forwarded_arguments"] == flags
+    assert report["launch_allowed"] is False
+
+
+@pytest.mark.parametrize("entrypoint", ["git-branch", "git-commit", "git-finish"])
+def test_git_legacy_arguments_cannot_relax_inherited_locality(registry_file, entrypoint):
+    route = request(registry_file, entrypoint=entrypoint)
+    decision = preview(registry_file, entrypoint=entrypoint, arguments=["--mode=local"],
+                       scope={**route["scope"], "local_only": True})
+    assert decision["status"] == "hold"
+    assert decision["selection"] is None and not decision["launch_allowed"]
+    assert "locally initiated" in decision["reason"]
+
+
+def test_git_finish_deletion_lease_is_bound_to_the_exact_approved_remote_ref():
+    procedure = (ROOT / "Skills/git-and-sync/git-finish/SKILL.md").read_text()
+    cleanup = procedure.split("## Phase 4", 1)[1].split("## Phase 5", 1)[0]
+    publication = procedure.split("## Phase 5", 1)[1].split("## Phase 6", 1)[0]
+    assert '--force-with-lease="$approved_delete_ref:$approved_delete_tip"' in cleanup
+    assert 'origin ":$approved_delete_ref"' in cleanup
+    assert "git push origin --delete" not in cleanup
+    assert "--force-with-lease" not in publication
+
+
+def test_git_commit_draft_uses_only_the_approved_offline_evidence(safe_tmp_path, registry_file):
+    from test_run_operation import Operation
+
+    skill = ROOT / "Skills/git-and-sync/git-commit/SKILL.md"
+    workspace_input = "approved.txt"
+    text = "fix(git): verify the approved staged group\n\nFixture draft."
+    unapproved = safe_tmp_path / "other.txt"
+    unapproved.write_text("unapproved evidence")
+    data = b"permitted"
+    bounded = json.loads(registry_file.read_bytes())["routing_preview"]["bindings"]["bounded"]
+    tools = {"read-files": {"status": "working", "source": "fixture", "locality": "local"}}
+    op = Operation(
+        safe_tmp_path, registry_file,
+        task={"mode": "isolation", "host": str(unapproved), "answer": text},
+        choices={
+            "entrypoint": "git-commit", "operation": "maintenance",
+            "arguments": [f"--mode={bounded['mode_ref']}", f"--effort={bounded['effort']}", "--all"],
+            "input_data": ["synthetic"], "required_tools": ["read-files"],
+            "observations": [row | {"tools": tools} for row in executor_observations()],
+            "scope": {"operations": ["maintenance"], "providers": ["openai"], "tools": ["read-files"],
+                      "destinations": ["openai"], "data": ["synthetic"], "paths": [workspace_input, "answer.json"]},
+        },
+        skill="git-commit", skill_revision=digest(skill),
+        inputs=[{"path": workspace_input, "sha256": hashlib.sha256(data).hexdigest()}],
+    )
+    (op.workspace / workspace_input).write_bytes(data)
+    delivered = op.run()
+    assert delivered.returncode == 0, delivered.stdout + delivered.stderr
+    assert json.loads(delivered.stdout)["status"] == "delivered"
+    assert set(p.name for p in op.workspace.iterdir()) == {workspace_input, "answer.json"}
+    assert (op.workspace / workspace_input).read_bytes() == data
+    assert json.loads((op.workspace / "answer.json").read_text())["answer"] == text
+    assert not op.state().get("accepted")
+    assert op.verification().returncode == 0
+    assert op.state()["accepted"]
+
+
 @pytest.mark.parametrize(
     ("entrypoint", "operation"),
     [

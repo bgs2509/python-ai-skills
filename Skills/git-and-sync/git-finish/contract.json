@@ -4,18 +4,20 @@
   "inputs": {
     "delivery_scope": [
       "record",
-      "Repository, selected base, intended branches and explicit remote authority."
+      "Verified repository, selected base, original flags, run and intended branches, expected refs, and separate remote authority."
     ]
   },
   "evidence": {
     "delivery_receipt": [
       "record",
-      "Observed refs, local integration and cleanup results, usage and terminal verdict."
+      "Observed refs and repository identity, release evidence, integration and cleanup results, authorized remote observations, usage and terminal verdict."
     ]
   },
   "effects": {
     "git": "Apply authorized local integration and cleanup.",
-    "remote-write": "Push only with explicit user authority.",
+    "network-read": "Verify only the authorized remote endpoint and exact refs.",
+    "remote-write": "Push the authorized base and require separate approval for named remote ref deletion.",
+    "tracker": "Update only this session’s approved Beads issues independently of Git delivery.",
     "subprocess": "Run verified Git inspection and hooks."
   },
   "callers": [
@@ -34,13 +36,10 @@
     {
       "kind": "executable",
       "target": "../../../claude-home/scripts/git-finish-state.sh"
-    }
-  ],
-  "legacy": [
+    },
     {
-      "package": "W08",
-      "reference": "GRACE refresh follow-up and installed execution helper paths",
-      "reason": "Preserve current session close behavior while phase ownership and evidence migrate."
+      "kind": "data",
+      "target": "../git-commit/lib/commit.py"
     }
   ]
 }

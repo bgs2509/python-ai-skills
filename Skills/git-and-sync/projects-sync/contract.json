@@ -4,7 +4,7 @@
   "inputs": {
     "sync_roots": [
       "record",
-      "Authorized discovery root, modes and selected repositories."
+      "Authorized discovery root, original flags, verified checkout identities and separately authorized repository and artifact effects."
     ]
   },
   "evidence": {
@@ -26,13 +26,10 @@
     {
       "kind": "data",
       "target": "../project-sync/lib/sync.py"
-    }
-  ],
-  "legacy": [
+    },
     {
-      "package": "W08",
-      "reference": "Claude-home shared helper invocation",
-      "reason": "Keep the same engine for each repository until both callers change together."
+      "kind": "inline",
+      "target": "../project-sync/SKILL.md"
     }
   ]
 }
