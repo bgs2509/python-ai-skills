@@ -2,6 +2,7 @@
 
 import json
 import os
+import py_compile
 import shutil
 import stat
 import subprocess
@@ -18,6 +19,7 @@ from test_skill_inventory import (
     NEUTRAL_INSTRUCTIONS,
     commit_fixture,
     fixture_git,
+    stale_cache,
 )
 
 REPO = Path(__file__).resolve().parents[1]
@@ -41,6 +43,7 @@ def install_checkout(safe_tmp_path):
         str(root),
     )
     paths = [
+        REPO / ".gitignore",
         REPO / "Makefile",
         REPO / "scripts/install_skills.py",
         REPO / "scripts/skill_inventory.py",
@@ -63,7 +66,6 @@ def run_cli(
     return subprocess.run(
         [
             sys.executable,
-            "-B",
             str(checkout / "scripts/install_skills.py"),
             *(str(arg) for arg in args),
         ],
@@ -208,6 +210,134 @@ def test_clean_codex_preview_apply_and_repeat(safe_tmp_path, install_checkout):
     assert repeated.returncode == 0, repeated.stderr
     assert "Applied 0 destination changes" in repeated.stdout
     assert snapshot(home) == before
+    assert not list(install_checkout.rglob("*.pyc"))
+
+
+def imported_fixture_version(directory: Path, home: Path) -> str:
+    imported = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            "import fixture_version; print(fixture_version.VALUE)",
+        ],
+        cwd=directory,
+        env={"PATH": os.defpath, "HOME": str(home)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    return imported.stdout.strip()
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_upgrade_requires_source_without_stale_skill_bytecode(
+    safe_tmp_path, install_checkout, cached
+):
+    home = safe_tmp_path / "home"
+    old = safe_tmp_path / "previous checkout"
+    fixture_git(
+        safe_tmp_path,
+        "clone",
+        "--quiet",
+        "--template=",
+        str(install_checkout),
+        str(old),
+    )
+    installed = run_cli(old, home, "apply")
+    assert installed.returncode == 0, installed.stderr
+    before = snapshot(home)
+    version = install_checkout / "Skills/python-development/testing/fixture_version.py"
+    version.write_bytes(b"VALUE = 'v2'\n")
+    commit_fixture(install_checkout)
+    if not cached:
+        assert run_cli(install_checkout, home, "preview").returncode == 0
+        installed = run_cli(install_checkout, home, "apply")
+        assert installed.returncode == 0, installed.stderr
+        skill = home / ".codex/skills/testing"
+        assert skill.readlink() == version.parent
+        assert imported_fixture_version(skill, home) == "v2"
+        return
+
+    cache = stale_cache(version, b"VALUE = 'v1'\n")
+    cache_relative = str(cache.relative_to(install_checkout))
+    assert (
+        fixture_git(install_checkout, "check-ignore", "--", cache_relative)
+        == cache_relative
+    )
+    assert imported_fixture_version(version.parent, home) == "v1"
+    unchanged = snapshot(version.parent)
+
+    for action in ("preview", "apply"):
+        result = run_cli(install_checkout, home, action)
+        assert result.returncode == 1, result.stderr
+        assert str(cache) in result.stderr
+        assert snapshot(home) == before
+    assert snapshot(version.parent) == unchanged
+
+
+@pytest.mark.parametrize("kind", ["cache", "package", "package-bytecode"])
+def test_installer_bootstraps_from_inventory_source(
+    safe_tmp_path, install_checkout, kind
+):
+    home = safe_tmp_path / "home"
+    installed = run_cli(install_checkout, home, "apply")
+    assert installed.returncode == 0, installed.stderr
+    before = snapshot(home)
+    module = install_checkout / "scripts/skill_inventory.py"
+    obsolete = b"raise RuntimeError('obsolete fixture inventory ran')\n"
+    if kind == "cache":
+        conflicting_file = stale_cache(module, obsolete.ljust(module.stat().st_size))
+    else:
+        conflicting_file = module.with_suffix("") / "__init__.py"
+        conflicting_file.parent.mkdir()
+        conflicting_file.write_bytes(obsolete)
+        if kind == "package-bytecode":
+            bytecode = conflicting_file.with_suffix(".pyc")
+            py_compile.compile(str(conflicting_file), str(bytecode), doraise=True)
+            conflicting_file.unlink()
+            conflicting_file = bytecode
+
+    result = run_cli(install_checkout, home, "preview")
+    assert result.returncode == 1, result.stderr
+    assert str(conflicting_file) in result.stderr
+    assert "obsolete fixture inventory ran" not in result.stderr
+    assert snapshot(home) == before
+    result = run_cli(install_checkout, home, "recover")
+    assert result.returncode == 0, result.stderr
+    assert snapshot(home) == before
+    result = run_cli(install_checkout, home, "rollback")
+    assert result.returncode == 0, result.stderr
+    assert links(home / ".codex") == {}
+    assert conflicting_file.is_file()
+
+
+def test_dirty_release_blocks_preview_and_apply_but_allows_rollback(
+    safe_tmp_path, install_checkout
+):
+    home = safe_tmp_path / "home"
+    home.mkdir()
+    resource = install_checkout / "Skills/python-development/testing/reference.md"
+    resource.write_text("Fixture release resource\n")
+    commit_fixture(install_checkout)
+    installed = run_cli(install_checkout, home, "apply")
+    assert installed.returncode == 0, installed.stderr
+    before = snapshot(home)
+    resource.unlink()
+
+    for command in ("preview", "apply"):
+        result = run_cli(install_checkout, home, command)
+        assert result.returncode == 1, result.stderr
+        assert str(resource) in result.stderr
+        assert snapshot(home) == before
+
+    result = run_cli(install_checkout, home, "recover")
+    assert result.returncode == 0, result.stderr
+    assert snapshot(home) == before
+    result = run_cli(install_checkout, home, "rollback")
+    assert result.returncode == 0, result.stderr
+    assert links(home / ".codex") == {}
 
 
 def test_pi_is_explicit_and_unselected_profiles_are_untouched(
@@ -532,6 +662,63 @@ def upgrade(safe_tmp_path):
 def assert_release(roots: tuple[Path, ...], source: Release) -> None:
     for root in roots:
         assert links(root) == expected_links(source)
+
+
+@pytest.mark.parametrize(
+    ("relative", "edit"),
+    [
+        ("skills/common", "same-target"),
+        ("skills/retired", "same-target"),
+        ("skills/added", "unreceipted"),
+        ("skills/common", "missing"),
+    ],
+)
+def test_previous_release_cannot_override_a_private_receipt(upgrade, relative, edit):
+    roots, old, new = upgrade
+    previous = make_release(
+        old.root,
+        "c",
+        "common",
+        "retired",
+        "added",
+        instructions_path=LEGACY_INSTRUCTIONS,
+    )
+    destination = roots[0] / relative
+    if edit == "same-target":
+        original = destination.lstat().st_ino
+        destination.rename(roots[0] / "displaced-user-link")
+    if edit != "missing":
+        destination.symlink_to(previous.target(relative))
+    else:
+        destination.unlink()
+    if edit == "same-target":
+        assert destination.lstat().st_ino != original
+    before = [snapshot(root) for root in roots]
+
+    with pytest.raises(ValueError, match=str(destination)):
+        installer.install(roots, new, previous)
+    assert [snapshot(root) for root in roots] == before
+
+
+def test_previous_release_applies_only_to_the_profile_without_receipt(safe_tmp_path):
+    old = make_release(safe_tmp_path / "previous checkout", "a", "common", "retired")
+    new = make_release(safe_tmp_path / "current checkout", "b", "common", "added")
+    codex = safe_tmp_path / "codex"
+    pi = safe_tmp_path / "pi"
+    installer.install((codex,), old, None)
+    (pi / "skills").mkdir(parents=True)
+    for relative, link in expected_links(old).items():
+        (pi / relative).symlink_to(link)
+
+    with installer.profiles((codex, pi), new.root) as selected:
+        plan, _ = installer.change_set(selected, new, old)
+    assert {
+        op["profile"]: op["ownership"]["type"]
+        for op in plan["operations"]
+        if op["relative"] == "skills/retired"
+    } == {str(codex): "private-receipt", str(pi): "verified-previous-release"}
+    assert installer.install((codex, pi), new, old) == 8
+    assert_release((codex, pi), new)
 
 
 def test_previous_receipt_round_trip_changes_only_instructions(safe_tmp_path):

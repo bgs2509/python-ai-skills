@@ -1,5 +1,13 @@
 """The public skill layout and its mapping in a local Git release."""
 
+import sys
+
+if __name__ == "__main__" and not sys.flags.safe_path:
+    # Keep unverified sibling modules off the default import path.
+    sys.path.pop(0)
+
+import hashlib
+import importlib.util
 import os
 import re
 import stat
@@ -15,6 +23,21 @@ INSTRUCTIONS = "shared/AGENTS.md"
 LEGACY_INSTRUCTIONS = "claude-home/CLAUDE.md"
 INSTRUCTION_SOURCES = (INSTRUCTIONS, LEGACY_INSTRUCTIONS)
 AUDITED_MANIFEST = Path("scripts/skill_inventory_a47f2cb.txt")
+# The linked content, its runtime dependencies, and the checkout's startup policy.
+RELEASE_INPUTS = (
+    "Skills",
+    "shared",
+    "scripts",
+    "AGENTS.md",
+    "AGENTS.override.md",
+    ".codex",
+    ".beads/config.yaml",
+    ".beads/hooks",
+    ".pre-commit-config.yaml",
+    "Makefile",
+    "makefile",
+    "GNUmakefile",
+)
 # A move requires one removal and one addition. Keep reviewed release changes here.
 ADDED: set[tuple[str, str]] = set()
 REMOVED: set[tuple[str, str]] = {
@@ -84,17 +107,41 @@ def git(root: Path, *args: str) -> str:
     for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(key, None)
     result = subprocess.run(
-        ["git", "-C", str(root), *args],
+        [
+            "git",
+            "--no-optional-locks",
+            "--literal-pathspecs",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.ignorecase=false",
+            "-c",
+            "core.untrackedCache=false",
+            "-C",
+            str(root),
+            *args,
+        ],
         capture_output=True,
-        text=True,
         timeout=30,
         env=env,
     )
     if result.returncode:
         raise ValueError(
-            f"Cannot verify local Git release in {root}: {result.stderr.strip()}"
+            f"Cannot verify local Git release in {root}: {os.fsdecode(result.stderr).strip()}"
         )
-    return result.stdout
+    return os.fsdecode(result.stdout)
+
+
+def git_tree(root: Path, revision: str, *paths: str) -> dict[str, tuple[str, str]]:
+    entries = {}
+    records = git(
+        root, "ls-tree", "-r", "-t", "-z", "--full-tree", revision, "--", *paths
+    )
+    for record in records.split("\0")[:-1]:
+        metadata, path = record.split("\t", 1)
+        mode, _, object_id = metadata.split()
+        entries[path] = mode, object_id
+    return entries
 
 
 @dataclass(frozen=True)
@@ -115,14 +162,8 @@ def release(
         or git(checkout, "cat-file", "-t", revision).strip() != "commit"
     ):
         raise ValueError(f"Expected a full local Git commit: {revision}")
-    paths = {}
     # Include trees to distinguish a missing instructions path from a directory.
-    for line in git(
-        checkout, "ls-tree", "-r", "-t", "-z", "--full-tree", revision
-    ).split("\0"):
-        if line:
-            metadata, path = line.split("\t", 1)
-            paths[path] = metadata.split()[0]
+    paths = {path: mode for path, (mode, _) in git_tree(checkout, revision).items()}
     entries = inventory(list(paths), historical=historical)
     require_inventory(entries, set(entries))
     if not entries:
@@ -159,7 +200,7 @@ def declared_name(path: Path) -> str:
 
 
 def current_release(root: Path) -> Release:
-    if Path(git(root, "rev-parse", "--show-toplevel").strip()) != root:
+    if Path(git(root, "rev-parse", "--show-toplevel").removesuffix("\n")) != root:
         raise ValueError(f"Expected a Git checkout root: {root}")
     source = release(root, root, git(root, "rev-parse", "--verify", "HEAD").strip())
     expected = {
@@ -171,20 +212,69 @@ def current_release(root: Path) -> Release:
         [p.relative_to(root).as_posix() for p in root.glob("Skills/*/*/SKILL.md")]
     )
     require_inventory(actual, expected)
+    tree = git_tree(root, source.revision, *RELEASE_INPUTS)
+    require_release_index(root, tree)
+    algorithm = git(root, "rev-parse", "--show-object-format").strip()
+    for relative, (mode, object_id) in tree.items():
+        require_worktree_input(root / relative, mode, object_id, algorithm)
+    require_no_untracked_inputs(root)
     for name, relative in actual:
         path = root / relative
-        require_source_file(root, path)
         if declared_name(path) != name:
             raise ValueError(f"Skill name does not match its directory: {path}")
-    require_source_file(root, root / INSTRUCTIONS)
     return source
 
 
-def require_source_file(root: Path, path: Path) -> None:
-    if path.resolve(strict=True) != path or not path.is_relative_to(root):
-        raise ValueError(f"Linked or escaped release source: {path}")
-    if not stat.S_ISREG(path.lstat().st_mode):
+def require_release_index(root: Path, tree: dict[str, tuple[str, str]]) -> None:
+    expected = {path: entry for path, entry in tree.items() if entry[0] != "040000"}
+    index = git(root, "ls-files", "--stage", "-z", "--", *RELEASE_INPUTS)
+    for record in index.split("\0")[:-1]:
+        metadata, path = record.split("\t", 1)
+        mode, object_id, stage = metadata.split()
+        if stage != "0" or expected.pop(path, None) != (mode, object_id):
+            raise ValueError(f"Staged release source differs from HEAD: {root / path}")
+    if expected:
+        raise ValueError(
+            f"Release source missing from Git index: {root / min(expected)}"
+        )
+
+
+def require_worktree_input(
+    path: Path, mode: str, object_id: str, algorithm: str
+) -> None:
+    try:
+        if path.resolve(strict=True) != path:
+            raise ValueError(f"Linked or escaped release source: {path}")
+        actual = path.lstat().st_mode
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise ValueError(f"Missing release source: {path}") from error
+    except RuntimeError as error:
+        raise ValueError(f"Cannot resolve release source: {path}") from error
+    if mode == "040000":
+        if not stat.S_ISDIR(actual):
+            raise ValueError(f"Expected a release directory: {path}")
+        return
+    if mode not in {"100644", "100755"} or not stat.S_ISREG(actual):
         raise ValueError(f"Expected a regular release file: {path}")
+    if path.suffix.lower() in {".pyc", ".pyo"}:
+        raise ValueError(f"Compiled Python bytecode in release source: {path}")
+    executable = bool(actual & stat.S_IXUSR)
+    if executable != (mode == "100755") or (not executable and actual & 0o111):
+        raise ValueError(f"Release file executable mode differs from HEAD: {path}")
+    # Compare raw Git blob bytes without consulting stat caches, attributes, or filters.
+    content = path.read_bytes()
+    digest = hashlib.new(algorithm, f"blob {len(content)}\0".encode("ascii"))
+    digest.update(content)
+    if digest.hexdigest() != object_id:
+        raise ValueError(f"Release file content differs from HEAD: {path}")
+
+
+def require_no_untracked_inputs(root: Path) -> None:
+    # Git's ignore rules can hide files that a skill or an interpreter can load.
+    untracked = git(root, "ls-files", "--others", "-z", "--", *RELEASE_INPUTS)
+    if untracked:
+        relative = untracked.partition("\0")[0]
+        raise ValueError(f"Untracked release source: {root / relative}")
 
 
 def main() -> int:
@@ -221,4 +311,15 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Contract checks consume the running inventory and the adjacent contract source.
+    sys.dont_write_bytecode = True
+    sys.pycache_prefix = os.devnull
+    sys.modules["skill_inventory"] = sys.modules[__name__]
+    module_path = Path(__file__).resolve().with_name("skill_contracts.py")
+    spec = importlib.util.spec_from_file_location("skill_contracts", module_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load skill contract validator: {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
     raise SystemExit(main())

@@ -2,6 +2,7 @@
 
 import json
 import os
+import py_compile
 import shlex
 import shutil
 import subprocess
@@ -100,9 +101,68 @@ def commit_fixture(root: Path) -> str:
     return fixture_git(root, "rev-parse", "HEAD")
 
 
+def stale_cache(source: Path, previous: bytes) -> Path:
+    current = source.read_bytes()
+    assert len(previous) == len(current)
+    before = source.stat()
+    cache = (
+        source.parent
+        / "__pycache__"
+        / f"{source.stem}.{sys.implementation.cache_tag}.pyc"
+    )
+    source.write_bytes(previous)
+    os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
+    py_compile.compile(
+        str(source),
+        str(cache),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP,
+    )
+    source.write_bytes(current)
+    os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
+    return cache
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_make_check_skills_uses_source_without_writing_bytecode(safe_tmp_path, cached):
+    root = safe_tmp_path / "checkout"
+    fixture_git(
+        safe_tmp_path,
+        "clone",
+        "--quiet",
+        "--template=",
+        "--shared",
+        str(REPO),
+        str(root),
+    )
+    for relative in ("Makefile", "scripts/skill_inventory.py"):
+        shutil.copyfile(REPO / relative, root / relative)
+    scripts = root / "scripts"
+    caches = set()
+    if cached:
+        module = scripts / "skill_contracts.py"
+        previous = b"raise RuntimeError('obsolete fixture contracts ran')\n"
+        caches.add(stale_cache(module, previous.ljust(module.stat().st_size)))
+
+    result = subprocess.run(
+        ["make", "check-skills"],
+        cwd=root,
+        env={
+            "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.defpath)),
+            "HOME": str(safe_tmp_path),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "skill contracts and" in result.stdout
+    assert set(scripts.rglob("*.pyc")) == caches
+
+
 @pytest.fixture
 def legacy_checkout(safe_tmp_path):
-    root = safe_tmp_path / "checkout"
+    root = safe_tmp_path / "checkout "
     root.mkdir()
     fixture_git(root, "init", "--quiet", "--template=")
     instructions = root / LEGACY_INSTRUCTIONS
@@ -139,6 +199,134 @@ def test_current_release_requires_committed_neutral_instructions(legacy_checkout
     neutral.unlink()
     neutral.symlink_to(root / "Skills/topic/sample/SKILL.md")
     with pytest.raises(ValueError, match="Linked or escaped release source"):
+        current_release(root)
+
+
+@pytest.fixture
+def active_checkout(legacy_checkout):
+    root, _ = legacy_checkout
+    files = {
+        NEUTRAL_INSTRUCTIONS: "Neutral instructions\n",
+        "Skills/topic/sample/reference notes.md": "Fixture reference\n",
+        "Skills/topic/sample/whitespace \t\r\n.md": "Fixture reference\n",
+        "shared/model-registry.json": "{}\n",
+        "shared/scripts/action.py": "pass\n",
+        ".beads/config.yaml": "fixture: true\n",
+        ".beads/hooks/pre-commit": "#!/bin/sh\nexit 0\n",
+        ".pre-commit-config.yaml": "repos: []\n",
+        ".gitignore": "*.py\n!shared/scripts/action.py\n.pytest_cache/\n__pycache__/\n*.py[cod]\n",
+    }
+    for relative, content in files.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    (root / ".beads/hooks/pre-commit").chmod(0o755)
+    return root, commit_fixture(root)
+
+
+@pytest.mark.parametrize(
+    ("relative", "change"),
+    [
+        ("Skills/topic/sample/SKILL.md", "edit"),
+        ("Skills/topic/sample/reference notes.md", "delete"),
+        ("Skills/topic/sample/reference notes.md", "assume-unchanged"),
+        ("Skills/topic/sample/reference notes.md", "skip-worktree"),
+        ("Skills/topic/sample/reference notes.md", "staged-only"),
+        ("Skills/topic/sample/reference notes.md", "staged-delete"),
+        ("Skills/topic/sample/whitespace \t\r\n.md", "edit"),
+        ("shared/AGENTS.md", "edit"),
+        ("shared/model-registry.json", "edit"),
+        ("shared/scripts", "link-ancestor"),
+        (".beads/config.yaml", "edit"),
+        (".beads/hooks/pre-commit", "mode"),
+        (".pre-commit-config.yaml", "edit"),
+        ("Skills/topic/sample/extra.py", "ignored-addition"),
+        ("Skills/topic/sample/.pytest_cache/SKILL.md", "ignored-addition"),
+        ("Skills/topic/sample/__pycache__/action.cpython-312.pyc", "ignored-addition"),
+        ("Skills/topic/sample/.pytest_cache/nested/action.pyc", "ignored-addition"),
+        ("shared/extra.md", "staged-addition"),
+    ],
+)
+def test_current_release_rejects_changed_inputs(
+    active_checkout, monkeypatch, relative, change
+):
+    root, _ = active_checkout
+    path = root / relative
+    index = root / ".git/index"
+    if change == "delete":
+        path.unlink()
+    elif change == "staged-delete":
+        fixture_git(root, "rm", "--cached", "--", relative)
+    elif change == "link-ancestor":
+        moved = root / "moved scripts"
+        path.rename(moved)
+        path.symlink_to(moved, target_is_directory=True)
+    elif change == "mode":
+        fixture_git(root, "config", "core.filemode", "false")
+        path.chmod(0o644)
+    elif change.endswith("addition"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Fixture addition\n")
+        if change == "staged-addition":
+            fixture_git(root, "add", "--", relative)
+    else:
+        before = path.read_bytes()
+        if change in {"assume-unchanged", "skip-worktree"}:
+            fixture_git(root, "update-index", f"--{change}", "--", relative)
+        path.write_bytes(before + b" \n")
+        if change == "staged-only":
+            alternative = root / "alternate index"
+            shutil.copyfile(index, alternative)
+            monkeypatch.setenv("GIT_INDEX_FILE", str(alternative))
+            fixture_git(root, "add", "--", relative)
+            path.write_bytes(before)
+    before_index = index.read_bytes(), index.stat().st_mtime_ns
+
+    with pytest.raises(ValueError) as error:
+        current_release(root)
+    assert str(path) in str(error.value)
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before_index
+
+
+def test_current_release_accepts_caches_and_unrelated_paths(active_checkout):
+    root, revision = active_checkout
+    for relative in (
+        ".pytest_cache/v/cache/nodeids",
+        ".ruff_cache/cache-entry",
+        "docs/unrelated.md",
+    ):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    index = root / ".git/index"
+    before_index = index.read_bytes(), index.stat().st_mtime_ns
+
+    assert current_release(root).revision == revision
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == before_index
+
+
+def test_current_release_rejects_committed_bytecode(active_checkout):
+    root, _ = active_checkout
+    path = root / "Skills/topic/sample/action.pyc"
+    path.write_bytes(b"Fixture compiled artifact\n")
+    fixture_git(root, "add", "-f", "--", str(path.relative_to(root)))
+    commit_fixture(root)
+
+    with pytest.raises(ValueError) as error:
+        current_release(root)
+    assert str(path) in str(error.value)
+
+
+def test_current_release_reports_missing_and_extra_names_for_a_substitution(
+    active_checkout,
+):
+    root, _ = active_checkout
+    original = root / "Skills/topic/sample"
+    original.rename(original.with_name("substitute"))
+
+    with pytest.raises(
+        ValueError, match=r"Missing skills: .*sample.*extra skills: .*substitute"
+    ):
         current_release(root)
 
 

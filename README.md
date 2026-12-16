@@ -49,9 +49,19 @@ Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that
 supports no-replace renames. Run the installer as the account that owns the
 client profile. Launch Codex separately after installation to load the skills.
 
-Install from a committed release. Preserve the previous checkout and its commit
-until reversal has been verified. Profile hooks, trust settings and unrelated
-profile state are separate from link installation. See the
+Install from a trusted, clean checkout of the approved commit outside the
+selected profiles. Verify the installer itself before running it. Run the
+[contract checks](#repository-checks-and-historical-compatibility) before the
+preview. Keep generated files, including Python bytecode, outside the
+release inputs. Use a separate checkout for development and tests. If the
+installer reports a changed source or an unexpected file, preserve that
+checkout and verify a fresh copy of the approved commit before trying again.
+
+The checks cover the source at installation time. Keep that checkout unchanged
+while links point there. Preserve the previous checkout and its commit until
+reversal has been verified and observation is complete.
+Profile hooks, trust settings and unrelated profile state are separate from
+link installation. See the
 [Codex startup and recovery procedure](docs/reports/20261216-codex-startup-report.md)
 before changing those settings.
 
@@ -97,8 +107,10 @@ python3 scripts/install_skills.py apply \
   --previous-revision FULL_PREVIOUS_COMMIT_ID
 ```
 
-Subsequent upgrades use the private installation receipt. Applying the same
-release again with the same profile selection leaves the profile unchanged.
+Subsequent upgrades use the private installation receipt for each profile.
+Historical arguments cannot override a conflict with that receipt. Preserve
+the conflicting entry and resolve its ownership before proceeding. Applying
+the same release again with the same selection leaves the profile unchanged.
 For an interrupted apply or rollback, run `recover` with the same profile
 selection. Repeat it if recovery is interrupted. When the latest installation
 is complete or the interruption happened before the pending journal was

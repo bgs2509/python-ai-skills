@@ -1,20 +1,38 @@
 #!/usr/bin/env python3
 """Reconcile Codex and explicitly selected Pi skill links in local profiles."""
 
+import sys
+
+if __name__ == "__main__" and not sys.flags.safe_path:
+    # Keep unverified sibling modules off the default import path.
+    sys.path.pop(0)
+
 import argparse
 import ctypes
 import fcntl
+import importlib.util
 import json
 import os
 import re
 import stat
 import subprocess
-import sys
 import uuid
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
+
+if __name__ == "__main__":
+    # Import the exact validator source before consulting any release evidence.
+    sys.dont_write_bytecode = True
+    sys.pycache_prefix = os.devnull
+    module_path = Path(__file__).resolve().with_name("skill_inventory.py")
+    spec = importlib.util.spec_from_file_location("skill_inventory", module_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load installer validator: {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
 
 from skill_inventory import (
     INSTRUCTION_SOURCES,
@@ -465,30 +483,26 @@ def recorded_link(link: dict | None, target: str) -> bool:
     )
 
 
-def ownership(relative: str, observed: dict, prior: list[Ownership]) -> dict | None:
-    if observed["type"] != "symlink":
+def ownership(relative: str, observed: dict, prior: Ownership | None) -> dict | None:
+    if prior is None or observed["type"] != "symlink":
         return None
-    for evidence in prior:
-        old = evidence.release
-        if (
-            relative in old.entries
-            and observed["raw_target"] == old.target(relative)
-            and (
-                evidence.installed is None
-                or same_link(observed, evidence.installed.get(relative))
-            )
-        ):
-            return {
-                "type": evidence.kind,
-                "release_root": str(old.root),
-                "release_revision": old.revision,
-                "managed_source": old.entries[relative],
-            }
-    return None
+    old = prior.release
+    if relative not in old.entries or observed["raw_target"] != old.target(relative):
+        return None
+    if prior.installed is not None and not same_link(
+        observed, prior.installed[relative]
+    ):
+        return None
+    return {
+        "type": prior.kind,
+        "release_root": str(old.root),
+        "release_revision": old.revision,
+        "managed_source": old.entries[relative],
+    }
 
 
 def operation(
-    relative: str, profile: Profile, wanted: str | None, prior: list[Ownership]
+    relative: str, profile: Profile, wanted: str | None, prior: Ownership | None
 ) -> dict:
     parent = profile.parent(relative)
     name = Path(relative).name
@@ -497,10 +511,15 @@ def operation(
     except (OSError, ValueError) as error:
         raise ValueError(f"{parent.path / name}: {error}") from error
     proof = ownership(relative, observed, prior)
-    if observed["type"] == "absent":
-        action = "create" if wanted else "absent"
-    elif proof is None:
+    recorded = (
+        prior is not None
+        and prior.installed is not None
+        and relative in prior.installed
+    )
+    if proof is None and (recorded or observed["type"] != "absent"):
         action = "conflict"
+    elif observed["type"] == "absent":
+        action = "create" if wanted else "absent"
     elif wanted == observed["raw_target"]:
         action = "keep"
     else:
@@ -525,14 +544,12 @@ def change_set(
     pointers = {profile.name: head(profile) for profile in selected}
     operations = []
     for profile in selected:
-        prior = []
-        if managed := receipt(profile, pointers[profile.name]):
-            prior.append(managed)
-        if previous is not None:
-            prior.append(Ownership("verified-previous-release", previous))
+        prior = receipt(profile, pointers[profile.name])
+        if prior is None and previous is not None:
+            prior = Ownership("verified-previous-release", previous)
         targets = set(source.entries)
-        for evidence in prior:
-            targets.update(evidence.release.entries)
+        if prior is not None:
+            targets.update(prior.release.entries)
         for relative in sorted(targets | set(profile.overrides)):
             wanted = source.target(relative) if relative in source.entries else None
             operations.append(operation(relative, profile, wanted, prior))
@@ -955,7 +972,10 @@ def previous_release(checkout: Path, root: Path, revision: str) -> Release:
     previous = release(checkout, root, revision, historical=True)
     with directory(root) as old:
         if old.fd is not None:
-            if Path(git(root, "rev-parse", "--show-toplevel").strip()) != root:
+            if (
+                Path(git(root, "rev-parse", "--show-toplevel").removesuffix("\n"))
+                != root
+            ):
                 raise ValueError(f"Previous root is not the Git checkout root: {root}")
             git(root, "merge-base", "--is-ancestor", revision, "HEAD")
     return previous
