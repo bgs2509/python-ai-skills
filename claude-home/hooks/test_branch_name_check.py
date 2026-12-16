@@ -207,13 +207,13 @@ def test_deny_is_journaled(repo, home):
     (record,) = journal(home)
     assert record["hook"] == "branch-name-check"
     assert record["kind"] == "bash-git"
-    assert record["names"] == ["lazy-fox"]
+    assert "names" not in record
 
 
 def test_journal_never_stores_the_command_text(repo, home):
     run_hook(bash("TOKEN=s3cret git checkout -b lazy-fox && git switch -c other", repo), home)
     (record,) = journal(home)
-    assert record["names"] == ["lazy-fox", "other"]
+    assert "names" not in record
     assert "command" not in record
     assert "s3cret" not in json.dumps(record)
 
@@ -244,7 +244,7 @@ def test_worktree_deny_is_journaled(repo, home):
     run_hook(enter_worktree({"name": "lazy-fox"}, repo), home)
     (record,) = journal(home)
     assert record["kind"] == "enter-worktree"
-    assert record["names"] == ["lazy-fox"]
+    assert "names" not in record
 
 
 def write_agents(repo_path, overrides):

@@ -1,7 +1,9 @@
-"""Tests for git-finish-state.sh — the one-call, read-only state probe of /git-finish."""
+"""Exercise the git-finish state probe and remote phases in disposable repositories."""
 
+import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +14,8 @@ SCRIPT = Path(__file__).resolve().parent / "git-finish-state.sh"
 COMMIT = SCRIPT.parents[2] / "Skills/git-and-sync/git-commit/lib/commit.py"
 BEADS = SCRIPT.parents[2] / "Skills/git-and-sync/beads-sync/lib/store.py"
 FINISH = SCRIPT.parents[2] / "Skills/git-and-sync/git-finish/SKILL.md"
+REMOTE = FINISH.parent / "lib/remote.py"
+GUARD = SCRIPT.parents[2] / "shared/git_guard.py"
 KEYS = ["mode", "branch", "base", "main_root", "worktree", "remote", "branch_on_remote", "ahead_of_origin",
         "repo_root", "common_dir", "branch_tip", "base_tip", "tracking_tip", "origin_fingerprint", "publication",
         "local_cleanup", "base_push", "remote_delete"]
@@ -574,6 +578,387 @@ def test_finish_flags_restrict_effects_before_any_ref_changes(repo, env, bare, t
     assert tuple(fields[name] for name in ("local_cleanup", "base_push", "remote_delete")) == restrictions
     assert git(repo, env, "show-ref").stdout == before
     assert git(repo, env, "worktree", "list", "--porcelain", "-z").stdout == registrations
+
+
+@pytest.fixture
+def finish_remote():
+    spec = importlib.util.spec_from_file_location("git_finish_remote", REMOTE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class RecordingRecipient:
+    """Use Git for local evidence and model the receiving endpoint without pushing."""
+
+    def __init__(self, path, env, endpoint, refs, tracking):
+        self.path, self.env, self.endpoint = path, env, endpoint
+        self.refs = refs
+        self.tracking = tracking
+        self.pushes = []
+        self.observations = []
+        self.push_endpoints = []
+        self.other_refs = {}
+        self.behavior = "accept"
+        self.before_ancestry = None
+        self.before_observation = None
+        self.before_transfer = None
+
+    def endpoint_for(self, args, command):
+        options = args[1:args.index(command)]
+        remote = args[-2]
+        if command == "ls-remote":
+            return git(self.path, self.env, *options, "ls-remote", "--get-url", "--", remote).stdout.strip()
+        listing = git(self.path, self.env, *options, "remote", "--verbose").stdout
+        urls = [row.removeprefix(f"{remote}\t").removesuffix(" (push)") for row in listing.splitlines()
+                if row.startswith(f"{remote}\t") and row.endswith(" (push)")]
+        assert len(urls) == 1
+        return urls[0]
+
+    def __call__(self, args, cwd):
+        args = list(args)
+        if "ls-remote" in args and "--refs" in args:
+            assert self.endpoint_for(args, "ls-remote") == self.endpoint
+            self.observations.append(args[-1])
+            if self.before_observation:
+                self.before_observation(len(self.observations))
+            tip = self.refs.get(args[-1])
+            return subprocess.CompletedProcess(args, 0 if tip else 2,
+                                               f"{tip}\t{args[-1]}\n" if tip else "", "")
+        if "push" in args:
+            self.pushes.append(args[args.index("push"):])
+            if self.before_transfer:
+                self.before_transfer()
+            endpoint = self.endpoint_for(args, "push")
+            self.push_endpoints.append(endpoint)
+            refs = self.refs if endpoint == self.endpoint else self.other_refs
+            tip, ref = args[-1].split(":")
+            lease = next((arg for arg in args if arg.startswith("--force-with-lease=")), None)
+            if lease and lease != f"--force-with-lease={ref}:{refs.get(ref, '')}":
+                return subprocess.CompletedProcess(args, 1, "", "stale info")
+            if self.behavior == "reject":
+                return subprocess.CompletedProcess(args, 1, "", "transport fixture diagnostic")
+            if self.behavior == "abort":
+                raise subprocess.TimeoutExpired(args, 1)
+            if tip:
+                refs[ref] = tip
+                if self.tracking and args[-2] == "origin":
+                    git(self.path, self.env, "update-ref", f"refs/remotes/origin/{ref[11:]}", tip)
+            else:
+                del refs[ref]
+            if self.behavior == "lose-receipt":
+                raise subprocess.TimeoutExpired(args, 1)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if "merge-base" in args and self.before_ancestry:
+            self.before_ancestry()
+        return subprocess.run(args, cwd=cwd, env=self.env, check=False, capture_output=True,
+                              text=True, timeout=20)
+
+
+@pytest.fixture(params=["publish-base", "delete-branch"])
+def delivery(request, repo, env, bare, tmp_path, finish_remote, capsys):
+    action = request.param
+    base_ref, branch_ref = "refs/heads/main", "refs/heads/feat/branch-fixture"
+    old = git(repo, env, "rev-parse", "HEAD").stdout.strip()
+    (repo / "a.txt").write_text("verified base\n")
+    git(repo, env, "commit", "-qam", "accepted fixture change")
+    current = git(repo, env, "rev-parse", "HEAD").stdout.strip()
+    endpoint = str(tmp_path / "push-only.git")
+    git(repo, env, "remote", "set-url", "--push", "origin", endpoint)
+    git(repo, env, "update-ref", "refs/remotes/origin/main", old)
+    fields, errors, _ = probe(repo, env, ".", "--without-issues")
+    assert not errors
+    common_dir, fingerprint = fields["common_dir"], fields["origin_fingerprint"]
+    remote_ref = base_ref if action == "publish-base" else branch_ref
+    scope = {
+        "action": action, "checkout": str(repo), "common_dir": common_dir,
+        "base_ref": base_ref, "base_tip": current, "flags": [],
+        "origin_fingerprint": fingerprint, "remote_ref": remote_ref, "remote_tip": old,
+        "release": {"base_tip": current, "verification": "fixture checks",
+                    "cleanup": "fixture cleanup receipt"},
+        "finish_authority": "fixture original user request",
+        "deletion_authority": None if action == "publish-base" else {
+            "common_dir": common_dir, "origin_fingerprint": fingerprint,
+            "ref": branch_ref, "tip": old, "approval": "fixture separate user approval",
+        },
+    }
+    private = tmp_path / "private"
+    private.mkdir(mode=0o700)
+    path = private / f"{action}.json"
+    recipient = RecordingRecipient(repo, env, endpoint, {base_ref: old, branch_ref: old}, tracking=True)
+
+    def invoke(rewrite=False, selected_path=path):
+        if rewrite or not path.exists():
+            with path.open("w") as stream:
+                json.dump(scope, stream)
+            path.chmod(0o600)
+        result = finish_remote.main([action, str(selected_path)], run=recipient)
+        return result, json.loads(capsys.readouterr().out)
+
+    return scope, path, recipient, invoke
+
+
+def bash_guard(command, cwd):
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(cwd),
+             "tool_input": {"command": command}}
+    return subprocess.run([sys.executable, "-B", str(GUARD)], input=json.dumps(event),
+                          capture_output=True, text=True, timeout=20)
+
+
+def test_finish_effect_is_callable_through_guard_and_confirms_exact_ref(delivery, repo, env, bare):
+    scope, path, recipient, invoke = delivery
+    action, ref, tip = scope["action"], scope["remote_ref"], scope["remote_tip"]
+    if action == "publish-base":
+        expected = "remote-matches"
+        refspec = f"{scope['base_tip']}:{ref}"
+    else:
+        expected = "deleted"
+        refspec = f":{ref}"
+    direct = ["git", "push", "--no-mirror", "--no-follow-tags", "--recurse-submodules=no",
+              f"--force-with-lease={ref}:{tip}", "origin", refspec]
+    assert bash_guard(shlex.join(direct), repo).returncode == 2
+    documented = next(line.strip() for line in FINISH.read_text().splitlines() if f" {action} " in line
+                      and line.strip().startswith('python3 -B "$finish_remote" '))
+    words = shlex.split(documented)
+    assert words[:4] == ["python3", "-B", "$finish_remote", action]
+    command = shlex.join([*words[:2], str(REMOTE), action, str(path)])
+    assert bash_guard(command, repo).returncode == 0
+    remote_before = git(bare, env, "for-each-ref").stdout
+    result, receipt = invoke()
+    assert result == 0 and receipt["outcome"] == expected
+    assert receipt["remote_ref"] == ref
+    assert len(recipient.pushes) == 1
+    push = recipient.pushes[0]
+    assert push[:-3] == direct[1:-2] and push[-3] == "--" and push[-1] == refspec
+    assert recipient.push_endpoints == [recipient.endpoint]
+    if action == "publish-base":
+        assert receipt["tracking_tip"] == tip
+    assert recipient.observations == [ref, ref]
+    assert git(bare, env, "for-each-ref").stdout == remote_before
+    result, receipt = invoke()
+    assert result == 0 and len(recipient.pushes) == 1
+    if action == "publish-base":
+        git(repo, env, "update-ref", "refs/remotes/origin/main", scope["base_tip"], tip)
+        result, receipt = invoke()
+        assert result == 0 and receipt["outcome"] == "verified" and len(recipient.pushes) == 1
+
+
+@pytest.mark.parametrize("behavior", ["reject", "lose-receipt", "abort"])
+def test_finish_holds_or_reconciles_previous_attempt_without_replaying(delivery, behavior):
+    scope, _, recipient, invoke = delivery
+    recipient.behavior = behavior
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold"
+    assert len(recipient.pushes) == 1
+    result, receipt = invoke()
+    if behavior == "lose-receipt":
+        assert result == 0 and receipt["outcome"] in {"remote-matches", "already-absent"}
+    else:
+        assert result == 2 and receipt["outcome"] == "hold"
+    recipient.refs[scope["remote_ref"]] = scope["remote_tip"]
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and len(recipient.pushes) == 1
+
+
+def test_finish_holds_changed_endpoint_after_remote_observation(delivery, repo, env):
+    _, _, recipient, invoke = delivery
+    recipient.before_observation = lambda _: git(repo, env, "remote", "set-url", "--push", "origin",
+                                                  recipient.endpoint + ".different")
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and not recipient.pushes
+
+
+@pytest.mark.parametrize("race", ["changed", "removed"])
+def test_finish_transfer_requires_the_exact_observed_tip(delivery, race):
+    scope, _, recipient, invoke = delivery
+    ref, approved_tip = scope["remote_ref"], scope["remote_tip"]
+    changed_tip = "2" * len(approved_tip)
+
+    def change_target():
+        if race == "changed":
+            recipient.refs[ref] = changed_tip
+        else:
+            del recipient.refs[ref]
+
+    recipient.before_transfer = change_target
+    result, receipt = invoke()
+    assert result == 2 and receipt["transport_exit"] == 1
+    assert recipient.refs.get(ref) == (changed_tip if race == "changed" else None)
+    recipient.refs[ref] = approved_tip
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and len(recipient.pushes) == 1
+
+
+@pytest.mark.parametrize("routing", ["origin", "insteadOf", "pushInsteadOf"])
+def test_finish_transfer_cannot_be_rerouted_at_launch(delivery, repo, env, routing):
+    scope, _, recipient, invoke = delivery
+    ref, approved_tip = scope["remote_ref"], scope["remote_tip"]
+    other = recipient.endpoint + ".different"
+    recipient.other_refs[ref] = approved_tip
+    config = Path(scope["common_dir"]) / "config"
+    original_config = config.read_bytes()
+
+    def change_endpoint():
+        if routing == "origin":
+            git(repo, env, "remote", "set-url", "--push", "origin", other)
+        else:
+            git(repo, env, "config", f"url.{other}.{routing}", recipient.endpoint)
+            git(repo, env, "config", "--add", f"url.{other}.{routing}", "./git-finish-")
+
+    recipient.before_transfer = change_endpoint
+    invoke()
+    assert recipient.push_endpoints == [recipient.endpoint]
+    assert recipient.other_refs[ref] == approved_tip
+    assert recipient.refs.get(ref) == (scope["base_tip"] if scope["action"] == "publish-base" else None)
+    config.write_bytes(original_config)
+    recipient.before_transfer = None
+    assert invoke()[0] == 0 and len(recipient.pushes) == 1
+
+
+@pytest.mark.parametrize("delivery", ["publish-base"], indirect=True)
+@pytest.mark.parametrize("appeared", [False, True])
+def test_finish_explicit_creation_requires_absence_at_transfer(delivery, appeared):
+    scope, _, recipient, invoke = delivery
+    ref = scope["remote_ref"]
+    appeared_tip = recipient.refs.pop(ref)
+    scope["remote_tip"] = None
+    if appeared:
+        recipient.before_transfer = lambda: recipient.refs.update({ref: appeared_tip})
+    result, receipt = invoke()
+    assert result == (2 if appeared else 0)
+    assert receipt["outcome"] == ("hold" if appeared else "remote-matches")
+    assert recipient.refs[ref] == (appeared_tip if appeared else scope["base_tip"])
+    assert f"--force-with-lease={ref}:" in recipient.pushes[0]
+
+
+@pytest.mark.parametrize("delivery", ["publish-base"], indirect=True)
+@pytest.mark.parametrize("history", ["diverged", "missing", "grafted", "late-graft", "replaced"])
+def test_finish_existing_base_requires_independent_fast_forward(delivery, repo, env, history):
+    scope, _, recipient, invoke = delivery
+    parent = scope["remote_tip"]
+    other = git(repo, env, "commit-tree", f"{parent}^{{tree}}", "-p", parent,
+                "-m", "divergent remote commit").stdout.strip()
+    if history == "missing":
+        other = "2" * len(parent)
+    elif history in {"grafted", "late-graft"}:
+        grafts = Path(scope["common_dir"]) / "info/grafts"
+        if history == "grafted":
+            grafts.write_text(f"{scope['base_tip']} {other}\n")
+        else:
+            recipient.before_ancestry = lambda: grafts.write_text(f"{scope['base_tip']} {other}\n")
+    elif history == "replaced":
+        git(repo, env, "replace", "--graft", scope["base_tip"], other)
+    scope["remote_tip"] = recipient.refs[scope["remote_ref"]] = other
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and not recipient.pushes
+
+
+@pytest.mark.parametrize("changed", ["base", "remote", "no-push", "dirty", "authority"])
+def test_finish_invalid_scope_never_pushes(delivery, repo, env, changed):
+    scope, _, recipient, invoke = delivery
+    if changed == "base":
+        git(repo, env, "commit", "-qm", "changed base", "--allow-empty")
+    elif changed == "remote":
+        recipient.refs[scope["remote_ref"]] = "2" * len(scope["remote_tip"])
+    elif changed == "no-push":
+        scope["flags"] = ["--no-push"]
+    elif changed == "dirty":
+        (repo / "a.txt").write_text("uncommitted edit\n")
+    else:
+        scope["finish_authority"] = ""
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and not recipient.pushes
+
+
+def test_finish_keep_branch_still_allows_base_publication(delivery):
+    scope, _, recipient, invoke = delivery
+    scope["flags"] = ["--keep-branch"]
+    result, receipt = invoke()
+    if scope["action"] == "publish-base":
+        assert result == 0 and receipt["outcome"] == "remote-matches" and len(recipient.pushes) == 1
+    else:
+        assert result == 2 and receipt["outcome"] == "hold" and not recipient.pushes
+
+
+@pytest.mark.parametrize("changed", ["base-ref", "approval-ref", "approval-tip", "local-branch"])
+@pytest.mark.parametrize("delivery", ["delete-branch"], indirect=True)
+def test_finish_deletion_requires_the_separately_approved_cleaned_non_base_ref(delivery, repo, env, changed):
+    scope, _, recipient, invoke = delivery
+    if changed == "base-ref":
+        scope["remote_ref"] = scope["deletion_authority"]["ref"] = scope["base_ref"]
+    elif changed == "approval-tip":
+        scope["deletion_authority"]["tip"] = scope["base_tip"]
+    elif changed == "approval-ref":
+        scope["deletion_authority"]["ref"] += "-different"
+    else:
+        git(repo, env, "branch", scope["remote_ref"].removeprefix("refs/heads/"))
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and not recipient.observations and not recipient.pushes
+
+
+def test_finish_consumes_scope_even_when_no_write_is_needed(delivery):
+    scope, _, recipient, invoke = delivery
+    if scope["action"] == "publish-base":
+        recipient.refs[scope["remote_ref"]] = scope["base_tip"]
+        expected = "remote-matches"
+    else:
+        del recipient.refs[scope["remote_ref"]]
+        expected = "already-absent"
+    result, receipt = invoke()
+    assert result == 0 and receipt["outcome"] == expected and not recipient.pushes
+    recipient.refs[scope["remote_ref"]] = scope["remote_tip"]
+    result, receipt = invoke()
+    assert result == 2 and receipt["outcome"] == "hold" and not recipient.pushes
+
+
+@pytest.mark.parametrize("marker_type", ["symlink", "unrelated", "changed-scope"])
+def test_finish_attempt_marker_binds_private_scope_without_overwriting_other_files(delivery, tmp_path, marker_type):
+    scope, path, recipient, invoke = delivery
+    marker = path.with_name(path.name + ".started")
+    protected = tmp_path / "protected"
+    protected.write_text("unrelated fixture content\n")
+    if marker_type == "symlink":
+        marker.symlink_to(protected)
+    elif marker_type == "unrelated":
+        marker.write_text("unrelated marker\n")
+        marker.chmod(0o600)
+    else:
+        recipient.behavior = "abort"
+        assert invoke()[0] == 2
+        scope["finish_authority"] += " changed"
+    original = marker.read_bytes()
+    push_count = len(recipient.pushes)
+    result, receipt = invoke(rewrite=marker_type == "changed-scope")
+    assert result == 2 and receipt["outcome"] == "hold" and len(recipient.pushes) == push_count
+    assert marker.read_bytes() == original
+    assert protected.read_text() == "unrelated fixture content\n"
+
+
+def test_finish_cli_uses_exact_local_push_endpoint_for_reconciliation(delivery, repo, env, tmp_path):
+    scope, path, recipient, _ = delivery
+    push_endpoint = Path(recipient.endpoint)
+    git(tmp_path, env, "init", "-q", "--bare", "-b", "main", str(push_endpoint))
+    alias = "file:///unused-fixture-alias.git"
+    git(repo, env, "remote", "set-url", "--push", "origin", alias)
+    git(repo, env, "config", f"url.{push_endpoint}.insteadOf", alias)
+    if scope["action"] == "publish-base":
+        git(push_endpoint, env, "fetch", "-q", "--no-write-fetch-head", str(repo),
+            "refs/heads/main:refs/heads/main")
+        expected = "remote-matches"
+    else:
+        expected = "already-absent"
+    path.write_text(json.dumps(scope))
+    path.chmod(0o600)
+    shim = tmp_path / "git-wrapper"
+    shim.mkdir()
+    exe = shim / "git"
+    exe.write_text('#!/bin/sh\nfor arg in "$@"; do [ "$arg" != push ] || exit 67; done\nexec /usr/bin/git "$@"\n')
+    exe.chmod(0o700)
+    cmd = [sys.executable, "-B", str(REMOTE), scope["action"], str(path)]
+    result = subprocess.run(cmd, cwd=repo, input="", text=True, capture_output=True, timeout=20,
+                            env={**env, "PATH": f"{shim}:{env['PATH']}", "GIT_ALLOW_PROTOCOL": "file"})
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert json.loads(result.stdout)["outcome"] == expected
 
 
 def commit_command(repo, env, *args, payload=None):

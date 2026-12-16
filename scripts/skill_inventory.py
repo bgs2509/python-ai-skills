@@ -11,7 +11,9 @@ ENTRY_PATH = re.compile(r"Skills/[^/]+/([^/]+)/SKILL\.md")
 OLD_ENTRY_PATH = re.compile(r"([^/.][^/]*)/SKILL\.md")
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-INSTRUCTIONS = "claude-home/CLAUDE.md"
+INSTRUCTIONS = "shared/AGENTS.md"
+LEGACY_INSTRUCTIONS = "claude-home/CLAUDE.md"
+INSTRUCTION_SOURCES = (INSTRUCTIONS, LEGACY_INSTRUCTIONS)
 AUDITED_MANIFEST = Path("scripts/skill_inventory_a47f2cb.txt")
 # A move requires one removal and one addition. Keep reviewed release changes here.
 ADDED: set[tuple[str, str]] = set()
@@ -98,9 +100,10 @@ def release(
     ):
         raise ValueError(f"Expected a full local Git commit: {revision}")
     paths = {}
-    for line in git(checkout, "ls-tree", "-r", "-z", "--full-tree", revision).split(
-        "\0"
-    ):
+    # Include trees to distinguish a missing instructions path from a directory.
+    for line in git(
+        checkout, "ls-tree", "-r", "-t", "-z", "--full-tree", revision
+    ).split("\0"):
         if line:
             metadata, path = line.split("\t", 1)
             paths[path] = metadata.split()[0]
@@ -108,13 +111,16 @@ def release(
     require_inventory(entries, set(entries))
     if not entries:
         raise ValueError(f"No public skills in release {revision}")
-    mapping = {"AGENTS.md": INSTRUCTIONS}
+    instructions = INSTRUCTIONS
+    if historical and instructions not in paths:
+        instructions = LEGACY_INSTRUCTIONS
+    mapping = {"AGENTS.md": instructions}
     for name, path in entries:
         allowed_name = name.removeprefix("_") if historical else name
         if len(name) > 64 or not SKILL_NAME.fullmatch(allowed_name):
             raise ValueError(f"Invalid skill name in release {revision}: {path}")
         mapping[f"skills/{name}"] = str(Path(path).parent)
-    for path in [INSTRUCTIONS, *(path for _, path in entries)]:
+    for path in [instructions, *(path for _, path in entries)]:
         if paths.get(path) not in {"100644", "100755"}:
             raise ValueError(
                 f"Expected a tracked regular file in release {revision}: {path}"

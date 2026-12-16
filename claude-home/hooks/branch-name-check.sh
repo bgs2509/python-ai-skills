@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-# PreToolUse launcher: all logic is in branch-name-check.py (python3 -I: no planted modules).
+# Legacy PreToolUse entry point. The shared guard owns branch naming policy.
 exec /usr/bin/env python3 -I "$(dirname "$0")/branch-name-check.py"

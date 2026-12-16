@@ -21,7 +21,6 @@ from pathlib import Path
 import pytest
 
 import test_skill_inventory
-from skill_inventory import current_release
 
 INSTALLER = Path(__file__).parent / "install-claude-symlinks.sh"
 safe_tmp_path = test_skill_inventory.safe_tmp_path
@@ -103,9 +102,8 @@ def skill_homes(safe_tmp_path):
 def test_every_client_gets_the_same_flat_inventory(safe_tmp_path, skill_homes):
     repo = INSTALLER.parent.parent
     expected = {
-        Path(destination).name: repo / source
-        for destination, source in current_release(repo).entries.items()
-        if destination.startswith("skills/")
+        name: (repo / entry).parent
+        for name, entry in test_skill_inventory.audited_inventory()
     }
     assert not list(repo.glob("*/SKILL.md"))
     for _ in range(2):

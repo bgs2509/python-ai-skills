@@ -13,11 +13,13 @@ from pathlib import Path
 import pytest
 
 from skill_inventory import AUDITED_MANIFEST, audited_inventory as baseline_inventory
-from skill_inventory import inventory, require_inventory
+from skill_inventory import current_release, inventory, release, require_inventory
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = REPO / AUDITED_MANIFEST
 RESOURCE = Path("Skills/python-development/testing/reference.md")
+NEUTRAL_INSTRUCTIONS = "shared/AGENTS.md"
+LEGACY_INSTRUCTIONS = "claude-home/CLAUDE.md"
 
 
 def audited_inventory() -> set[tuple[str, str]]:
@@ -58,6 +60,96 @@ def test_nested_skill_fixture_is_excluded_from_release_inventory():
     fixture = "Skills/topic/sample/tests/fixture/SKILL.md"
     assert inventory([public, fixture]) == [("sample", public)]
     assert inventory([public, fixture], historical=True) == [("sample", public)]
+
+
+def fixture_git(root: Path, *args: str) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(root), *args],
+        env={
+            "PATH": os.defpath,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_NO_LAZY_FETCH": "1",
+        },
+        text=True,
+        timeout=30,
+    ).strip()
+
+
+def commit_fixture(root: Path) -> str:
+    fixture_git(root, "add", "--all")
+    fixture_git(
+        root,
+        "-c",
+        "user.name=Installer fixture",
+        "-c",
+        "user.email=installer@example.invalid",
+        "commit",
+        "-qm",
+        "Record fixture release",
+    )
+    return fixture_git(root, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def legacy_checkout(safe_tmp_path):
+    root = safe_tmp_path / "checkout"
+    root.mkdir()
+    fixture_git(root, "init", "--quiet", "--template=")
+    instructions = root / LEGACY_INSTRUCTIONS
+    instructions.parent.mkdir()
+    instructions.write_text("Legacy instructions\n")
+    entry = root / "Skills/topic/sample/SKILL.md"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("---\nname: sample\ndescription: Fixture skill.\n---\n")
+    return root, commit_fixture(root)
+
+
+def test_current_release_requires_committed_neutral_instructions(legacy_checkout):
+    root, previous = legacy_checkout
+    neutral = root / NEUTRAL_INSTRUCTIONS
+    neutral.parent.mkdir()
+    (root / LEGACY_INSTRUCTIONS).rename(neutral)
+    (root / LEGACY_INSTRUCTIONS).write_text("See ../shared/AGENTS.md\n")
+    fixture_git(root, "add", "--all")
+
+    with pytest.raises(ValueError, match=NEUTRAL_INSTRUCTIONS):
+        current_release(root)
+    assert release(root, root, previous, historical=True).entries == {
+        "AGENTS.md": LEGACY_INSTRUCTIONS,
+        "skills/sample": "Skills/topic/sample",
+    }
+
+    revision = commit_fixture(root)
+    active = current_release(root)
+    assert active.revision == revision
+    assert active.entries == {
+        "AGENTS.md": NEUTRAL_INSTRUCTIONS,
+        "skills/sample": "Skills/topic/sample",
+    }
+    assert release(root, root, revision, historical=True) == active
+    neutral.unlink()
+    neutral.symlink_to(root / LEGACY_INSTRUCTIONS)
+    with pytest.raises(ValueError, match="Linked or escaped release source"):
+        current_release(root)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "directory"])
+def test_historical_release_rejects_nonregular_neutral_instructions(
+    legacy_checkout, kind
+):
+    root, _ = legacy_checkout
+    neutral = root / NEUTRAL_INSTRUCTIONS
+    neutral.parent.mkdir()
+    if kind == "symlink":
+        neutral.symlink_to(root / LEGACY_INSTRUCTIONS)
+    else:
+        neutral.mkdir()
+        (neutral / "document.md").write_text("Not an instructions file\n")
+    revision = commit_fixture(root)
+
+    with pytest.raises(ValueError, match=NEUTRAL_INSTRUCTIONS):
+        release(root, root, revision, historical=True)
 
 
 @pytest.mark.parametrize(
@@ -308,13 +400,25 @@ def test_successful_process_with_invalid_discovery_is_rejected():
 
 
 @pytest.mark.parametrize(
-    ("command", "exit_code"), [("git status", 0), ("git commit -n", 2)]
+    ("command", "exit_code"),
+    [
+        ("git status", 0),
+        ("git commit -n", 2),
+        ("git checkout -b sample", 2),
+        ("git push", 2),
+    ],
 )
 def test_hook_events_in_disposable_profile(safe_tmp_path, profiles, command, exit_code):
-    hook = REPO / "claude-home/hooks/block-no-verify.sh"
+    guard = REPO / "shared/git_guard.py"
+    payload = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "cwd": str(safe_tmp_path),
+        "tool_input": {"command": command},
+    }
     result = subprocess.run(
-        ["bash", str(hook)],
-        input=json.dumps({"tool_input": {"command": command}}),
+        [sys.executable, "-I", str(guard)],
+        input=json.dumps(payload),
         cwd=safe_tmp_path,
         env=profiles,
         capture_output=True,
@@ -322,13 +426,10 @@ def test_hook_events_in_disposable_profile(safe_tmp_path, profiles, command, exi
         timeout=30,
     )
     assert result.returncode == exit_code, result.stderr
-    journal = Path(profiles["CLAUDE_HOME"]) / "hook-stats/blocks.jsonl"
-    if exit_code:
-        assert "Refusing to bypass commit hooks" in result.stderr
-        assert json.loads(journal.read_text())["command"] == command
-    else:
-        assert result.stderr == ""
-        assert not journal.exists()
+    assert bool(result.stderr) == bool(exit_code)
+    assert not result.stdout
+    assert not list(Path(profiles["CLAUDE_HOME"]).iterdir())
+    assert not list(Path(profiles["CODEX_HOME"]).iterdir())
 
 
 def collect(directory: Path, args: list[str]) -> Counter[str]:

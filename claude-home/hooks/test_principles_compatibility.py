@@ -14,7 +14,6 @@ LEGACY_CONSUMERS = {
     "Skills/grace/grace-execute/SKILL.md": "principles.md",
     "Skills/grace/grace-multiagent-execute/SKILL.md": "principles.md",
     "Skills/grace/grace-reviewer/SKILL.md": "principles.md",
-    "claude-home/CLAUDE.md": "principles.md",
 }
 
 

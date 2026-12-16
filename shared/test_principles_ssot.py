@@ -33,6 +33,7 @@ SKIP_FILES = {"CHANGELOG.md"}
 
 # Consumer file -> text that proves it is wired to the SSoT.
 CONSUMERS = {
+    "shared/AGENTS.md": "principles.md",
     "Skills/python-development/code-quality/SKILL.md": "principles.md",
     "Skills/python-development/testing/SKILL.md": "principles.md",
     "Skills/decision-support/best-research/SKILL.md": "principles.md",

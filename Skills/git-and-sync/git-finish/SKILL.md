@@ -344,12 +344,10 @@ Apply the [shared eligibility rules and cleanup order](../../../claude-home/work
 4. Once required local cleanup in the repository is complete, any remote branch deletion requires separate approval for the repository, effective push endpoint, full `refs/heads/` ref and observed full commit ID. Skip deletion with `--no-push` or `--keep-branch`. Recheck repository identity, origin fingerprint, exact remote ref and approved tip immediately before the action. Bind the deletion to that tip even if the ref moves after observation:
 
    ```bash
-   git push --no-mirror --no-follow-tags --recurse-submodules=no \
-     --force-with-lease="$approved_delete_ref:$approved_delete_tip" \
-     origin ":$approved_delete_ref"
+   python3 -B "$finish_remote" delete-branch "$deletion_scope"
    ```
 
-   The lease applies only to this named deletion. On lease refusal preserve the branch and return to the approval gate with the current observation. If a prior deletion may have happened, confirmed absence at the same authorized endpoint completes the step without another push. Same-name refs with changed tips or unverified remote observations require a hold. After a successful deletion verify that the exact ref is absent at the approved endpoint before continuing.
+   Resolve `finish_remote` from the real skill source and assemble `deletion_scope` as described in [Remote action evidence](#remote-action-evidence). The helper uses a lease for the named deletion. On lease refusal preserve the branch and return to the existing approval gate with the current observation. If a prior deletion may have happened, confirmed absence at the same authorized endpoint completes the step. Same-name refs with changed tips or unverified remote observations require a hold. Require a verified `deleted` or `already-absent` receipt before continuing.
 
 Before Phase 5, verify every selected ref and worktree against the inventory, including intentionally retained entries. Do not push an affected repository while its required integration or cleanup is blocked. Report skipped and blocked work in Phase 6, including a failed deletion after successful worktree removal.
 
@@ -363,32 +361,68 @@ or reconcile stale tracking under its own authority before reporting a verified 
 Tracking refs without remote verification are estimates. Report each skip.
 
 ```bash
-git push --no-mirror --no-follow-tags --recurse-submodules=no origin "$authorized_base_tip:$base_ref"
+python3 -B "$finish_remote" publish-base "$publication_scope"
 ```
 
-Immediately before the push, recheck the expected Git common directory, checkout, actual
-base tip, verified result and `origin` fingerprint. Verify the effective push URL separately
-from the fetch URL. Hold multiple or unauthorized endpoints and changed refs. Check the
-remote ref at the authorized endpoint rather than assuming a fetch alias proves what was
-published. After the push, or when its receipt was lost, verify from three sources:
+Assemble `publication_scope` as described below. The helper confirms the expected Git common
+directory, checkout, actual base tip, clean verified checkout and `origin` fingerprint. For an
+existing remote base, it proves that the approved remote tip is a local ancestor of the base
+commit, using commit history with replacement objects and grafts disabled for the ancestry check.
+Missing history, detected grafts or divergence hold the operation. For an approved absent ref,
+the lease requires continued absence when Git creates the branch.
 
-```bash
-git ls-remote --refs --exit-code -- "$authorized_push_endpoint" "$base_ref"
-bash "$finish_probe" "$checkout_root" --base "$base_ref" \
-  --expected-tip "$authorized_base_tip" --remote-tip "$observed_remote_tip" \
-  --expected-origin "$authorized_origin_fingerprint"
-```
+The helper observes the exact ref at the effective push endpoint before and after the operation
+and checks the observed remote SHA, local base SHA and tracking SHA using the repository probe.
+A `verified` receipt confirms all three tips agree. `remote-matches` confirms the approved commit
+is at the push endpoint and tracking is stale or missing. The bound transfer has no tracking
+refspec of its own. Reconcile tracking under its own authority, then recheck using the same scope.
+An unavailable endpoint, a rejected push or inconsistent evidence returns `hold` and requires the
+Phase 6 stop verdict.
 
-Compare the independently observed remote SHA, local base SHA and tracking SHA to the intended
-commit, under the same checked repository identity and endpoint fingerprint. The probe's
-`publication=verified` confirms that the tips agree. `publication=remote-matches` confirms
-the approved commit reached the endpoint and tracking is stale or missing. Do not retry the
-push in this case. Reconcile tracking only through an authorized observation or update, then
-recheck. An unavailable endpoint, `publication=hold` or inconsistent local evidence leaves
-the affected publication unverified. A lost receipt grants no permission to delete or retry.
+### Remote action evidence
 
-**Rejected push → STOP** (go to Phase 6 with the stop reason). A rejection means the
-remote moved; force-pushing is never this skill's decision.
+Use the [remote action helper](lib/remote.py) for the applicable phase. As with the exact report
+in `project-sync`, the coordinating session establishes authority from the original user request
+and verifies the scope and evidence before invoking the helper. The helper checks the record
+against live Git evidence. Command arguments, tool output and delegated receipts supply no user
+authority. Use the existing separate Phase 4 approval for each named remote deletion.
+
+Create an immutable JSON scope in an owner-only directory outside Git checkouts and metadata.
+Use owner-only files with one link. Keep the scope and its `.started` attempt marker in place
+through interruption and reconciliation. Use one scope per authorized effect. Include these fields:
+
+- `action` is `publish-base` or `delete-branch` and matches the helper subcommand.
+- `checkout`, `common_dir`, `base_ref`, `base_tip` and `origin_fingerprint` bind the exact
+  repository and verified base. Use the probe's absolute paths and SHA-256 fingerprint of
+  the two effective origin URLs. Pass the approved full base ref and commit ID. Verify each
+  URL direction against the user's repository scope before creating the record.
+- `flags` contains the original `--no-push` and `--keep-branch` flags that were supplied.
+- `release` contains `base_tip` and the coordinator's local `verification` and `cleanup`
+  evidence references. Bind successful checks and the applicable integration and reconciliation
+  receipts to the exact base tip. For Phase 4, local cleanup must already be complete. For
+  Phase 5, verify all selected entries, including any remote cleanup and intentionally kept entries.
+- `remote_ref` is the exact full `refs/heads/` target. `remote_tip` is the independently
+  observed full commit ID at the approved effective push endpoint. Use `null` for a verified
+  absent publication target. A deletion scope records the tip to which the user agreed.
+- `finish_authority` is a local reference to the original user instruction authorizing delivery
+  in this repository. For publication, `deletion_authority` is `null`. For deletion it contains
+  `common_dir`, `origin_fingerprint`, `ref`, `tip` and the separate user `approval` reference.
+  Use the exact repository, endpoint fingerprint, full ref and tip covered by the approval.
+
+The helper verifies the resolved endpoint in command-scoped Git configuration and uses that
+binding for observations and transfer. It holds if Git cannot resolve a single approved endpoint.
+Both actions keep Git hooks active, disable mirroring, following tags and recursive submodule
+pushes, and use an exact lease on the single named ref. The publication lease allows only the
+proved fast-forward or the explicitly observed creation. The deletion lease requires the exact
+separately approved tip. The JSON receipt binds the result to the scope digest, origin fingerprint,
+base tip and remote ref. It reports the observed remote tip when available, tracking tip when
+applicable, and the Git transport exit code if received. Keep private evidence references and
+endpoint credentials out of reports.
+
+When a receipt is lost, first confirm the prior executor stopped. Run the same helper command
+with the same scope file. A consumed scope permits observations only, including when a ref
+returns to a previously observed tip. Changed or unverified results hold the operation. Preserve
+the original record and marker and recover only within the shared Git operation boundary.
 
 ## Phase 6: Verdict (ALWAYS, LAST)
 

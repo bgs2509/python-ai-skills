@@ -1,4 +1,4 @@
-.PHONY: install-symlinks check-skills test test-collection
+.PHONY: install-symlinks check-skills test test-collection ci
 
 # Install the current release into the Codex profile.
 install-symlinks:
@@ -8,12 +8,9 @@ install-symlinks:
 check-skills:
 	@python3 scripts/skill_inventory.py
 
-# Full sweep: claude-home suites plus the suites inside Skills/.
+# Full sweep of the repository tests.
 # full-audit and project-sync each run from their own directory for pytest.ini.
-# The commit-time gate runs only scoped suites (see .pre-commit-config.yaml): hooks on claude-home/hooks/,
-# portable checks on bootstrap or shared glossary changes, scripts on claude-home/scripts/,
-# routing validation and offline execution on policy and runner changes,
-# and the principles guard on maintained Markdown.
+# File filters in .pre-commit-config.yaml select the commit-time suites.
 test:
 	@python3 -m pytest claude-home/hooks/test_block_no_verify.py \
 	                   claude-home/hooks/test_big_read_nudge.py \
@@ -28,6 +25,8 @@ test:
 	                   claude-home/hooks/test_glossary.py \
 	                   claude-home/hooks/test_principles_compatibility.py \
 	                   shared/test_glossary_check.py \
+	                   shared/test_git_guard.py \
+	                   shared/test_instructions.py \
 	                   shared/test_principles_ssot.py \
 	                   Skills/python-development/python-init/test_bootstrap.py \
 	                   claude-home/housekeeping/test_housekeeping.py \
@@ -38,6 +37,8 @@ test:
 	                   claude-home/scripts/test_git_worktree_state.py \
 	                   scripts/test_install_claude_symlinks.py \
 	                   scripts/test_install_skills.py \
+	                   scripts/test_codex_startup.py \
+	                   scripts/test_commit_gates.py \
 	                   scripts/test_skill_inventory.py \
 	                   scripts/test_skill_contracts.py \
 	                   scripts/test_routing_acceptance.py \
@@ -57,3 +58,9 @@ test:
 # Compare pytest identities across the recipe and independent repository discovery.
 test-collection:
 	@python3 scripts/test_skill_inventory.py
+
+# Scan commits reachable from HEAD and run the local CI quality checks.
+ci:
+	@gitleaks detect --no-banner --redact --log-opts=HEAD
+	@pre-commit validate-config
+	@$(MAKE) check-skills test test-collection

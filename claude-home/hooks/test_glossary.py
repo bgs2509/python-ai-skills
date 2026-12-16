@@ -411,8 +411,10 @@ def test_beads_hook_enforces_checkout_quality_gate(
 
 
 def test_global_instructions_name_the_glossary_mechanism_once():
-    text = (REPO / "claude-home" / "CLAUDE.md").read_text(encoding="utf-8")
-    assert text.count("`## Glossary`") == 1 and text.count("glossary.py") == 1
+    text = (REPO / "shared" / "AGENTS.md").read_text(encoding="utf-8")
+    reference = (REPO / "shared" / "instructions-reference.md").read_text(encoding="utf-8")
+    assert text.count("`## Glossary`") == 1
+    assert reference.count("[portable glossary procedure]") == 1
 
 
 def test_this_repository_glossary_fits_the_advisory_section_form():

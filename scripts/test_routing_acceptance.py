@@ -378,14 +378,19 @@ def test_git_legacy_arguments_cannot_relax_inherited_locality(registry_file, ent
     assert "locally initiated" in decision["reason"]
 
 
-def test_git_finish_deletion_lease_is_bound_to_the_exact_approved_remote_ref():
-    procedure = (ROOT / "Skills/git-and-sync/git-finish/SKILL.md").read_text()
+def test_git_finish_routes_each_approved_effect_through_the_checked_helper():
+    # The transport tests check the exact ref, expected tip and deletion lease.
+    skill = ROOT / "Skills/git-and-sync/git-finish"
+    procedure = (skill / "SKILL.md").read_text()
+    contract = json.loads((skill / "contract.json").read_bytes())
     cleanup = procedure.split("## Phase 4", 1)[1].split("## Phase 5", 1)[0]
     publication = procedure.split("## Phase 5", 1)[1].split("## Phase 6", 1)[0]
-    assert '--force-with-lease="$approved_delete_ref:$approved_delete_tip"' in cleanup
-    assert 'origin ":$approved_delete_ref"' in cleanup
-    assert "git push origin --delete" not in cleanup
-    assert "--force-with-lease" not in publication
+    assert {"kind": "data", "target": "lib/remote.py"} in contract["dependencies"]
+    assert (skill / "lib/remote.py").is_file()
+    assert 'python3 -B "$finish_remote" delete-branch "$deletion_scope"' in cleanup
+    assert 'python3 -B "$finish_remote" publish-base "$publication_scope"' in publication
+    assert "separate approval" in cleanup and "deletion_authority" in publication
+    assert "git push " not in cleanup + publication
 
 
 def test_git_commit_draft_uses_only_the_approved_offline_evidence(safe_tmp_path, registry_file):

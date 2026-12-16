@@ -14,7 +14,6 @@ Run: pytest claude-home/hooks/test_block_no_verify.py
 import json
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -22,25 +21,17 @@ import pytest
 HOOK = Path(__file__).parent / "block-no-verify.sh"
 
 
-def run_hook(command: str) -> int:
-    """Feed one Bash command to the hook the way Claude Code does.
-
-    HOME is redirected to a throwaway directory so the hook's block journal
-    (~/.claude/hook-stats/blocks.jsonl) is not polluted by test runs — one
-    pytest run once wrote 17 fake "bypass attempt" records into the real
-    journal and poisoned the weekly hook-stats digest.
-    """
+def run_hook(command: str, home: Path) -> subprocess.CompletedProcess[str]:
+    """Feed one Bash command to the legacy hook with a disposable HOME."""
     payload = json.dumps({"tool_input": {"command": command}})
-    with tempfile.TemporaryDirectory() as fake_home:
-        result = subprocess.run(
-            ["bash", str(HOOK)],
-            input=payload,
-            capture_output=True,
-            text=True,
-            timeout=15,
-            env={**os.environ, "HOME": fake_home},
-        )
-    return result.returncode
+    return subprocess.run(
+        ["bash", str(HOOK)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        env={**os.environ, "HOME": str(home)},
+    )
 
 
 BLOCKED = [
@@ -85,6 +76,7 @@ ALLOWED = [
     # Not a git command at all.
     "echo 'git commit --no-verify'",
     "grep -rn 'no-verify' docs/",
+    "printf '%s' git commit --no-verify",
     # No command at all / unparseable input must not crash the hook.
     "",
     "git commit -m 'unbalanced quote",
@@ -92,10 +84,24 @@ ALLOWED = [
 
 
 @pytest.mark.parametrize("command", BLOCKED)
-def test_bypass_is_blocked(command):
-    assert run_hook(command) == 2, f"hook allowed a bypass: {command!r}"
+def test_bypass_is_blocked(command, tmp_path):
+    assert run_hook(command, tmp_path).returncode == 2, (
+        f"hook allowed a bypass: {command!r}"
+    )
 
 
 @pytest.mark.parametrize("command", ALLOWED)
-def test_ordinary_command_is_allowed(command):
-    assert run_hook(command) == 0, f"hook blocked legitimate work: {command!r}"
+def test_ordinary_command_is_allowed(command, tmp_path):
+    assert run_hook(command, tmp_path).returncode == 0, (
+        f"hook blocked legitimate work: {command!r}"
+    )
+
+
+def test_legacy_journal_records_only_the_refusal_category(tmp_path):
+    result = run_hook("git commit --no-verify -m placeholder-message", tmp_path)
+    assert result.returncode == 2
+    journal = tmp_path / ".claude" / "hook-stats" / "blocks.jsonl"
+    record = json.loads(journal.read_text())
+    assert record["hook"] == "block-no-verify"
+    assert record["kind"] == "bypass-flag"
+    assert set(record) == {"ts", "hook", "cwd", "kind"}

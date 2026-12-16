@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterator
 
 from skill_inventory import (
-    INSTRUCTIONS,
+    INSTRUCTION_SOURCES,
     REVISION,
     SKILL_NAME,
     Release,
@@ -418,7 +418,7 @@ def recorded_source(record: dict) -> Release:
         isinstance(revision, str)
         and REVISION.fullmatch(revision)
         and isinstance(entries, dict)
-        and entries.get("AGENTS.md") == INSTRUCTIONS
+        and entries.get("AGENTS.md") in INSTRUCTION_SOURCES
         and len(entries) > 1
     ):
         raise ValueError(f"Invalid recorded release for {root}")
@@ -881,7 +881,7 @@ def verify_changes(record: dict) -> None:
             root = absolute(proof["release_root"])
             name = Path(relative).name
             allowed = (
-                source_path == INSTRUCTIONS
+                source_path in INSTRUCTION_SOURCES
                 if relative == "AGENTS.md"
                 else (
                     source_path == name

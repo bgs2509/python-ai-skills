@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -12,19 +13,61 @@ import pytest
 import install_skills as installer
 import test_skill_inventory
 from skill_inventory import INSTRUCTIONS, Release, git
+from test_skill_inventory import (
+    LEGACY_INSTRUCTIONS,
+    NEUTRAL_INSTRUCTIONS,
+    commit_fixture,
+    fixture_git,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 safe_tmp_path = test_skill_inventory.safe_tmp_path
 
 
-def run_cli(home: Path, *args: str | Path) -> subprocess.CompletedProcess:
+@pytest.fixture
+def install_checkout(safe_tmp_path):
+    root = safe_tmp_path / "installer checkout"
+    # Keep historical commit evidence while committing only the installer inputs
+    # from the worktree under test, including staged source moves.
+    fixture_git(
+        safe_tmp_path,
+        "clone",
+        "--quiet",
+        "--shared",
+        "--no-checkout",
+        "--template=",
+        "--",
+        str(REPO),
+        str(root),
+    )
+    paths = [
+        REPO / "Makefile",
+        REPO / "scripts/install_skills.py",
+        REPO / "scripts/skill_inventory.py",
+        REPO / NEUTRAL_INSTRUCTIONS,
+        *REPO.glob("Skills/*/*/SKILL.md"),
+    ]
+    if (legacy := REPO / LEGACY_INSTRUCTIONS).is_file():
+        paths.append(legacy)
+    for path in paths:
+        destination = root / path.relative_to(REPO)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, destination, follow_symlinks=False)
+    commit_fixture(root)
+    return root
+
+
+def run_cli(
+    checkout: Path, home: Path, *args: str | Path
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
             sys.executable,
-            str(REPO / "scripts/install_skills.py"),
+            "-B",
+            str(checkout / "scripts/install_skills.py"),
             *(str(arg) for arg in args),
         ],
-        cwd=REPO,
+        cwd=checkout,
         env={"PATH": os.defpath, "HOME": str(home)},
         capture_output=True,
         text=True,
@@ -32,7 +75,7 @@ def run_cli(home: Path, *args: str | Path) -> subprocess.CompletedProcess:
     )
 
 
-def test_normal_install_preserves_user_instructions(safe_tmp_path):
+def test_normal_install_preserves_user_instructions(safe_tmp_path, install_checkout):
     home = safe_tmp_path / "home with spaces"
     codex = home / ".codex"
     codex.mkdir(parents=True)
@@ -43,8 +86,13 @@ def test_normal_install_preserves_user_instructions(safe_tmp_path):
 
     result = subprocess.run(
         ["make", "install-symlinks"],
-        cwd=REPO,
-        env={"PATH": os.defpath, "HOME": str(home), "CODEX_HOME": str(codex)},
+        cwd=install_checkout,
+        env={
+            "PATH": os.defpath,
+            "HOME": str(home),
+            "CODEX_HOME": str(codex),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
         capture_output=True,
         text=True,
         timeout=30,
@@ -64,7 +112,9 @@ def test_normal_install_preserves_user_instructions(safe_tmp_path):
     assert set(codex.iterdir()) == {instructions}
 
 
-def test_existing_previous_root_must_be_a_verified_checkout(safe_tmp_path):
+def test_existing_previous_root_must_be_a_verified_checkout(
+    safe_tmp_path, install_checkout
+):
     root = safe_tmp_path / "unrelated checkout"
     foreign = root / "Skills/python-development/testing"
     foreign.mkdir(parents=True)
@@ -75,12 +125,16 @@ def test_existing_previous_root_must_be_a_verified_checkout(safe_tmp_path):
     skills.mkdir(parents=True)
     link = skills / "testing"
     link.symlink_to(foreign, target_is_directory=True)
-    revision = subprocess.check_output(
-        ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True
-    ).strip()
+    revision = fixture_git(install_checkout, "rev-parse", "HEAD")
 
     result = run_cli(
-        home, "apply", "--previous-root", root, "--previous-revision", revision
+        install_checkout,
+        home,
+        "apply",
+        "--previous-root",
+        root,
+        "--previous-revision",
+        revision,
     )
 
     assert link.readlink() == foreign, result.stdout + result.stderr
@@ -119,22 +173,25 @@ def snapshot(root: Path) -> dict[str, tuple]:
     return result
 
 
-def public_catalog() -> dict[str, str]:
-    result = {"AGENTS.md": str(REPO / INSTRUCTIONS)}
+def public_catalog(checkout: Path) -> dict[str, str]:
+    result = {"AGENTS.md": str(checkout / NEUTRAL_INSTRUCTIONS)}
     for name, path in test_skill_inventory.audited_inventory():
-        result[f"skills/{name}"] = str((REPO / path).parent)
+        result[f"skills/{name}"] = str((checkout / path).parent)
     return result
 
 
-def test_clean_codex_preview_apply_and_repeat(safe_tmp_path):
+def test_clean_codex_preview_apply_and_repeat(safe_tmp_path, install_checkout):
     home = safe_tmp_path / "home with spaces"
     home.mkdir()
     codex = home / ".codex"
-    expected = public_catalog()
-    preview = run_cli(home, "preview")
+    expected = public_catalog(install_checkout)
+    preview = run_cli(install_checkout, home, "preview")
     assert preview.returncode == 0, preview.stderr
     plan = json.loads(preview.stdout)
     assert not list(home.iterdir())
+    assert plan["source"]["revision"] == fixture_git(
+        install_checkout, "rev-parse", "HEAD"
+    )
     assert plan["profiles"] == [str(codex)]
     assert {
         op["relative"]: op["desired_target"]
@@ -142,18 +199,20 @@ def test_clean_codex_preview_apply_and_repeat(safe_tmp_path):
         if op["action"] == "create"
     } == expected
 
-    installed = run_cli(home, "apply")
+    installed = run_cli(install_checkout, home, "apply")
     assert installed.returncode == 0, installed.stderr
     assert links(codex) == expected
     assert set(home.iterdir()) == {codex}
     before = snapshot(home)
-    repeated = run_cli(home, "apply")
+    repeated = run_cli(install_checkout, home, "apply")
     assert repeated.returncode == 0, repeated.stderr
     assert "Applied 0 destination changes" in repeated.stdout
     assert snapshot(home) == before
 
 
-def test_pi_is_explicit_and_unselected_profiles_are_untouched(safe_tmp_path):
+def test_pi_is_explicit_and_unselected_profiles_are_untouched(
+    safe_tmp_path, install_checkout
+):
     home = safe_tmp_path / "home"
     codex = home / ".codex"
     pi = home / ".pi/agent"
@@ -161,7 +220,7 @@ def test_pi_is_explicit_and_unselected_profiles_are_untouched(safe_tmp_path):
         folder.mkdir(parents=True)
         (folder / "user-file").write_bytes(b"fixture user data\n")
     before = snapshot(home)
-    result = run_cli(home, "apply")
+    result = run_cli(install_checkout, home, "apply")
     assert result.returncode == 0, result.stderr
     assert {
         name: value
@@ -169,17 +228,19 @@ def test_pi_is_explicit_and_unselected_profiles_are_untouched(safe_tmp_path):
         if not name.startswith(".codex")
     } == before
 
-    result = run_cli(home, "apply", "--pi-home", pi)
+    result = run_cli(install_checkout, home, "apply", "--pi-home", pi)
     assert result.returncode == 0, result.stderr
-    assert links(codex) == links(pi) == public_catalog()
-    result = run_cli(home, "rollback", "--pi-home", pi)
+    assert links(codex) == links(pi) == public_catalog(install_checkout)
+    result = run_cli(install_checkout, home, "rollback", "--pi-home", pi)
     assert result.returncode == 0, result.stderr
-    assert links(codex) == public_catalog()
+    assert links(codex) == public_catalog(install_checkout)
     assert links(pi) == {}
     assert (pi / "user-file").read_bytes() == b"fixture user data\n"
 
 
-def test_preflight_reports_both_foreign_file_and_directory(safe_tmp_path):
+def test_preflight_reports_both_foreign_file_and_directory(
+    safe_tmp_path, install_checkout
+):
     home = safe_tmp_path / "home"
     codex = home / ".codex"
     third_party = codex / "skills/testing"
@@ -189,7 +250,7 @@ def test_preflight_reports_both_foreign_file_and_directory(safe_tmp_path):
     instructions.write_bytes(b"local instructions")
     instructions.chmod(0o640)
     before = snapshot(home)
-    result = run_cli(home, "apply")
+    result = run_cli(install_checkout, home, "apply")
     assert result.returncode != 0
     assert str(instructions) in result.stderr
     assert str(third_party) in result.stderr
@@ -199,7 +260,9 @@ def test_preflight_reports_both_foreign_file_and_directory(safe_tmp_path):
 @pytest.mark.parametrize(
     "kind", ["dangling-parent", "shared-skills", "same", "nested", "external-parent"]
 )
-def test_aliased_or_unresolved_profile_paths_cause_no_writes(safe_tmp_path, kind):
+def test_aliased_or_unresolved_profile_paths_cause_no_writes(
+    safe_tmp_path, install_checkout, kind
+):
     home = safe_tmp_path / "home"
     codex = home / ".codex"
     pi = home / "pi"
@@ -219,46 +282,75 @@ def test_aliased_or_unresolved_profile_paths_cause_no_writes(safe_tmp_path, kind
     else:
         (codex / "skills").symlink_to(outside / "missing", target_is_directory=True)
     before = snapshot(safe_tmp_path)
-    result = run_cli(home, "apply", "--pi-home", pi)
+    result = run_cli(install_checkout, home, "apply", "--pi-home", pi)
     assert result.returncode != 0
     assert str(codex) in result.stderr or str(pi) in result.stderr
     assert snapshot(safe_tmp_path) == before
 
 
-def test_verified_legacy_root_migrates_and_restores_exact_links(safe_tmp_path):
+def test_verified_legacy_root_migrates_and_restores_exact_links(
+    safe_tmp_path, install_checkout
+):
     home = safe_tmp_path / "home"
-    codex = home / ".codex"
-    (codex / "skills").mkdir(parents=True)
-    old_target = REPO / "_testing"
-    old_link = codex / "skills/_testing"
-    old_link.symlink_to(old_target, target_is_directory=True)
-    (codex / "AGENTS.md").symlink_to(REPO / INSTRUCTIONS)
-    before = links(codex)
+    roots = (home / ".codex", home / "pi")
+    old_target = install_checkout / "_testing"
+    for root in roots:
+        (root / "skills").mkdir(parents=True)
+        (root / "skills/_testing").symlink_to(old_target, target_is_directory=True)
+        (root / "AGENTS.md").symlink_to(install_checkout / LEGACY_INSTRUCTIONS)
+    before = [links(root) for root in roots]
     revision = git(REPO, "rev-parse", "9618b21").strip()
-    legacy = ("--previous-root", REPO, "--previous-revision", revision)
+    selected = ("--pi-home", roots[1])
+    legacy = ("--previous-root", install_checkout, "--previous-revision", revision)
 
-    result = run_cli(home, "apply", *legacy)
+    result = run_cli(install_checkout, home, "apply", *selected, *legacy)
     assert result.returncode == 0, result.stderr
-    assert links(codex) == public_catalog()
-    assert not old_link.is_symlink()
+    assert [links(root) for root in roots] == [public_catalog(install_checkout)] * 2
     before_repeat = snapshot(home)
-    repeated = run_cli(home, "apply")
+    repeated = run_cli(install_checkout, home, "apply", *selected)
     assert repeated.returncode == 0, repeated.stderr
     assert snapshot(home) == before_repeat
 
-    result = run_cli(home, "rollback")
+    result = run_cli(install_checkout, home, "rollback", *selected)
     assert result.returncode == 0, result.stderr
-    assert links(codex) == before
-    assert old_link.readlink() == old_target
+    assert [links(root) for root in roots] == before
 
 
-def test_missing_previous_root_proves_only_its_exact_dangling_link(safe_tmp_path):
+@pytest.mark.parametrize("with_proof", [False, True])
+def test_legacy_instruction_requires_matching_release(
+    safe_tmp_path, install_checkout, with_proof
+):
+    home = safe_tmp_path / "home"
+    pi = home / "pi"
+    pi.mkdir(parents=True)
+    instructions = pi / "AGENTS.md"
+    instructions.symlink_to(install_checkout / LEGACY_INSTRUCTIONS)
+    options = ["--pi-home", pi]
+    if with_proof:
+        revision = fixture_git(install_checkout, "rev-parse", "HEAD")
+        options.extend(
+            ["--previous-root", install_checkout, "--previous-revision", revision]
+        )
+    before = snapshot(home)
+
+    result = run_cli(install_checkout, home, "apply", *options)
+    assert result.returncode == 1
+    assert "Unmanaged or ambiguous destinations" in result.stderr
+    assert str(instructions) in result.stderr
+    assert snapshot(home) == before
+
+
+def test_missing_previous_root_proves_only_its_exact_dangling_link(
+    safe_tmp_path, install_checkout
+):
     home = safe_tmp_path / "home"
     codex = home / ".codex"
     (codex / "skills").mkdir(parents=True)
     missing = safe_tmp_path / "missing previous root"
     managed = codex / "skills/_testing"
     managed.symlink_to(missing / "_testing", target_is_directory=True)
+    instructions = codex / "AGENTS.md"
+    instructions.symlink_to(missing / LEGACY_INSTRUCTIONS)
     foreign = codex / "skills/testing"
     foreign.symlink_to(
         safe_tmp_path / "another checkout" / "testing", target_is_directory=True
@@ -266,7 +358,7 @@ def test_missing_previous_root_proves_only_its_exact_dangling_link(safe_tmp_path
     revision = git(REPO, "rev-parse", "9618b21").strip()
     options = ("--previous-root", missing, "--previous-revision", revision)
 
-    result = run_cli(home, "preview", *options)
+    result = run_cli(install_checkout, home, "preview", *options)
     assert result.returncode != 0
     operations = {op["relative"]: op for op in json.loads(result.stdout)["operations"]}
     assert operations["skills/_testing"]["action"] == "retire"
@@ -274,39 +366,51 @@ def test_missing_previous_root_proves_only_its_exact_dangling_link(safe_tmp_path
         operations["skills/_testing"]["ownership"]["type"]
         == "verified-previous-release"
     )
+    assert operations["AGENTS.md"]["action"] == "replace"
+    assert operations["AGENTS.md"]["ownership"]["managed_source"] == LEGACY_INSTRUCTIONS
     assert operations["skills/testing"]["action"] == "conflict"
     assert str(foreign) in result.stderr
     before = snapshot(home)
-    assert run_cli(home, "apply", *options).returncode != 0
+    assert run_cli(install_checkout, home, "apply", *options).returncode != 0
     assert snapshot(home) == before
 
     foreign.unlink()
-    result = run_cli(home, "apply", *options)
+    result = run_cli(install_checkout, home, "apply", *options)
     assert result.returncode == 0, result.stderr
     assert not managed.is_symlink()
-    result = run_cli(home, "rollback")
+    result = run_cli(install_checkout, home, "rollback")
     assert result.returncode == 0, result.stderr
     assert managed.readlink() == missing / "_testing"
     assert not managed.exists()
+    assert instructions.readlink() == missing / LEGACY_INSTRUCTIONS
+    assert not instructions.exists()
 
 
-def make_release(root: Path, revision: str, *names: str) -> Release:
-    entries = {"AGENTS.md": INSTRUCTIONS}
-    instructions = root / INSTRUCTIONS
-    instructions.parent.mkdir(parents=True)
+def make_release(
+    root: Path, revision: str, *names: str, instructions_path: str = INSTRUCTIONS
+) -> Release:
+    entries = {"AGENTS.md": instructions_path}
+    instructions = root / instructions_path
+    instructions.parent.mkdir(parents=True, exist_ok=True)
     instructions.write_text("Fixture instructions\n")
     for name in names:
         dest, relative = f"skills/{name}", f"Skills/topic/{name}"
         entries[dest] = relative
         path = root / relative / "SKILL.md"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"---\nname: {name}\ndescription: Fixture skill.\n---\n")
     return Release(root, revision * 40, entries)
 
 
 @pytest.fixture
 def upgrade(safe_tmp_path):
-    old = make_release(safe_tmp_path / "old checkout", "a", "common", "retired")
+    old = make_release(
+        safe_tmp_path / "old checkout",
+        "a",
+        "common",
+        "retired",
+        instructions_path=LEGACY_INSTRUCTIONS,
+    )
     new = make_release(safe_tmp_path / "new checkout", "b", "common", "added")
     roots = (safe_tmp_path / "codex home", safe_tmp_path / "pi home")
     installer.install(roots, old, None)
@@ -316,6 +420,25 @@ def upgrade(safe_tmp_path):
 def assert_release(roots: tuple[Path, ...], source: Release) -> None:
     for root in roots:
         assert links(root) == expected_links(source)
+
+
+def test_previous_receipt_round_trip_changes_only_instructions(safe_tmp_path):
+    root = safe_tmp_path / "checkout"
+    legacy = make_release(root, "a", "sample", instructions_path=LEGACY_INSTRUCTIONS)
+    current = make_release(root, "b", "sample", instructions_path=NEUTRAL_INSTRUCTIONS)
+    roots = (safe_tmp_path / "codex home", safe_tmp_path / "pi home")
+    assert installer.install(roots, legacy, None) == 4
+    assert_release(roots, legacy)
+    prior_inodes = [(profile / "AGENTS.md").lstat().st_ino for profile in roots]
+
+    assert installer.install(roots, current, None) == 2
+    assert_release(roots, current)
+    assert installer.install(roots, current, None) == 0
+    assert installer.rollback(roots, root) == 2
+    assert_release(roots, legacy)
+    assert [(profile / "AGENTS.md").lstat().st_ino for profile in roots] == prior_inodes
+    assert installer.install(roots, current, None) == 2
+    assert_release(roots, current)
 
 
 def test_relocated_checkout_requires_previous_root_evidence(safe_tmp_path):
@@ -423,7 +546,9 @@ def test_interrupted_enrollment_has_no_destination_writes(upgrade, monkeypatch):
     assert_release(roots, new)
 
 
-def test_recover_before_first_head_preserves_previous_release(upgrade, monkeypatch):
+def test_recover_before_first_head_preserves_previous_release(
+    upgrade, monkeypatch, install_checkout
+):
     roots, old, new = upgrade
     with monkeypatch.context() as fault:
         interrupt_after(fault, "update_phase", 1)
@@ -432,7 +557,13 @@ def test_recover_before_first_head_preserves_previous_release(upgrade, monkeypat
 
     assert_release(roots, old)
     result = run_cli(
-        roots[0].parent, "recover", "--codex-home", roots[0], "--pi-home", roots[1]
+        install_checkout,
+        roots[0].parent,
+        "recover",
+        "--codex-home",
+        roots[0],
+        "--pi-home",
+        roots[1],
     )
     assert result.returncode == 0, result.stderr
     assert_release(roots, old)

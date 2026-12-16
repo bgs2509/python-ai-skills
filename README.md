@@ -1,6 +1,9 @@
 # python-ai-skills
 
-A collection of 71 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
+Reusable development and review procedures for Codex, with optional Pi installation.
+Start with the [repository instructions](AGENTS.md). Follow the
+[shared policy](shared/AGENTS.md) for workflow selection and approval.
+The [procedure contracts](docs/skill-contracts.md) describe skill ownership and dependencies.
 
 The completed Orca/Pi experiment used a separate desktop profile. Its [project materials](docs/reports/orca-pi/) include the [manual visible-window demo](docs/reports/orca-pi/orca-pi-visible-demo.md) and the [host transport runbook](docs/reports/orca-pi/orca-pi-host-transport.md).
 
@@ -23,30 +26,12 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
   - Completion report (`report`) — post-implementation summary with review and test results
   - Project init (`python-init`) — interactive new project scaffolding
 
-- **6 specialized agents** (via Claude Code Agent Teams):
-  - `py-quality` — code quality review against 17 principles
-  - `py-security` — security audit using OWASP Top 10
-  - `py-test-writer` — automated test generation (pytest, AAA, fixtures)
-  - `py-doc-manager` — documentation pipeline (backlog, plans, ADRs, changelogs, reports)
-  - `py-supervisor` — post-hoc audit of pipeline compliance
-  - `do-feature-clean` — full do-feature lifecycle for one bd issue in a fresh context
-
-- **9-phase development pipeline** (`/pipeline`):
-  1. INTAKE — task analysis, skill routing
-  2. REQUIREMENTS — FR/NFR formulation and approval
-  3. EXPLORATION — codebase analysis
-  4. PLANNING — implementation design with mandatory review
-  5. IMPLEMENTATION — code writing with skill guidance
-  6. QUALITY GATE — parallel review by 3 agents (quality + security + tests)
-  7. FIX — resolve blockers and warnings
-  8. DOCUMENTATION — changelog, completion report
-  9. COMMIT + AUDIT — commit with checklist, post-hoc supervisor audit
-
-- **Routing Table** — automatic skill selection based on task context (DB work, HTTP integrations, CI/CD, Docker, etc.)
+- **Development workflows** for one change, a sequence of changes or independent parallel work
+- **Git and synchronization** with separate authority for local changes and external effects
+- **Audit and reporting** with revision-specific evidence, progress and optional monitoring
 
 ## Technologies Used
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) — CLI, Agent Teams, Skills system, Plugin architecture
 - **Python 3.11+** — target runtime for all skills
 - **Ruff** — fast Python linter and formatter (referenced in `linters`)
 - **Mypy** — static type checking (referenced in `linters`)
@@ -65,6 +50,12 @@ Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that
 supports no-replace renames. Run the installer as the account that owns the
 client profile. Launch Codex separately after installation to load the skills.
 
+Install from a committed release. Preserve the previous checkout and its commit
+until reversal has been verified. Profile hooks, trust settings and unrelated
+profile state are separate from link installation. See the
+[Codex startup and recovery procedure](docs/reports/20261216-codex-startup-report.md)
+before changing those settings.
+
 ### Install into Codex
 
 From the checkout, preview the selected destinations and then apply the changes.
@@ -76,8 +67,8 @@ make install-symlinks
 
 The default profile is `$CODEX_HOME`, with `~/.codex` as the fallback. Supply
 `--codex-home` to the Python installer for a different absolute profile path.
-The installer links `AGENTS.md` and the tracked skills under `skills/<name>/`
-directly to this checkout. Parent directories must be physical directories.
+The installer links the profile's `AGENTS.md` to [the shared source](shared/AGENTS.md)
+and the tracked skills under `skills/<name>/` directly to this checkout. Parent directories must be physical directories.
 The skills directory must be on the same mount as the profile. A conflicting
 entry blocks the installation and the installer reports its exact path.
 
@@ -153,75 +144,26 @@ leaves Git hooks in place.
 
 ### Generated XML summaries
 
-The repository's `docs/requirements.xml` and `docs/technology.xml` are
-historical summaries. Use the source specs under `docs/superpowers/specs/` for
-the requirements and design. The compatibility Claude post-edit hook can still
-call `claude-home/scripts/generate_xml_from_md.py` for projects using that
-workflow. The portable installer, bootstrap, and repository Git gates do not
-regenerate the historical summaries. The tracked summaries differ from the
-generator's output for the current specs. The
-[full-audit freshness check](Skills/audit-and-progress/full-audit/lib/check_ssot.py)
-compares modification times and may incorrectly report these historical files
-as stale. Application XML remains under each application's own workflow.
-[Migration package W10](docs/superpowers/plans/20261215-codex-migration-plan.md#w10--repair-audit-review-and-reporting-behavior)
-will make the freshness check detect whether the audited project maintains the
-generated summaries through its own workflow.
+The tracked requirements and technology XML files are historical summaries. Use
+the specifications under `docs/superpowers/specs/`. The
+[full audit](Skills/audit-and-progress/full-audit/references/checks.md) checks
+freshness for maintained source and output pairs in applicable projects.
 
 ## Usage
 
-### Full pipeline
+Use a skill whose description matches the request. For example, use the
+[testing skill](Skills/python-development/testing/SKILL.md) to choose acceptance
+checks or [do-feature](Skills/development-workflows/do-feature/SKILL.md) for
+one shipped change. Use [do-autopilot](Skills/development-workflows/do-autopilot/SKILL.md)
+or [do-multiagent](Skills/development-workflows/do-multiagent/SKILL.md) for
+authorized multi-change work. The workflow retains its approval and verification gates.
 
-Run the complete 9-phase development pipeline for a task:
-
-```
-/pipeline <task description>
-```
-
-The pipeline orchestrates all phases automatically — from task intake through code review, testing, documentation, and commit.
-
-### Individual skills
-
-Invoke any skill directly as a slash command:
-
-```
-/code-quality    # Code quality review (17 principles)
-/security        # Security audit (OWASP Top 10)
-/testing         # Test strategy and generation
-/database        # Database patterns and migrations
-/docker          # Containerization guidance
-/http            # HTTP client patterns
-/caching         # Caching strategies
-/logging         # Structured logging setup
-/linters         # Linter configuration
-/architecture    # Architecture design
-/error-handling  # Exception hierarchy
-/docworkflow     # Documentation pipeline
-/adr             # Architecture Decision Record
-/report          # Completion report
-/python-init            # New project scaffolding
-```
-
-### Agents
-
-Specialized agents are available through Claude Code Agent Teams:
-
-- `py-quality` — review files for code quality issues
-- `py-security` — security vulnerability scan
-- `py-test-writer` — generate and run tests
-- `py-doc-manager` — manage documentation artifacts
-- `py-supervisor` — audit pipeline compliance
-
-## Result
-
-Using python-ai-skills provides:
-
-- **Standardized development** — consistent code quality, security, and architecture across all Python projects
-- **Automated code review** — parallel quality and security audits with severity classification (Must Fix / Should Fix / Optional)
-- **Automated test generation** — pytest tests following AAA pattern with coverage targets
-- **Full documentation trail** — every task produces TASK, REQ, PLAN, CHANGELOG entry, and Completion Report
-- **Compliance audit** — post-hoc verification that all pipeline phases were followed correctly
-- **Knowledge codification** — 71 skills encode best practices (SOLID, OWASP, DDD, GRACE) as reusable, versionable artifacts
-- **Gated workflow** — mandatory approvals at requirements and plan stages prevent wasted implementation effort
+Run `make test-collection` to compare test identities with the main test recipe.
+Run `make ci` for the local history scan, staged-check configuration validation,
+skill validation, test suite and collection comparison. Set `PI_TEST_PACKAGES`
+to the installed Pi `node_modules` directory and provide Node.js when verifying
+Pi support. Use a disposable checkout for release rehearsals. Validate staged
+content with the configured Git hooks before committing.
 
 ## License
 
