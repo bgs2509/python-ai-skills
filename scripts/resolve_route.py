@@ -28,6 +28,7 @@ PREVIEW_OPERATIONS = {
     "retrieval",
     "analysis",
 }
+VACANCY_OPERATIONS = {"extraction", "retrieval", "analysis"}
 RETRIEVAL_GAPS = {"stale-result", "contradictory-sources", "throttled-index"}
 DATA_CLASSES = {"public-query", "synthetic", "private"}
 
@@ -315,7 +316,21 @@ def validate_migration_proposal(policy: Policy) -> None:
 def validate_operations(policy: Policy) -> None:
     rules = policy.rules
     operations = record(rules.get("operations"), "operations")
-    require(operations.keys() == PREVIEW_OPERATIONS, "Expected every preview operation")
+    require(
+        operations.keys() == PREVIEW_OPERATIONS | VACANCY_OPERATIONS,
+        "Expected every preview operation",
+    )
+    vacancy = record(rules.get("vacancy_operations"), "vacancy operations")
+    require(vacancy.keys() == VACANCY_OPERATIONS, "Expected every vacancy operation")
+    for operation, entries in vacancy.items():
+        skills = names(entries, f"vacancy skills for {operation}")
+        require(
+            skills and len(skills) == len(set(skills)) and all(
+                name.startswith("v-") and name in rules["legacy_entrypoints"]
+                for name in skills
+            ),
+            f"Invalid vacancy skills for {operation}",
+        )
     mode_names = record(rules.get("modes"), "preview modes")
     require(
         set(mode_names) == {"auto", "economy", "quality", "local-only"},
@@ -330,7 +345,7 @@ def validate_operations(policy: Policy) -> None:
             if operation == "restrict_local":
                 continue
             require(
-                operation in PREVIEW_OPERATIONS | {"default", "review"},
+                operation in PREVIEW_OPERATIONS | VACANCY_OPERATIONS | {"default", "review"},
                 f"Unknown operation: {operation}",
             )
             require(
@@ -839,6 +854,10 @@ def candidate_routes(
                 "calling session" if ref == "default" else "explicit invocation",
             )
         ]
+    if operation == "extraction":
+        return default_routes(
+            policy, request, operation, effort, report["signals"], route["strict_local"]
+        )
     project = record(request.get("project", {}), "project preferences")
     return ranked_routes(
         policy,
@@ -1135,7 +1154,7 @@ def select_route(
 
 
 def prepare_operation(
-    policy: Policy, request: Json, report: Json, options: Json
+    policy: Policy, request: Json, report: Json, options: Json, vacancy: bool
 ) -> bool:
     entrypoint = report["report_entrypoint"]
     legacy_entries = policy.rules["legacy_entrypoints"]
@@ -1146,6 +1165,8 @@ def prepare_operation(
     )
     operation = text(options.get("operation", request.get("operation")), "operation")
     operations = (
+        {name for name, skills in policy.rules["vacancy_operations"].items() if entrypoint in skills}
+        if vacancy else
         legacy_entries[entrypoint] if legacy else PREVIEW_OPERATIONS | {"review"}
     )
     require(
@@ -1178,7 +1199,7 @@ def prepare_operation(
         )
     if operation == "analysis" and gaps:
         report["gaps"] = gaps
-    return legacy
+    return legacy and not vacancy
 
 
 def validate_calling_path(policy: Policy, session: Json, strict: bool) -> None:
@@ -1207,24 +1228,60 @@ def validate_calling_path(policy: Policy, session: Json, strict: bool) -> None:
     )
 
 
+def narrow_vacancy_scope(policy: Policy, scope: Json, operation: str) -> None:
+    data = set(scope["data"])
+    tools = set(scope["tools"])
+    if operation == "extraction":
+        require(data == {"synthetic"}, "Vacancy extraction requires synthetic data")
+        require(tools <= {"read-files"}, "Vacancy extraction only permits local reads")
+        scope["providers"] = [
+            provider for provider in scope["providers"]
+            if policy.provider(provider)["locality"] == "local"
+        ]
+        scope["destinations"] = [
+            destination for destination in scope["destinations"] if destination == "local"
+        ]
+    elif operation == "retrieval":
+        require(
+            data == {"public-query"} and tools == {"web-search"},
+            "Vacancy retrieval requires an authorized public query and working search",
+        )
+    else:
+        require(
+            data and data <= {"public-query", "synthetic"} and tools <= {"read-files"},
+            "Vacancy analysis can read only public or synthetic evidence",
+        )
+
+
 def resolve_request(policy: Policy, request: Json, report: Json) -> None:
     require(
         request.get("policy_digest") == policy.digest,
         "Pinned policy digest differs from the loaded policy",
     )
     options = invocation(request, report)
-    legacy = prepare_operation(policy, request, report, options)
+    vacancy = boolean(request.get("vacancy_operation_routing", False), "vacancy opt-in")
+    legacy = prepare_operation(policy, request, report, options, vacancy)
     operation = report["operation"]
     decision = requested_route(policy, request, options, operation, legacy)
     report["requested_selection"] = decision
     strict = decision["strict_local"]
     validate_calling_path(policy, record(request.get("session"), "session"), strict)
     scope = authorized_scope(policy, request, operation, strict, report)
+    entrypoint = report["report_entrypoint"]
+    if vacancy:
+        narrow_vacancy_scope(policy, scope, operation)
+        report["effect_scope"] = "read-only"
+    elif entrypoint == "v-draft-reply" or operation == "reply-draft":
+        report["effect_scope"] = "draft-only"
+    elif (entrypoint.startswith("v-") and operation == "discovery") or entrypoint in {
+        "v-find-targets", "v-research",
+    }:
+        report["effect_scope"] = "read-only"
     approval = approval_decision(request, options)
     if approval is not None:
         report["approval"] = approval
         require(
-            not legacy and approval["decision"] == "auto-approve",
+            not (legacy or vacancy) and approval["decision"] == "auto-approve",
             "Interactive approval is required",
         )
     review = operation == "review"

@@ -1,7 +1,7 @@
 ---
 name: v-transcribe
 description: >-
-  Use when scoped to ML_CAREER_2026 and a confirmed vacancy needs its video/audio media transcribed; produces derived transcript JSON + HTML in raw/, reusing prior results whenever the media hash already matches.
+  Use when scoped to ML_CAREER_2026 and a confirmed vacancy needs its video/audio media transcribed; produces derived transcript JSON + HTML in raw/, reusing prior results whenever the media hash already matches. Skip written notes and requests to interpret or review an interview.
 ---
 
 # v-transcribe
@@ -27,6 +27,6 @@ Execute the steps in this order. No reordering.
 
 **Rerun after partial failure.** Repeat step 2 first: reuse any artifact whose `source_sha256` matches; redo only the missing or invalid part.
 
-**Approvals.** Reads need no extra approval. A resolved, authorized recognition run needs no extra approval. No external actions (push, upload, message) without an explicit request.
+**Approvals.** Reads need no extra approval. A resolved, authorized recognition run needs no extra approval. Keep the work local and perform no push, upload or message send in this procedure.
 
 **Workspace.** Write only in the verified isolated worktree. Sync directly per `AGENTS.md`; when called from `v-review-round` or `v-update-all`, return the affected paths for one final sync instead.

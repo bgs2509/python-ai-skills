@@ -97,6 +97,15 @@
       "v-update": ["implementation"],
       "v-update-all": ["coordination"]
     },
+    "vacancy_operations": {
+      "extraction": [
+        "v-audit", "v-check-sources", "v-fetch-description", "v-handle-assessment",
+        "v-intake", "v-record-sent", "v-review-questions", "v-review-round",
+        "v-transcribe", "v-update", "v-update-all"
+      ],
+      "retrieval": ["v-find-targets", "v-research"],
+      "analysis": ["v-find-targets", "v-research"]
+    },
     "bindings": {
       "lead": {"model_arg": "gpt-6.3-astra", "effort": "high"},
       "diagnose": {"model_arg": "gpt-6.3-astra", "effort": "xhigh"},
@@ -143,7 +152,8 @@
       "implementation": ["bounded", "build"],
       "diagnosis": ["diagnose"],
       "retrieval": ["collect", "bounded"],
-      "analysis": ["complex", "lead"]
+      "analysis": ["complex", "lead"],
+      "extraction": ["extract"]
     },
     "tools": {
       "read-files": {"external": false},

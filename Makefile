@@ -42,6 +42,7 @@ test:
 	                   scripts/test_skill_contracts.py \
 	                   scripts/test_routing_acceptance.py \
 	                   scripts/test_run_operation.py \
+	                   scripts/test_vacancy_workflow.py \
 	                   scripts/test_pi_isolated_launch.py \
 	                   scripts/test_pi_spark_profile.py \
 	                   scripts/test_pi_orca_transport.py \

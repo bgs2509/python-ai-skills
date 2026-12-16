@@ -22,7 +22,7 @@ Scope: analyse, prepare, or verify the assessment content itself; a bare note th
 
 ## Boundaries
 
-- No external sending, email, or reply without explicit user permission.
+- Keep all external channels untouched throughout this procedure.
 - Before authorized writes, reading the job's instruction file or downloading a user-supplied public document is a permitted evidence fetch — not a test submission.
 
 ## Steps

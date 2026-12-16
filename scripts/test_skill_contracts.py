@@ -431,3 +431,25 @@ def test_do_feature_reviewer_prompt_matches_text_receipt_consumer():
     assert text_review(answer) == "READY"
     with pytest.raises(ValueError, match="READY contradicts"):
         text_review(answer.replace("none", "A required check failed.", 1))
+
+
+def test_completion_order_is_a_suffix_of_permitted_invocations(safe_tmp_path, skill):
+    skill(
+        "batch", role="orchestrator", completion_order=["derive", "audit"],
+        dependencies=[
+            {"kind": "invoke", "target": "update"},
+            {"kind": "invoke", "target": "derive"},
+            {"kind": "invoke", "target": "audit"},
+        ],
+    )
+    for name in ("update", "derive", "audit"):
+        skill(name, callers=("batch",))
+    assert validate_contracts(safe_tmp_path)["skills"]["batch"]["completion_order"] == [
+        "derive", "audit",
+    ]
+    path = safe_tmp_path / "Skills/sample/batch/contract.json"
+    contract = json.loads(path.read_text())
+    for bad in ([], ["audit", "derive"], ["update"], ["audit", "audit"], "audit"):
+        path.write_text(json.dumps(contract | {"completion_order": bad}))
+        with pytest.raises(ValueError, match="nonempty suffix"):
+            validate_contracts(safe_tmp_path)

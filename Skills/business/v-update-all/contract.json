@@ -10,7 +10,7 @@
   "evidence": {
     "batch_receipt": [
       "record",
-      "Per-item outcomes, overlap and incomplete descriptions, ordered build results and final audit."
+      "Source windows and coverage, each placement and alert, verified master revision, ordered derived receipts, open alarms and any authorized commit."
     ]
   },
   "effects": {
@@ -23,7 +23,7 @@
   "callers": [
     "user"
   ],
-  "on_failure": "Preserve confirmed items and resume only pending affected steps after a failure.",
+  "on_failure": "Hold ambiguous items and uncertain effects. Check the last confirmed state and resume only pending authorized work.",
   "dependencies": [
     {
       "kind": "invoke",
@@ -60,13 +60,22 @@
     {
       "kind": "policy",
       "target": "../v-intake/SKILL.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/vacancy_workflow.py"
     }
   ],
   "legacy": [
     {
       "package": "W09",
       "reference": "Shared whole-invocation vacancy execution mode",
-      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
     }
+  ],
+  "completion_order": [
+    "v-refresh-analytics",
+    "v-rebuild-html",
+    "v-audit"
   ]
 }

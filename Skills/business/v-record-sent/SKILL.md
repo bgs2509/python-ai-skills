@@ -16,7 +16,7 @@ Record a sent vacancy reply in ML_CAREER_2026. This skill only records evidence 
 
 1. Read the current `AGENTS.md` at runtime and verify the session runs inside the isolated ML_CAREER_2026 project worktree; stop and report if it does not.
 2. Never send, reply, or forward any message, and never convert a pending draft into a sent record — recording happens only on user-supplied evidence of an actual send.
-3. Keep all external channels untouched: no external sending or reply without explicit user permission.
+3. Keep all external channels untouched throughout this procedure.
 
 ## Steps
 

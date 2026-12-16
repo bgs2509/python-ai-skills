@@ -1,7 +1,7 @@
 ---
 name: v-prepare-final
 description: >-
-  Use when the session is in ML_CAREER_2026 and the user brings an upcoming hiring manager, team, or final-round interview (not a technical assessment) for a tracked vacancy and needs call preparation.
+  Use when the session is in ML_CAREER_2026 and the user brings an upcoming hiring manager, team, or final-round interview (not a technical assessment) for a tracked vacancy and needs call preparation. Skip completed-round reviews and recruiter screening preparation.
 ---
 
 # v-prepare-final

@@ -1,7 +1,7 @@
 ---
 name: v-review-round
 description: >-
-  Use when scoped to ML_CAREER_2026 and asked to review one completed interview round for a vacancy using an existing transcript, recording, or written feedback.
+  Use when scoped to ML_CAREER_2026 and asked to review one completed interview round for a vacancy using an existing transcript, recording, or written feedback. Skip preparation for a future interview and comparison across rounds.
 ---
 
 # v-review-round
@@ -35,6 +35,8 @@ Cite the source for each category, such as the transcript file and timecode, fee
 Never infer that a call happened from an expired invitation, a calendar entry, or a reminder. An invitation may show intent, availability, or scheduling, but it does not prove participation. Require a transcript, recording summary, written feedback, or another explicit record before treating a round as completed.
 
 ## Update boundary
+
+Use the [vacancy action check](../../../claude-home/codex-qwen.md#confirm-a-vacancy-action) before a write, after confirming the role, evidence and any required alert.
 
 Apply the [Inline procedure: update the resolved vacancy](../v-update/SKILL.md) only for changes confirmed by the selected evidence and within the approved update scope. Do not copy advice into factual-answer fields, do not turn feedback into an agreement, and do not add next-round material that the evidence does not support. Retrieve a missing description only within an independently authorized description update for the same vacancy. Retain relevant §10 next-round materials when they are confirmed by the source and belong to the current round review.
 

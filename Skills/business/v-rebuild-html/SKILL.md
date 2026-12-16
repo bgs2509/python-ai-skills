@@ -1,7 +1,7 @@
 ---
 name: v-rebuild-html
 description: >-
-  Use when the ML_CAREER_2026 project needs its current HTML snapshots rebuilt after a vacancy was added, updated, or migrated; the active project's AGENTS.md is the authority for snapshot paths and hashes.
+  Use when the ML_CAREER_2026 project needs its current HTML snapshots rebuilt after a vacancy was added, updated, or migrated; the active project's AGENTS.md is the authority for snapshot paths and hashes. Skip requests to recalculate analytics or edit vacancy masters.
 ---
 
 # Rebuild vacancy HTML snapshots

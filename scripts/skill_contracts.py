@@ -51,7 +51,7 @@ REQUIRED = {
     "on_failure",
     "dependencies",
 }
-OPTIONAL = {"aliases", "legacy"}
+OPTIONAL = {"aliases", "legacy", "completion_order"}
 FIELD_NAME = re.compile(r"[a-z][a-z0-9_]*")
 MARKDOWN_LINK = re.compile(r"(?<!!)\[([^]\n]+)\]\(([^\s)]+)\)")
 
@@ -183,6 +183,17 @@ def read_contract(path: Path) -> dict[str, Any]:
         path,
         "Duplicate dependency",
     )
+    if "completion_order" in contract:
+        order = contract["completion_order"]
+        invokes = [edge["target"] for edge in dependencies if edge["kind"] == "invoke"]
+        require(
+            contract["role"] == "orchestrator"
+            and strings(order)
+            and bool(order)
+            and order == invokes[-len(order) :],
+            path,
+            "Completion order must be a nonempty suffix of the invocation dependencies",
+        )
     legacy = contract.get("legacy", [])
     require(isinstance(legacy, list), path, "Invalid legacy references")
     for item in legacy:

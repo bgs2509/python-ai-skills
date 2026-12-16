@@ -1597,3 +1597,248 @@ def test_registry_only_pre_commit_selects_real_gate(staged_registry, case, diagn
     gate = run(pre_commit, "run", "routing-registry")
     assert gate.returncode == int(diagnostic is not None), gate.stdout + gate.stderr
     assert (diagnostic or "Passed") in gate.stdout
+
+
+def vacancy_preview(registry, *, entrypoint="v-update", operation="extraction", **options):
+    source = request(registry, entrypoint=entrypoint, operation=operation)
+    return preview(registry, **(source | {"vacancy_operation_routing": True} | options))
+
+
+def test_w09_operation_routing_requires_separate_opt_in(registry_file):
+    held = vacancy_preview(registry_file, vacancy_operation_routing=False)
+    assert held["status"] == "hold"
+    report = vacancy_preview(registry_file, input_data=["synthetic"])
+    assert selection(report)["binding"] == "extract"
+    assert report["data_destination"] == "local"
+    assert report["effect_scope"] == "read-only"
+    assert not report["fallback"]["reserves"]
+    for entrypoint in ("customer-tz", "git-finish", "do-feature"):
+        assert vacancy_preview(
+            registry_file, entrypoint=entrypoint, input_data=["synthetic"]
+        )["status"] == "hold"
+
+
+@pytest.mark.parametrize("mode", ["fast", "balanced", "glm", "default"])
+def test_w09_extraction_cannot_override_a_pinned_cloud_route(registry_file, mode):
+    held = vacancy_preview(
+        registry_file, arguments=[f"--mode={mode}"], input_data=["synthetic"]
+    )
+    assert held["status"] == "hold"
+    assert held["selection"] is None
+    local = vacancy_preview(
+        registry_file, arguments=["--mode=local"], input_data=["synthetic"]
+    )
+    assert selection(local)["binding"] == "local"
+    assert local["effect_scope"] == "read-only"
+
+
+def test_w09_nested_local_restrictions_and_tools_are_inherited(registry_file):
+    data = request(registry_file, entrypoint="v-review-round", operation="extraction")
+    scope = dict(data["scope"], local_only=True)
+    cloud = vacancy_preview(
+        registry_file, entrypoint="v-review-round", scope=scope, input_data=["synthetic"]
+    )
+    assert cloud["status"] == "hold"
+    assert "locally initiated" in cloud["reason"]
+    unavailable = vacancy_preview(
+        registry_file, entrypoint="v-review-round", scope=scope,
+        input_data=["synthetic"], session=dict(local_session(), model="unavailable"),
+        observations=[],
+    )
+    assert unavailable["status"] == "hold"
+    assert not unavailable["fallback"]["reserves"]
+    denied_tool = vacancy_preview(
+        registry_file, input_data=["synthetic"], required_tools=["web-search"]
+    )
+    assert denied_tool["status"] == "hold"
+    assert denied_tool["permitted_tools"] == []
+    assert vacancy_preview(registry_file, input_data=["private"])["status"] == "hold"
+
+
+def test_w09_public_retrieval_needs_a_working_authorized_tool(registry_file):
+    options = {
+        "entrypoint": "v-research",
+        "operation": "retrieval",
+        "required_tools": ["web-search"],
+        "input_data": ["public-query"],
+        "observations": [
+            observed(LUNA, "low", tools=search_evidence("advertised")),
+            observed(SOL, "low", tools=search_evidence("working")),
+        ],
+        "signals": ["stale-result", "contradictory-sources", "throttled-index"],
+    }
+    collection = vacancy_preview(registry_file, **options)
+    assert selection(collection)["model"] == SOL
+    assert collection["retrieval_verified"] is False
+    assert collection["follow_up"] == [
+        "alternate-queries", "alternate-index", "open-primary-sources", "analysis",
+    ]
+    for override in (
+        {"observations": options["observations"][:1]},
+        {"input_data": ["private", "public-query"]},
+        {"required_tools": []},
+        {"entrypoint": "v-draft-reply"},
+    ):
+        held = vacancy_preview(registry_file, **(options | override))
+        assert held["status"] == "hold"
+        assert not held["retrieval_verified"]
+    synthesize = vacancy_preview(
+        registry_file, entrypoint="v-research", operation="analysis",
+        input_data=["public-query"], signals=options["signals"],
+    )
+    assert selection(synthesize)["effort"] == "xhigh"
+    assert synthesize["gaps"] == options["signals"]
+    assert synthesize["effect_scope"] == "read-only"
+
+
+@pytest.fixture
+def vacancy_public_context():
+    return {
+        "public_queries": {
+            "original": "Example Orbit careers remote policy",
+            "alternate": "Example Orbit engineering workplace policy official",
+        },
+        "correspondence": "FIXTURE_PRIVATE_CORRESPONDENCE",
+        "attachments": ["FIXTURE_PRIVATE_ATTACHMENT.bin"],
+        "history": "FIXTURE_PRIVATE_HISTORY",
+    }
+
+
+class FixtureVacancySearch:
+    """Two offline indexes with tool-observed queries and independently opened pages."""
+
+    stale = "https://archive.example.test/example-orbit-2025"
+    policy = "https://example-orbit.test/company/workplace"
+    posting = "https://example-orbit.test/careers/engineering"
+
+    def __init__(self):
+        self.events = []
+        self.documents = {
+            self.stale: ("2025-01-02", "The archive lists a mixed schedule."),
+            self.policy: ("2031-03-01", "Engineering roles can work remotely worldwide."),
+            self.posting: ("2031-03-05", "The engineering role requires office attendance."),
+        }
+
+    def search(self, index, packet):
+        assert packet.keys() == {"query"}
+        query = packet["query"]
+        if index == "exa" and "official" in query:
+            self.events.append(("search", index, query, "throttled", ()))
+            return ()
+        hits = (self.stale,) if index == "exa" else (self.policy, self.posting)
+        self.events.append(("search", index, query, "success", hits))
+        return hits
+
+    def open(self, url):
+        assert any(event[0] == "search" and url in event[4] for event in self.events)
+        page = self.documents.get(url)
+        self.events.append(("open", url, page))
+        return page
+
+
+def fixture_lookup(route, tool, authorized_queries, query_name):
+    if route["status"] != "preview" or query_name not in authorized_queries:
+        return ()
+    assert route["operation"] == "retrieval"
+    assert route["data"] == ["public-query"]
+    assert route["permitted_tools"] == ["web-search"]
+    index = route["tool_evidence"]["web-search"]["destination"]
+    assert index in route["scope"]["destinations"]
+    query = authorized_queries[query_name]
+    before = len(tool.events)
+    results = tool.search(index, {"query": query})
+    success = ("search", index, query, "success", results)
+    return results if success in tool.events[before:] else ()
+
+
+def vacancy_lookup_route(registry, observations, *, allow_parallel=False, **options):
+    source = request(registry, entrypoint="v-research", operation="retrieval")
+    if allow_parallel:
+        source["scope"]["destinations"].append("parallel")
+    return vacancy_preview(
+        registry,
+        **(source | {
+            "required_tools": ["web-search"],
+            "input_data": ["public-query"],
+            "observations": observations,
+        } | options),
+    )
+
+
+def test_w09_r15_query_capture_excludes_private_context(registry_file, vacancy_public_context):
+    tool = FixtureVacancySearch()
+    observations = [observed(LUNA, "low", tools=search_evidence("working"))]
+    approved = vacancy_public_context["public_queries"]
+    held = vacancy_lookup_route(registry_file, observations, input_data=["public-query", "private"])
+    assert fixture_lookup(held, tool, approved, "original") == ()
+    route = vacancy_lookup_route(registry_file, observations)
+    assert fixture_lookup(route, tool, approved, "correspondence") == ()
+    assert tool.events == []
+    assert fixture_lookup(route, tool, approved, "original") == (tool.stale,)
+    assert tool.events == [("search", "exa", approved["original"], "success", (tool.stale,))]
+    assert "FIXTURE_PRIVATE_" not in json.dumps(tool.events)
+
+
+def test_w09_r16_requires_actual_success_from_authorized_alternative(
+    registry_file, vacancy_public_context, monkeypatch
+):
+    tool = FixtureVacancySearch()
+    advertised = observed(LUNA, "low", tools=search_evidence("advertised"))
+    working = observed(SOL, "low", tools=search_evidence("working"))
+    approved = vacancy_public_context["public_queries"]
+    unavailable = vacancy_lookup_route(registry_file, [advertised])
+    assert fixture_lookup(unavailable, tool, approved, "original") == ()
+    assert tool.events == []
+    route = vacancy_lookup_route(registry_file, [advertised, working])
+    assert selection(route)["model"] == SOL
+    assert route["retrieval_verified"] is False
+    with monkeypatch.context() as patch:
+        patch.setattr(tool, "search", lambda *_: (tool.stale,))
+        assert fixture_lookup(route, tool, approved, "original") == ()
+        assert tool.events == []
+    assert fixture_lookup(route, tool, approved, "original") == (tool.stale,)
+    assert tool.events == [("search", "exa", approved["original"], "success", (tool.stale,))]
+
+
+def test_w09_r17_alternate_queries_open_conflicting_dated_sources(
+    registry_file, vacancy_public_context
+):
+    tool = FixtureVacancySearch()
+    approved = vacancy_public_context["public_queries"]
+    exa = [observed(LUNA, "low", tools=search_evidence("working"))]
+    original = vacancy_lookup_route(registry_file, exa)
+    stale, = fixture_lookup(original, tool, approved, "original")
+    assert tool.open(stale)[0] < "2031-03-01"
+    broaden = vacancy_lookup_route(registry_file, exa, signals=["stale-result"])
+    assert broaden["follow_up"] == [
+        "alternate-queries", "alternate-index", "open-primary-sources", "analysis",
+    ]
+    assert fixture_lookup(broaden, tool, approved, "alternate") == ()
+    assert tool.events[-1] == ("search", "exa", approved["alternate"], "throttled", ())
+    gaps = ["stale-result", "throttled-index"]
+    alternate_tool = search_evidence("working")
+    alternate_tool["web-search"]["destination"] = "parallel"
+    parallel = [observed(SOL, "low", tools=alternate_tool)]
+    unauthorized = vacancy_lookup_route(registry_file, parallel, signals=gaps)
+    assert unauthorized["status"] == "hold"
+    assert fixture_lookup(unauthorized, tool, approved, "alternate") == ()
+    assert len(tool.events) == 3
+    alternative = vacancy_lookup_route(registry_file, parallel, allow_parallel=True, signals=gaps)
+    hits = fixture_lookup(alternative, tool, approved, "alternate")
+    assert tool.events[-1] == ("search", "parallel", approved["alternate"], "success", hits)
+    passages = {url: tool.open(url) for url in hits}
+    assert passages == {
+        "https://example-orbit.test/company/workplace":
+            ("2031-03-01", "Engineering roles can work remotely worldwide."),
+        "https://example-orbit.test/careers/engineering":
+            ("2031-03-05", "The engineering role requires office attendance."),
+    }
+    assert tool.events[-2:] == [("open", url, page) for url, page in passages.items()]
+    gaps.append("contradictory-sources")
+    analysis = vacancy_preview(
+        registry_file, entrypoint="v-research", operation="analysis",
+        input_data=["public-query"], signals=gaps,
+    )
+    assert selection(analysis)["effort"] == "xhigh"
+    assert analysis["gaps"] == gaps
+    assert "FIXTURE_PRIVATE_" not in json.dumps(tool.events)

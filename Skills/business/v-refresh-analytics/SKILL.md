@@ -1,7 +1,7 @@
 ---
 name: v-refresh-analytics
 description: >-
-  Use when the session is in ML_CAREER_2026 and the confirmed vacancy masters have changed, so the vacancy analytics — funnel projection, effective summaries, responsibilities, keywords, questions and other affected analytics — must be refreshed from them.
+  Use when the session is in ML_CAREER_2026 and the confirmed vacancy masters have changed, so the vacancy analytics — funnel projection, effective summaries, responsibilities, keywords, questions and other affected analytics — must be refreshed from them. Skip HTML-only rebuilds and source discovery.
 ---
 
 # v-refresh-analytics

@@ -15,7 +15,7 @@
   },
   "effects": {
     "read": "Use only approved vacancy context.",
-    "write": "Save only an authorized draft, separate from sent versions."
+    "write": "Create only one authorized, marked draft file."
   },
   "callers": [
     "user"
@@ -35,7 +35,7 @@
     {
       "package": "W09",
       "reference": "Shared whole-invocation vacancy execution mode",
-      "reason": "Keep standalone mode semantics until bounded per-operation routing is introduced."
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
     }
   ]
 }

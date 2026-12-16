@@ -2,7 +2,7 @@
 
 Every extension uses facts that the owner's legends confirm. A fact absent from the legends is a question to the owner, never a claim.
 
-Put outreach, replies, cover letters, CV variant PDFs, presentations and test task solutions in the vacancy folder's `outbox/` and record them in `00_master.md` §8.4. Store preparation such as pitch notes, call questions and research at the folder's top level. Before writing to an existing offer, check that it has a master and follow the project update procedure for affected records and snapshots. [Intake procedure](SKILL.md#4-folder)
+Put outreach, replies, cover letters, CV variant PDFs, presentations and test task solutions in the vacancy folder's `outbox/` and record actual sends and their file paths in `00_master.md` §8.4. Keep unsent versions marked as drafts in their file headers. Store preparation such as pitch notes, call questions and research at the folder's top level. Before writing to an existing offer, check that it has a master and follow the project update procedure for affected records and snapshots. [Intake procedure](SKILL.md#4-folder)
 
 For an extension with new source material, follow the storage rules for `raw/` and `raw/media/`, then cite the source from the master by line range or time mark. [Intake procedure](SKILL.md#4-folder)
 

@@ -10,6 +10,8 @@ The installed `SKILL.md` is the native entry point. Its frontmatter owns the ski
 - `callers` names the eligible skills and uses `user` for direct invocation. Explicit `aliases` must be unique across the collection. Shared words in descriptions have no effect on name or alias resolution.
 - `on_failure` gives the return behavior when scope, tool capability, or evidence is insufficient. A hold retains actual evidence and states the outstanding approval, capability or check.
 
+- An orchestrator may declare a `completion_order` for ordered finalization. It contains a nonempty suffix of its `invoke` dependencies in declaration order. The vacancy batch uses the order when validating the receipts for its derived outputs.
+
 ### Links used by a procedure
 
 Add a typed dependency to the contract and place the corresponding link where the operation uses it in `SKILL.md`. When the step itself is detailed in a linked reference, the entry points to that reference. Use the `Invoke procedure:` label for a coordinator-controlled `invoke`. Its target in the contract is the canonical skill name. Use `Inline procedure:` for a required `inline` read. Its target is a path relative to the source entry. Inline skill entries and Markdown resources can link to required inline procedures. The original calling skill must be permitted by every reachable skill in this chain. Invocation steps are available only when the orchestrator itself is invoked. Every inline chain containing an invocation fails validation.

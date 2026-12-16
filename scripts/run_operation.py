@@ -8,6 +8,7 @@ import math
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -172,6 +173,49 @@ def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict]]:
     return decision, approved
 
 
+def vacancy_effect_scope(skill_source: Path, route: dict) -> str | None:
+    if skill_source.parent.parent != ROOT / "Skills/business":
+        return None
+    if "effect_scope" in route:
+        return route["effect_scope"]
+    contract = read_object(
+        io.read_file(skill_source.with_name("contract.json")), "vacancy contract"
+    )
+    if "write" not in record(contract.get("effects"), "vacancy effects"):
+        return "read-only"
+    return None
+
+
+def private_vacancy_directory(path: Path) -> None:
+    require(path.anchor == "/", "Expected a canonical vacancy directory")
+    with io.directory(path) as fd:
+        metadata = os.fstat(fd)
+        require(
+            metadata.st_uid == os.geteuid()
+            and stat.S_IMODE(metadata.st_mode) & 0o077 == 0,
+            "Vacancy delivery and state require private directories owned by the caller",
+        )
+        current = os.dup(fd)
+        try:
+            while True:
+                try:
+                    os.stat(".git", dir_fd=current, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise ValueError(
+                        "Vacancy delivery and state must be outside Git checkouts"
+                    )
+                parent = os.open("..", io.DIRECTORY, dir_fd=current)
+                at_root = os.path.samestat(os.fstat(current), os.fstat(parent))
+                os.close(current)
+                current = parent
+                if at_root:
+                    break
+        finally:
+            os.close(current)
+
+
 class Operation:
     def __init__(self, authority: dict, registry: Path, state_root: Path):
         self.authority = authority
@@ -230,6 +274,10 @@ class Operation:
         )
         require(self.checks, "Independent checks must be declared")
         self.route, self.candidates = admissions(registry, authority)
+        effect_scope = vacancy_effect_scope(source[0], self.route)
+        self.private_delivery = effect_scope in {"read-only", "draft-only"}
+        if self.private_delivery:
+            self.check_vacancy_delivery(effect_scope, state_root)
         require(
             set(self.route["scope"]["paths"]) == set(paths),
             "Local files differ from routing scope",
@@ -242,6 +290,25 @@ class Operation:
         self.folder = state_root / self.ref
         self.state_path = self.folder / "state.json"
         self.interrupted: list[int] = []
+
+    def check_vacancy_delivery(self, effect_scope: str, state_root: Path) -> None:
+        delegate = (
+            "Vacancy draft-only delegate"
+            if effect_scope == "draft-only"
+            else "Vacancy delegate"
+        )
+        require(self.effect == "read-only", f"{delegate} must be read-only")
+        require(
+            self.destination == "answer.json",
+            f"{delegate} requires a dedicated answer.json destination",
+        )
+        private_vacancy_directory(self.workspace)
+        private_vacancy_directory(state_root)
+        require(
+            not self.workspace.is_relative_to(state_root)
+            and not state_root.is_relative_to(self.workspace),
+            "Vacancy delivery and execution state need separate directories",
+        )
 
     def save(self):
         io.save_state(self.state_path, self.state)
@@ -296,6 +363,8 @@ class Operation:
 
     def delivery_budget(self):
         self.budget()
+        if self.private_delivery:
+            private_vacancy_directory(self.workspace)
         self.snapshot_inputs()
         self.budget()
 
