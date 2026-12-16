@@ -356,6 +356,7 @@ def spec_xml_pairs(root: Path) -> Iterator[tuple[str, Path, list[Path]]]:
     ):
         xml = docs / filename
         if xml.is_file():
+            # Applications with existing spec/XML pairs still use this historical directory.
             specs = [
                 path
                 for path in (docs / "superpowers/specs").glob(f"*-{kind}.md")

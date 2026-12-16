@@ -3,7 +3,7 @@ name: full-audit
 description: >
   Read-only, deterministic full audit of code AND documentation in a dev-project.
   Aggregates exit codes / JSON from project tooling (make lint, mypy, pytest --cov,
-  grace lint, pre-commit, gitleaks, sentrux, bd doctor, radon, vulture, pip-audit,
+  adopted project governance checks, pre-commit, gitleaks, sentrux, bd doctor, radon, vulture, pip-audit,
   SSoT-drift checks) into a single markdown report under docs/reports/. AI is used
   ONLY for residual semantic gaps after objective metrics are collected.
   TRIGGER: user invokes /full-audit (or asks "сделай полный аудит кода и документации").
@@ -71,7 +71,9 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 …
 ```
 
-В конце — раздел **AI deep code analysis** (если не `--cli-only` / `--no-ai`): Claude по [чек-листу](lib/ai_review_prompt.md) находит то, что детерминированные проверки не ловят — конфликты между модулями, расхождения spec↔code, архитектурный drift, тонкие security/concurrency дефекты, semantic gaps в тестах. Каждая находка имеет `file:line`, `severity`, `evidence`, `why`, `fix`.
+Use the [semantic review checklist](lib/ai_review_prompt.md) for cross-module behavior,
+requirements, architecture, test assertions, security, concurrency and documentation gaps.
+Record the evidence location, severity, observation, impact and proposed fix.
 
 ## Pipeline (фиксированный порядок)
 
@@ -87,7 +89,7 @@ Run `bash lib/run.sh [--quick] [--no-tests]` using the skill's script from the a
 | 6 | tests        | `make test` once for a segmented skills collection, or pytest against the detected test target | exit and coverage when collected |
 | 7 | tests-int    | `pytest tests/integration -q` for a separate integration test target when applicable | exit |
 | 8 | grace        | `grace lint --format=text` for an adopted project             | exit and diagnostics                  |
-| 9 | grace        | `grace status`                                                | stdout                                |
+| 9 | grace        | `grace status` for an adopted project                         | stdout                                |
 | 10| docs-ssot    | `python lib/check_ssot.py` for an available graph/source pair or managed spec/XML pair | self-test |
 | 11| docs-anchors | `python lib/check_anchors.py <dirs>` — `START_BLOCK_*`/`END_BLOCK_*` paired & unique (`<dirs>` — row 14; none — SKIPPED) | self-test                              |
 | 12| docs-contracts| `python lib/check_contracts.py` — каждый `*.py` в `<dirs>` (row 14; none — SKIPPED; кроме `__init__.py`, alembic/versions) имеет `START_MODULE_CONTRACT` | self-test                              |
@@ -108,15 +110,14 @@ Run `bash lib/run.sh [--quick] [--no-tests]` using the skill's script from the a
 
 `--quick` skips the separate integration suite, dependency audit and `make total-test` when explicitly requested.
 `--no-tests` пропускает 6, 7, 21 — только при явном указании.
-`--no-sentrux` пропускает 20a–20e — только при явном указании; в обычном прогоне sentrux MCP suite **обязателен**, статус `SKIPPED (MCP not available)` запрещён, отсутствие MCP = exit 1.
+`--no-sentrux` excludes the Sentrux checks. Otherwise report missing optional diagnostic capabilities and any gaps in architecture rule coverage.
 `--no-trends` skips the runner's history write. The renderer can use previously recorded history.
 
-## Algorithm (для агента)
-
-Использовать checklist через TaskCreate (по одной задаче на каждый шаг ниже).
+## Procedure
 
 1. **Pre-flight.**
-   - Прочитать `CLAUDE.md`/`AGENTS.md` корня проекта. Если `project_type: life` — отказать.
+   - Read the project's root `AGENTS.md` and applicable instructions. Decline a
+     project classified as `life`.
    - Inspect the supplied capabilities with `python3 <skill-directory>/lib/source_dirs.py --capabilities` from the audited repository root. Use installed or project-managed tools for the supported targets.
    - **Очистить старые артефакты прогона**: `rm -rf .full_audit_tmp/` (НЕ переиспользовать `results.jsonl` от предыдущего запуска — это даст устаревшие данные и превратит аудит в перепечатку отчёта).
    - `mkdir -p docs/reports .full_audit_tmp`.
@@ -138,31 +139,13 @@ Run `bash lib/run.sh [--quick] [--no-tests]` using the skill's script from the a
 
 4. **Render markdown.** `python lib/render.py .full_audit_tmp/results.jsonl > docs/reports/<date>-audit.md`.
 
-5. **AI deep code analysis** — запускается **всегда**, кроме случая `--cli-only` / `--no-ai`.
-
-   **При флаге `--ai` стадия обязательна и enforced**. Агент НЕ имеет права её пропустить ни по одной из эвристик:
-   - НЕ пропускать «потому что pipeline чистый»
-   - НЕ пропускать «потому что недавно был audit»
-   - НЕ пропускать «потому что HEAD не менялся» (нет такого правила в skill'е)
-   - НЕ пропускать «low-effort run», «и так понятно», «нет смысла»
-
-   Открыть `lib/ai_review_prompt.md` и пройти **все 7 категорий** чек-листа:
-   1. Spec ↔ code conflicts (`discovery.md`/`design.md` vs реализация)
-   2. Cross-module logical conflicts (дубликаты domain logic, shared state без owner'а)
-   3. Architectural drift (слои DDD, модули вне `development-plan.xml`)
-   4. Test semantic gaps (тесты есть, но проверяют не то)
-   5. Security & concurrency anti-patterns (injection, race conditions, async-блокировки, утечки secrets в логи)
-   6. Doc accuracy (примеры в docstring устарели, ADR противоречит коду)
-   7. Operational hygiene (correlation_id, magic numbers, TODO без id)
-
-   Каждая находка — `file:line`, `severity` (critical/middle/minor), `evidence` (цитата), `why`, `fix`.
-   Append результат в `docs/reports/<date>-audit.md` как раздел `## AI deep code analysis` с подразделами `### Critical / ### Middle / ### Minor / ### Open questions`.
-
-   **Жёсткие правила:**
-   - Не дублировать находки CLI/MCP (если ruff/sentrux уже сказали — не повторять).
-   - Не выдумывать. Без уверенности → `Open questions` с явной неопределённостью.
-   - Без воды («возможно стоит», «было бы хорошо»). Только конкретные дефекты.
-   - Минимум для качественного прогона — прочитать последний `discovery.md` целиком и обойти `src/` через `Glob`+`Grep` по доменным глаголам (calibration, ~5 мин).
+5. **Semantic review.** Follow the requested mode. With `--ai`, inspect every category
+   using the current scoped requirements, actual source layout, applicable project
+   architecture and check receipts. Record missing inputs and coverage. Use the
+   [Inline procedure: review a change](../../python-development/code-quality/reference/review.md)
+   when the audit is acceptance evidence for a change and independent review applies.
+   Apply the [shared reviewer eligibility policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
+   when selecting an independent reviewer. A missing required review remains pending.
 
    Use the [findings format](lib/ai_review_prompt.md#required-machine-readable-output) for both findings and an explicitly inspected empty result. Put the finding bullets or clean statement and inspection scope in visible prose. Cite committed files in the audited revision. Use the report's dirty-tree context to identify working-tree changes outside those coordinates.
 

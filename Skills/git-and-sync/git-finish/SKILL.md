@@ -4,8 +4,7 @@ description: >
   Use when the user asks to close the current session or run and its Git work, including any
   delegated branches and worktrees. TRIGGER: /git-finish, "закрой сессию", "заверши работу в сессии",
   "слей ветку", "заверши ветку", "merge and push", "finish this branch", "wrap up the session",
-  "git finish", "гит финиш", or equivalent. Supersedes
-  superpowers:finishing-a-development-branch. SKIP: commit only (git-commit), audit all branches
+  "git finish", "гит финиш", or equivalent. SKIP: commit only (git-commit), audit all branches
   (git-branch), repo sync (project-sync), or issue sync (beads-sync).
 argument-hint: "[--base <branch> to override detection] [--no-push to stop after cleanup] [--keep-branch to merge without deleting]"
 ---
@@ -14,7 +13,7 @@ argument-hint: "[--base <branch> to override detection] [--no-push to stop after
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes) and [Git operation boundary](../../../claude-home/codex-qwen.md#git-skill-operations). Read the [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) for run inventories, evidence, and cleanup order.
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes) and [Git operation boundary](../../../shared/codex-qwen.md#git-skill-operations). Read the [shared worktree lifecycle](../../../shared/worktree-lifecycle.md) for run inventories, evidence, and cleanup order.
 
 > **Docs and plans → merge → delete → push → verdict.** Docs and plans always run, and
 > always first. The verdict is always the last line.
@@ -83,7 +82,7 @@ preserves the single-branch workflow. Report any known additional worktrees with
 ownership instead of counting them as cleaned up. An unreadable or malformed selected
 inventory is a blocker for its repository and cannot be treated as missing.
 
-Resolve the [repository and base probe](../../../claude-home/scripts/git-finish-state.sh) from the skill's real source. Run the probe and status check for each authorized repository:
+Resolve the [repository and base probe](../../../shared/scripts/git-finish-state.sh) from the skill's real source. Run the probe and status check for each authorized repository:
 
 ```bash
 bash "$finish_probe" "$checkout_root"            # pass the original --base, --no-push and --keep-branch when given
@@ -121,8 +120,7 @@ In this repo that is at minimum:
 
 - `CHANGELOG.md` — an entry under `## [Unreleased]`, in the right subsection
   (Added / Changed / Fixed / Removed), per Keep a Changelog.
-- `AGENTS.md` — skill catalog rows, grouped lists and **counters**.
-- `claude-home/CLAUDE.md` — the global counters, when the skill set changed.
+- `AGENTS.md` and the audited inventory when the release changes their claims.
 - `README.md` and any doc that describes behavior the session changed.
 
 In another project, update the documentation the session's changes invalidated. When
@@ -336,7 +334,7 @@ worktree in place. Nothing has been pushed, so the whole state is local and reco
 
 ## Phase 4: Reconcile and clean up the selected work
 
-Apply the [shared eligibility rules and cleanup order](../../../claude-home/worktree-lifecycle.md) to each recorded branch and worktree in the selected run. This applies when starting from the base branch as well as from a work branch. In the single-branch fallback, restrict cleanup to the original source branch and its linked worktree identified by `git-finish-state.sh` before integration. The `main_root` path is the primary checkout and must never be treated as a removable linked worktree.
+Apply the [shared eligibility rules and cleanup order](../../../shared/worktree-lifecycle.md) to each recorded branch and worktree in the selected run. This applies when starting from the base branch as well as from a work branch. In the single-branch fallback, restrict cleanup to the original source branch and its linked worktree identified by `git-finish-state.sh` before integration. The `main_root` path is the primary checkout and must never be treated as a removable linked worktree.
 
 1. With `--keep-branch`, record selected branches and worktrees as intentionally retained. Otherwise inspect the current refs and worktrees by repository and identify each entry as eligible, already absent, or blocked. Protect the base and main checkout. To clean up the invoking linked checkout itself, leave it first, confirm it is released, and recheck from the main checkout. Keep assigned or active worktrees, unknown ownership, locks, unsaved work, and incomplete integration visible with a reason.
 2. Use normal local cleanup for a released clean worktree and a branch whose tip is reachable from the verified base. A branch with equivalent patches under different commit IDs can require `git branch -D`. Present the named branch, worktree if present, and evidence to the user. Get explicit confirmation for `-D` before initiating cleanup of that entry. If `-d` unexpectedly refuses, stop cleanup of that entry and investigate. For changes recorded as accepted after editing or combining commits, first verify the recorded integration and get the applicable approval. Retain any entry whose force deletion is pending or declined unless `--keep-branch` already accounts for it.
@@ -435,7 +433,7 @@ inventory, a blocked required entry, or incomplete verification must be visible.
 single-branch fallback, state which branch was closed. If the run's known branches
 extend beyond verifiable scope, report that the broader run remains open. Include
 the execution details required by the shared procedure. The agent presenting the result
-to the user includes the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report)
+to the user includes the [shared token savings report](../../../shared/codex-qwen.md#token-savings-report)
 immediately before the verdict on success and on any stop. The verdict is the very last
 line, in uppercase, in the user's language (Russian for this user):
 
@@ -482,7 +480,7 @@ a worktree that refuses removal end in the "НЕ ЗАВЕРШЕНА" verdict wit
 | Taking the user's word "master" literally | This repo's base branch is `main`. Detect it; do not transcribe it from the request. |
 | Resolving a `CHANGELOG.md` conflict by picking one side | Both entries describe work that happened. Append-only files keep both. |
 | Skipping tests because they were green on the branch | The merged tree is a tree nothing has tested yet. |
-| Invoking `superpowers:finishing-a-development-branch` for "git finish" | It has no docs-and-plans phase, offers a Pull Request (against the Git Push Policy), never pushes on local merge and ends without a verdict. This skill supersedes it. |
+| Using another finishing procedure | Verify the requested scope, documentation, protected actions and closing verdict before proceeding. |
 | Reporting cleanup after deleting the coordinator branch | Reconcile every run entry against its ref and worktree. |
 | Removing the worktree and deleting the branch in parallel calls | Verify the worktree removal before deleting the branch. |
 | Using `git branch -D` after an unexpected `-d` refusal | Investigate the refusal. Only the verified and explicitly approved force path permits `-D`. |

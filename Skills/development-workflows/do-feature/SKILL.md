@@ -12,7 +12,7 @@ argument-hint: "[change description or issue ID] [--lite] [--auto-approve|-y | -
 # Coordinate one development change
 
 Read the [procedure contract](contract.json), the
-[governing development and approval policy](../../../claude-home/CLAUDE.md#dev-project-workflow-dev-projects-only)
+[governing development and approval policy](../../../shared/AGENTS.md#dev-project-workflow-dev-projects-only)
 and the applicable project instructions. The coordinator owns transitions and user decisions.
 An approved issue scope, a plan display, a worker's recommendation and a route preview are
 evidence for the coordinator. Each effect still needs its own authority.
@@ -78,7 +78,7 @@ required capability stops advancement regardless of evidence strength.
 | High | Hold for explicit user approval | Hold for explicit user approval |
 
 Use the [read-only Python route preview](../../../scripts/resolve_route.py) and its
-[request procedure](../../../claude-home/codex-qwen.md#read-only-route-preview) at the gate.
+[request procedure](../../../shared/codex-qwen.md#read-only-route-preview) at the gate.
 Only the decision for the pinned gate and artifact revision applies. Record the evidence
 reference, decision and opt-in source or the user's explicit response. When interaction is
 required, present the artifact and wait for an actual response. Keep quality checks and hooks
@@ -96,7 +96,7 @@ required by the project. Get separate authority for destructive actions, push an
    [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md).
    For several use
    [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md).
-   Apply the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers).
+   Apply the [governing preference policy](../../../shared/AGENTS.md#questions-and-numbers).
    Preference evidence grants no gate approval.
 3. **Execute.** Use [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution).
    Stop deviations and reconcile interrupted effects before resuming.
@@ -111,5 +111,5 @@ required by the project. Get separate authority for destructive actions, push an
 Follow [Inline procedure: workflow details](reference.md) for each stage's evidence, stops
 and recovery. The [bounded offline operation adapter](../../../scripts/run_operation.py)
 is available only within its documented capabilities. For any assigned linked worktree, use the
-[shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md) through inventory handoff,
+[shared worktree lifecycle](../../../shared/worktree-lifecycle.md) through inventory handoff,
 including when work stops early.

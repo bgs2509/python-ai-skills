@@ -4,24 +4,25 @@
   "inputs": {
     "audit_scope": [
       "record",
-      "Authorized repository, base, audit limits and resume state."
+      "Authorized development repository, pinned base and scope, project checks, review constraints, audit limits and resume state."
     ]
   },
   "evidence": {
     "audit_result": [
       "record",
-      "Findings validated against a fresh final answer, its round and pinned Git revision and tree, plus commits and outstanding work."
+      "Independent reviewer identity, validated final answer and its round and pinned Git revision and tree, check receipts, authorized changes and unresolved findings."
     ]
   },
   "effects": {
     "write": "Write authorized round artifacts and fixes.",
-    "git": "Run scoped commits and use authorized worktrees.",
-    "subprocess": "Run approved audit and verification commands."
+    "git": "Create recovery tags and scoped local commits only within repository policy and assigned authority.",
+    "subprocess": "Hold the checkout lock and run authorized review, validation and project checks.",
+    "tracker": "Record open findings only with explicit cycle opt-in."
   },
   "callers": [
     "user"
   ],
-  "on_failure": "Persist bounded resume information and stop on stale, invalid or stagnant audit evidence.",
+  "on_failure": "Preserve attempt and recovery evidence, release the owned lock and hold at invalid or stagnant audit evidence, failed checks or missing approval.",
   "dependencies": [
     {
       "kind": "inline",
@@ -70,13 +71,49 @@
     {
       "kind": "data",
       "target": "lib/stagnation.py"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../development-workflows/do-feature/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/model-registry.json"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/worktree-lifecycle.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/revert_finding.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_round.sh"
     }
   ],
   "legacy": [
     {
-      "package": "W10",
-      "reference": "Claude-based round controller, GRACE fix and refresh, and best-questions follow-up dispatch",
-      "reason": "Replace the controller and validate bounded evidence before retiring legacy transitions."
+      "package": "W12",
+      "reference": "Historical audit-loop state, fingerprints and versioned round reports",
+      "reason": "Keep earlier rounds readable and allow authorized recovery only at a compatible validated checkpoint."
     }
   ]
 }

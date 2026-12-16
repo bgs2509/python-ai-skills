@@ -123,7 +123,7 @@ The order below is a safe serialized schedule. A package may start when its list
 
 ### Read the assignment before dispatch
 
-This schedule is a proposal for the migration itself. It is separate from the product being designed in W04–W05. Use the existing [model registry](../../../claude-home/model-registry.json) at `_migration_plan` for the concrete models, efforts and ordered review candidates. The section is deliberately inactive. The current launcher does not consume it. Neither this document nor a registry edit changes the model of an open session.
+This schedule is a proposal for the migration itself. It is separate from the product being designed in W04–W05. Use the existing [model registry](../../../shared/model-registry.json) at `_migration_plan` (assignment source pinned at `1b8226b4c49163da1f75f3a7145771d3af66919e:claude-home/model-registry.json`) for the concrete models, efforts and ordered review candidates. The section is deliberately inactive. The current launcher does not consume it. Neither this document nor a registry edit changes the model of an open session.
 
 For a migration run, select the main session using `lead`. The main session stays responsible for every package, including admission, instructions to workers, comparison with the expected result, retry decisions, integration and reporting. It may do a small decision inline. Use `diagnose` for a separate, bounded investigation when indicated below. Its result returns to the same coordinator. It cannot grant approval or count as independent review.
 
@@ -347,7 +347,7 @@ PI_TEST_PACKAGES=/home/bgs/.pi/agent/install/releases/1.6.0/node_modules python3
 1. Replace blanket approval and programmatic approval responses with an explicit request to the W06 coordinator. An unsupported approval option is a hold. Verify identical behavior for a direct invocation, a sequential chain and a parallel graph.
 2. Use Beads for dependencies and authoritative completion. Track intended behavior in the plan. Process only ready work. After a step finishes, reassess affected successors and preserve unaffected evidence. Do not equate an archived breakdown or an old generated summary with current status.
 3. For parallel execution validate acyclicity and identify overlapping writes before assigning work. Serialize shared registries, generated outputs, shared instructions and dependent schema changes. The controller owns tracker writes and the integration queue.
-4. Register the source ref, worktree, target, observed tip and ownership before dispatch. Preserve the current [worktree procedure](../../../claude-home/worktree-lifecycle.md). Require proof that a worker and its reviewer have stopped before release. Missing receipts or stale tips block cleanup.
+4. Register the source ref, worktree, target, observed tip and ownership before dispatch. Preserve the current [worktree procedure](../../../shared/worktree-lifecycle.md). Require proof that a worker and its reviewer have stopped before release. Missing receipts or stale tips block cleanup.
 5. Revalidate each proposal against the new base after earlier integrations. Record accepted source and actual destination. Re-run combined checks even when each isolated change passed. Invalidate evidence after conflict resolution that changes behavior.
 6. Inject a crash after a successful local commit, a reassignment, a removed source ref, a changed base and two edits to the same skill. On resume, inspect actual state before repeating work. Require an explicit hold for unknown ownership or a decision that changed scope.
 
@@ -483,9 +483,9 @@ PI_TEST_PACKAGES=/home/bgs/.pi/agent/install/releases/1.6.0/node_modules python3
 
 ## Routing acceptance scenarios
 
-**Current baseline.** The [shared execution procedure](../../../claude-home/codex-qwen.md#skill-execution-modes) defines invocation-level selection for 22 vacancy skills and three Git skills. The [role runner](../../../claude-home/scripts/model-run.sh) separately implements candidate selection, penalties and retries. The [previous rollout](2026-12-08-skill-execution-modes-plan.md) records manual compatibility checks.
+**Current baseline.** The [shared execution procedure](../../../shared/codex-qwen.md#skill-execution-modes) defines invocation-level selection for 22 vacancy skills and three Git skills. The role runner (`claude-home/scripts/model-run.sh` at revision `1b8226b`) separately implements candidate selection, penalties and retries. The [previous rollout](2026-12-08-skill-execution-modes-plan.md) records manual compatibility checks.
 
-**Proposed acceptance contract.** Apply [ADR-006](../../adr/ADR-006-modular-codex-workflows.md) per operation. Preserve explicitly requested execution settings and inherited restrictions. When satisfying an operation requires exceeding those restrictions, pause and explain the conflict. Keep concrete bindings, supported efforts, capabilities and fallback order exclusively in the [registry](../../../claude-home/model-registry.json).
+**Proposed acceptance contract.** Apply [ADR-006](../../adr/ADR-006-modular-codex-workflows.md) per operation. Preserve explicitly requested execution settings and inherited restrictions. When satisfying an operation requires exceeding those restrictions, pause and explain the conflict. Keep concrete bindings, supported efforts, capabilities and fallback order exclusively in the [registry](../../../shared/model-registry.json).
 
 The matrix distinguishes **Keep** for existing documented behavior from **New** for proposed guarantees requiring implementation or stronger enforcement. Neither designation claims automated coverage today.
 

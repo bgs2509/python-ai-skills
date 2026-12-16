@@ -5,8 +5,6 @@ description: >
   Apply during refactoring when code boundaries or compatibility need review. Use testing
   for test design, security for dedicated trust-boundary assessment, and architecture for
   system boundaries.
-context: fork
-agent: Explore
 ---
 
 # Code Quality — 17 Principles
@@ -33,11 +31,11 @@ For reviews, apply the [Inline procedure: review a change](reference/review.md) 
 
 | Topic | File |
 |-------|------|
-| Layer architecture (DIP, SoC, SRP) | skill `architecture` (~/.claude/skills/architecture/reference/ddd.md, ~/.claude/skills/architecture/reference/hexagonal.md) |
-| Logging | skill `logging` (~/.claude/skills/logging/reference.md) |
-| Error handling | skill `error-handling` (~/.claude/skills/error-handling/reference.md) |
-| Database | skill `database` (~/.claude/skills/database/reference.md) |
+| Layer architecture (DIP, SoC, SRP) | skill `architecture` (../architecture/reference/ddd.md, ../architecture/reference/hexagonal.md) |
+| Logging | skill `logging` (../logging/reference.md) |
+| Error handling | skill `error-handling` (../error-handling/reference.md) |
+| Database | skill `database` (../database/reference.md) |
 | Naming | [reference/naming.md](reference/naming.md) |
 | Code standards (typing, docstrings) | [reference/code-standards.md](reference/code-standards.md) |
-| Security | skill `security` (~/.claude/skills/security/reference/security.md) |
-| Testability | skill `testing` (~/.claude/skills/testing/reference.md) |
+| Security | skill `security` (../security/reference/security.md) |
+| Testability | skill `testing` (../testing/reference.md) |

@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Prepare for an upcoming interview with the hiring manager, the team, or a final-round interviewer — NOT a technical assessment.
 

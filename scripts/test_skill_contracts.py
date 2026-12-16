@@ -268,7 +268,9 @@ def test_validator_rejects_an_entry_missing_from_audited_inventory(
     manifest = safe_tmp_path / "scripts" / test_skill_inventory.MANIFEST.name
     manifest.parent.mkdir()
     manifest.write_text(
-        "one\tSkills/sample/one/SKILL.md\ntwo\tSkills/sample/two/SKILL.md\n"
+        test_skill_inventory.baseline_fixture(
+            "one\tSkills/sample/one/SKILL.md\ntwo\tSkills/sample/two/SKILL.md\n"
+        )
     )
     with pytest.raises(ValueError, match=r"Missing skills: .*two"):
         validate_contracts(safe_tmp_path)

@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Review one completed round in a single vacancy profile. The scope may be a recorded summary, written feedback, or an existing transcript; the goal is to extract verified evidence, not to create a call that did not occur.
 
@@ -36,7 +36,7 @@ Never infer that a call happened from an expired invitation, a calendar entry, o
 
 ## Update boundary
 
-Use the [vacancy action check](../../../claude-home/codex-qwen.md#confirm-a-vacancy-action) before a write, after confirming the role, evidence and any required alert.
+Use the [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action) before a write, after confirming the role, evidence and any required alert.
 
 Apply the [Inline procedure: update the resolved vacancy](../v-update/SKILL.md) only for changes confirmed by the selected evidence and within the approved update scope. Do not copy advice into factual-answer fields, do not turn feedback into an agreement, and do not add next-round material that the evidence does not support. Retrieve a missing description only within an independently authorized description update for the same vacancy. Retain relevant §10 next-round materials when they are confirmed by the source and belong to the current round review.
 

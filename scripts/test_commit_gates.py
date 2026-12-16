@@ -15,7 +15,7 @@ import test_skill_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path(".pre-commit-config.yaml")
-REGISTRY = Path("claude-home/model-registry.json")
+REGISTRY = Path("shared/model-registry.json")
 WORKFLOW = Path("Skills/development-workflows/do-feature/reviewer-prompt.md")
 safe_tmp_path = test_skill_inventory.safe_tmp_path
 
@@ -31,7 +31,8 @@ def test_guard_changes_run_all_supported_consumers():
     }
     assert {
         "shared/test_git_guard.py",
-        "claude-home/hooks/",
+        "shared/test_git_commands.py",
+        "shared/test_project_hooks.py",
         "scripts/test_codex_startup.py",
     } <= suites
 

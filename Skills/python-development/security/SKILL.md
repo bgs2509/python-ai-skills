@@ -27,6 +27,13 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 | HTTPS only in prod | Unencrypted traffic is unacceptable |
 | Pre-commit hooks | Automatic secret leak detection |
 
+## Review evidence
+
+Keep a review read-only. For each category below record pass, fail, inapplicable
+with a reason, or missing evidence. Report the affected path and line, trust
+boundary, severity, confidence, impact and a verifiable correction. Mark unknown
+coverage explicitly. Preserve any stricter project reporting requirements.
+
 ## OWASP Top 10
 
 | # | Vulnerability | Prevention |

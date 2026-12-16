@@ -37,8 +37,8 @@ ADVICE: dict[str, str] = {
     "05-secret-files":  "git rm --cached <file>; add to .gitignore; rotate the secret",
     "06-pytest-unit":   "inspect the selected suite's output and rerun the failing tests",
     "07-pytest-int":    "make test-up && make test-integration  (DB+migrations required)",
-    "08-grace-lint":    "follow `grace lint` output; for SSoT drift run grace-refresh skill",
-    "10-ssot-drift":    "edit discovery.md/design.md and let pre-commit regen XML; or run grace-refresh",
+    "08-grace-lint":    "correct the reported diagnostics using the project-owned GRACE procedure",
+    "10-ssot-drift":    "reconcile source and XML with the project-owned generation or validation command",
     "11-block-anchors": "pair every START_BLOCK_<X> with END_BLOCK_<X>; rename duplicates",
     "12-contracts":     "add MODULE_CONTRACT header to listed modules (see references/checks.md)",
     "13-bd-doctor":     "bd doctor; resolve sync issues before next bd close",
@@ -78,7 +78,9 @@ def main() -> int:
         print("usage: summarize.py results.jsonl [duration_sec]", file=sys.stderr)
         return 2
     rows = [
-        json.loads(l) for l in Path(sys.argv[1]).read_text().splitlines() if l.strip()
+        json.loads(line)
+        for line in Path(sys.argv[1]).read_text().splitlines()
+        if line.strip()
     ]
     rows = [r for r in rows if r["id"] != "00-context"]
     duration = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0

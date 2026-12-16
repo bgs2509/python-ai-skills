@@ -89,7 +89,7 @@ Logging is implemented in the base Repository — automatically for all operatio
 
 Slow queries (> threshold) — WARNING.
 
-> For more on the logging format — see skill `logging` (~/.claude/skills/logging/reference.md).
+> For more on the logging format — see skill `logging` (../logging/reference.md).
 
 ---
 

@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Prepare for an **upcoming recruiter screening call** in ML_CAREER_2026. The screening has not happened yet — keep all text in future tense; never write as if the call already took place.
 

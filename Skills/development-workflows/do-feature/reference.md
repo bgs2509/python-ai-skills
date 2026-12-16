@@ -96,7 +96,7 @@ Quality, destructive-operation, push and external-effect authority remain separa
    effect class and permitted paths. One writer owns each path at a time. When the work is
    authorized inline, execute the shared verification procedure in the current session.
    Delegate only with a verified capability, scoped authority and worktree registration where
-   applicable. Use the [offline operation procedure](../../../claude-home/codex-qwen.md#bounded-offline-operation)
+   applicable. Use the [offline operation procedure](../../../shared/codex-qwen.md#bounded-offline-operation)
    only for the isolated provider and local effects it actually supports. Require separate
    authority and observed capability for any other dispatch.
 2. For a reproducible flaw, run the assertion before applying the fix and confirm it fails for

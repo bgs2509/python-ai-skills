@@ -25,7 +25,7 @@
   "dependencies": [
     {
       "kind": "policy",
-      "target": "../../../claude-home/codex-qwen.md"
+      "target": "../../../shared/codex-qwen.md"
     },
     {
       "kind": "data",
@@ -38,6 +38,13 @@
     {
       "kind": "example",
       "target": "assets/example-plan.json"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "Explicitly selected historical transcript exports",
+      "reason": "Keep archive layout and filtering readable for optional historical estimates. Current rendering uses provenance-bearing work intervals."
     }
   ]
 }

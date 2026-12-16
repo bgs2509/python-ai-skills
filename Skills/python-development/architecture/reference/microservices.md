@@ -1,6 +1,6 @@
 # Microservices Architecture Specifics
 
-> Each service is an isolated Bounded Context. Communication only over the network. Inside each service — the same structure (see skill `architecture` (~/.claude/skills/architecture/reference/ddd.md, ~/.claude/skills/architecture/reference/hexagonal.md)).
+> Each service is an isolated Bounded Context. Communication only over the network. Inside each service — the same structure (see skill `architecture` (ddd.md, hexagonal.md)).
 
 ---
 
@@ -38,7 +38,7 @@ Business API  ──HTTP──►  Data API  ──SQL──►  PostgreSQL
 - Retry only for idempotent operations and retryable errors
 - Circuit Breaker to protect against cascading failures
 
-> HTTP client details (timeout, retry, circuit breaker) — see skill `http` (~/.claude/skills/http/reference.md).
+> HTTP client details (timeout, retry, circuit breaker) — see skill `http` (../../http/reference.md).
 
 ### Asynchronous (Events)
 
@@ -53,7 +53,7 @@ Business API  ──HTTP──►  Data API  ──SQL──►  PostgreSQL
 
 - Each request receives a unique `request_id` at the entry point (API Gateway)
 - `correlation_id` is passed between services via the `X-Correlation-ID` HTTP header
-- All logs contain `correlation_id` — reconstructing the call chain (DRY — see skill `logging` (~/.claude/skills/logging/reference.md))
+- All logs contain `correlation_id` — reconstructing the call chain (DRY — see skill `logging` (../../logging/reference.md))
 - Unified logging format across all services (SSoT)
 
 ---
@@ -68,11 +68,11 @@ Business API  ──HTTP──►  Data API  ──SQL──►  PostgreSQL
 
 ### Circuit Breaker
 
-> Pattern details (states, fallback) — see skill `http` (~/.claude/skills/http/reference.md).
+> Pattern details (states, fallback) — see skill `http` (../../http/reference.md).
 
 ### Retry
 
-> Retry strategies (retryable/non-retryable, backoff, jitter) — see skill `error-handling` (~/.claude/skills/error-handling/reference.md).
+> Retry strategies (retryable/non-retryable, backoff, jitter) — see skill `error-handling` (../../error-handling/reference.md).
 
 ---
 
@@ -87,7 +87,7 @@ Business API  ──HTTP──►  Data API  ──SQL──►  PostgreSQL
 
 ## Service Structure
 
-Each service internally follows DDD/Hexagonal (see skill `architecture` (~/.claude/skills/architecture/reference/ddd.md, ~/.claude/skills/architecture/reference/hexagonal.md)):
+Each service internally follows DDD/Hexagonal (see skill `architecture` (ddd.md, hexagonal.md)):
 
 ```
 service-name/

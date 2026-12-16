@@ -13,7 +13,7 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 
 Use the [Inline procedure: acceptance evidence and verified execution](verification.md) to select checks and report observed results.
 
-> Code principles, Testability and DIP included: `~/.claude/skills/code-quality/principles.md` (KISS and YAGNI first — test code included).
+> Code principles, Testability and DIP included: `../code-quality/principles.md` (KISS and YAGNI first — test code included).
 
 ## Three Levels
 
@@ -25,7 +25,7 @@ Use the [Inline procedure: acceptance evidence and verified execution](verificat
 
 ## Coverage
 
-Use the project-defined coverage scope and threshold. Record which behavior each selected check verifies, including cases a coverage percentage alone cannot establish.
+Report passed, failed and skipped test counts. Use the project-defined coverage scope and threshold. Identify the measured statements or branches and any unmeasured scope. Record which behavior each selected check verifies, including cases a coverage percentage alone cannot establish.
 
 ## Pattern: Arrange-Act-Assert
 

@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Refresh the vacancy analytics after the confirmed vacancy masters change. Authority: the current project AGENTS.md, the sections on vacancy update and analytics; this skill sequences the refresh and adds no competing rules.
 

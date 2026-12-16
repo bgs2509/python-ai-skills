@@ -12,7 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from skill_inventory import AUDITED_MANIFEST, audited_inventory as baseline_inventory
+from skill_inventory import (
+    AUDITED_MANIFEST,
+    REMOVED,
+    audited_inventory as baseline_inventory,
+)
 from skill_inventory import current_release, inventory, release, require_inventory
 
 REPO = Path(__file__).resolve().parents[1]
@@ -24,6 +28,11 @@ LEGACY_INSTRUCTIONS = "claude-home/CLAUDE.md"
 
 def audited_inventory() -> set[tuple[str, str]]:
     return baseline_inventory(MANIFEST)
+
+
+def baseline_fixture(entries: str) -> str:
+    """Supply historical removals so the audited delta yields the synthetic entries."""
+    return entries + "".join(f"{n}\t{path}\n" for n, path in sorted(REMOVED))
 
 
 def test_tracked_inventory_matches_audited_release():
@@ -110,7 +119,6 @@ def test_current_release_requires_committed_neutral_instructions(legacy_checkout
     neutral = root / NEUTRAL_INSTRUCTIONS
     neutral.parent.mkdir()
     (root / LEGACY_INSTRUCTIONS).rename(neutral)
-    (root / LEGACY_INSTRUCTIONS).write_text("See ../shared/AGENTS.md\n")
     fixture_git(root, "add", "--all")
 
     with pytest.raises(ValueError, match=NEUTRAL_INSTRUCTIONS):
@@ -129,9 +137,22 @@ def test_current_release_requires_committed_neutral_instructions(legacy_checkout
     }
     assert release(root, root, revision, historical=True) == active
     neutral.unlink()
-    neutral.symlink_to(root / LEGACY_INSTRUCTIONS)
+    neutral.symlink_to(root / "Skills/topic/sample/SKILL.md")
     with pytest.raises(ValueError, match="Linked or escaped release source"):
         current_release(root)
+
+
+def test_mixed_historical_release_prefers_neutral_instructions(legacy_checkout):
+    root, _ = legacy_checkout
+    neutral = root / NEUTRAL_INSTRUCTIONS
+    neutral.parent.mkdir()
+    neutral.write_text("Neutral instructions\n")
+    revision = commit_fixture(root)
+
+    assert release(root, root, revision, historical=True).entries == {
+        "AGENTS.md": NEUTRAL_INSTRUCTIONS,
+        "skills/sample": "Skills/topic/sample",
+    }
 
 
 @pytest.mark.parametrize("kind", ["symlink", "directory"])
@@ -162,7 +183,7 @@ def test_disk_inventory_rejects_changes_with_unchanged_index(
 ):
     original = "Skills/topic/sample/SKILL.md"
     manifest = safe_tmp_path / "manifest.txt"
-    manifest.write_text(f"sample\t{original}\n")
+    manifest.write_text(baseline_fixture(f"sample\t{original}\n"))
     monkeypatch.setattr(sys.modules[__name__], "REPO", safe_tmp_path)
     monkeypatch.setattr(sys.modules[__name__], "MANIFEST", manifest)
     monkeypatch.setattr(
@@ -336,7 +357,6 @@ def profiles(safe_tmp_path):
     env = {"PATH": os.defpath}
     for name, path in {
         "HOME": "home",
-        "CLAUDE_HOME": "home/.claude",
         "CODEX_HOME": "home/.codex",
         "PI_HOME": "home/.pi/agent",
         "XDG_CONFIG_HOME": "home/.config",
@@ -428,7 +448,7 @@ def test_hook_events_in_disposable_profile(safe_tmp_path, profiles, command, exi
     assert result.returncode == exit_code, result.stderr
     assert bool(result.stderr) == bool(exit_code)
     assert not result.stdout
-    assert not list(Path(profiles["CLAUDE_HOME"]).iterdir())
+    assert not (Path(profiles["HOME"]) / ".claude").exists()
     assert not list(Path(profiles["CODEX_HOME"]).iterdir())
 
 

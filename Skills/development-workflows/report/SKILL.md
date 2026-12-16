@@ -5,7 +5,7 @@ description: >
   Template with review and test results. Invoke after completing significant work.
   TRIGGER when: feature is implemented and ready to commit, refactoring is complete,
   critical bug is fixed, user says "done/ready/commit".
-  SKIP when: starting a task or mid-work documentation (use docworkflow),
+  SKIP when: starting a task or mid-work documentation,
   recording a single architectural decision (use adr), minor changes not worth a report.
 ---
 

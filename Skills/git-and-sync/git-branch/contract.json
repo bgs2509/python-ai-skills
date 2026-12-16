@@ -25,15 +25,15 @@
   "dependencies": [
     {
       "kind": "policy",
-      "target": "../../../claude-home/codex-qwen.md"
+      "target": "../../../shared/codex-qwen.md"
     },
     {
       "kind": "policy",
-      "target": "../../../claude-home/worktree-lifecycle.md"
+      "target": "../../../shared/worktree-lifecycle.md"
     },
     {
       "kind": "data",
-      "target": "../../../claude-home/scripts/git-worktree-state.py"
+      "target": "../../../shared/scripts/git-worktree-state.py"
     }
   ]
 }

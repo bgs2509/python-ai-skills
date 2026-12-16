@@ -44,7 +44,7 @@ FROM python:3.11-slim
 - Services, networks, volumes
 - Healthcheck for each service
 - Depends_on with condition: service_healthy
-- Secrets via environment — see skill `security` (~/.claude/skills/security/reference/secrets-management.md)
+- Secrets via environment — see skill `security` (../../security/reference/secrets-management.md)
 
 ```yaml
 services:

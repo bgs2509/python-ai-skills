@@ -62,7 +62,7 @@ def test_states_out_of_order_are_rejected() -> None:
     assert any("done… → run → wait…" in e for e in render.validate(p))
 
 
-def test_encode_matches_claude_project_dir_naming() -> None:
+def test_encode_matches_historical_claude_project_dir_naming() -> None:
     assert session_hours.encode("/home/bgs/ai-steward/Gena_Beeline_Local/python-ai-skills") == (
         "-home-bgs-ai-steward-Gena-Beeline-Local-python-ai-skills"
     )

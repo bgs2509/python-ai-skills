@@ -31,7 +31,7 @@
     },
     {
       "kind": "policy",
-      "target": "../../../claude-home/codex-qwen.md"
+      "target": "../../../shared/codex-qwen.md"
     },
     {
       "kind": "policy",

@@ -83,10 +83,10 @@ Sanitization is implemented as a structlog processor — in one place (SSoT, DRY
 | Layer | How to log | Who logs |
 |-------|-----------|----------|
 | Incoming HTTP | Middleware (automatically) | RequestLoggingMiddleware |
-| Outgoing HTTP | Base HTTP client (automatically) | Single client — see skill `http` (~/.claude/skills/http/reference.md) |
+| Outgoing HTTP | Base HTTP client (automatically) | Single client — see skill `http` (../http/reference.md) |
 | DB operations | Base Repository class (automatically) | BaseRepository |
 | Business logic | Explicitly in Application Services | Developer |
-| Errors | Centralized handler (automatically) | Exception handler — see skill `error-handling` (~/.claude/skills/error-handling/reference.md) |
+| Errors | Centralized handler (automatically) | Exception handler — see skill `error-handling` (../error-handling/reference.md) |
 
 **Prohibition (DRY)**: do not duplicate logging that is already performed automatically (middleware, base client, handler).
 

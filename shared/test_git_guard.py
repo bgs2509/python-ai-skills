@@ -26,7 +26,7 @@ def checkout(tmp_path):
     return root
 
 
-def run_guard(command, cwd, **payload_fields):
+def run_guard(command, cwd, *, stdin=None, **payload_fields):
     payload = {
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
@@ -37,7 +37,7 @@ def run_guard(command, cwd, **payload_fields):
     return subprocess.run(
         [sys.executable, "-I", str(GUARD)],
         cwd=cwd,
-        input=json.dumps(payload),
+        input=json.dumps(payload) if stdin is None else stdin,
         capture_output=True,
         text=True,
         timeout=10,
@@ -66,6 +66,8 @@ def run_guard(command, cwd, **payload_fields):
         ),
         ("SKIP=ruff pre-commit run", "SKIP"),
         ("git push origin refs/heads/main", "project-sync"),
+        ("git push -u origin HEAD", "project-sync"),
+        ("git push origin main", "project-sync"),
         ("git push --receive-pack -h", "project-sync"),
         ("git push -- -h", "project-sync"),
         ("git status; /usr/bin/git -C . push origin main", "project-sync"),
@@ -186,9 +188,19 @@ def test_codex_branch_override_applies_in_the_repository_selected_by_git_c(check
     "payload_fields",
     [
         {"tool_name": "Read"},
+        {"tool_name": "EnterWorktree", "tool_input": {"name": "unnamed"}},
         {"hook_event_name": "PostToolUse"},
         {"tool_input": {"command": None}},
     ],
 )
 def test_codex_ignores_unrelated_events_and_absent_commands(payload_fields, checkout):
     assert run_guard("git push", checkout, **payload_fields).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "stdin", ["", "not json", "[]", "42", "{}", '{"tool_name": "Bash"}']
+)
+def test_codex_ignores_malformed_or_incomplete_payloads(stdin, checkout):
+    result = run_guard(None, checkout, stdin=stdin)
+    assert result.returncode == 0
+    assert not result.stdout and not result.stderr

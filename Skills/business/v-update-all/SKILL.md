@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 You are an orchestrator for the ML_CAREER_2026 vacancy pipeline. This skill updates all vacancies of both tracked profiles in one run.
 
@@ -28,9 +28,9 @@ Reuse existing artifacts and confirmations. Deduplicate confirmed sent evidence 
 ## 4. Leaf step contract
 Display every [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) reported by discovery, intake or update in the original chat before writing the affected vacancy or composing a reply for it. Group repeat findings about the same match across steps and retain the evidence in the final report. A confirmed match across distinct roles allows the authorized action after the alert is displayed. An unresolved identity or placement holds the affected action.
 
-Before each affected action, verify the leaf's [vacancy action check](../../../claude-home/codex-qwen.md#confirm-a-vacancy-action). Preserve ambiguous items without write authority.
+Before each affected action, verify the leaf's [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action). Preserve ambiguous items without write authority.
 
-The selected executor owns the full batch, including role identity, conflicts, consent, status and writes. Run each leaf in that executor. The [vacancy operation procedure](../../../claude-home/codex-qwen.md#vacancy-operations) allows a narrow read-only contribution when the user explicitly opts in. A leaf must return its validated paths, changed masters, unresolved findings and deferred checks to the batch. Keep derived builds and any commit in the batch.
+The selected executor owns the full batch, including role identity, conflicts, consent, status and writes. Run each leaf in that executor. The [vacancy operation procedure](../../../shared/codex-qwen.md#vacancy-operations) allows a narrow read-only contribution when the user explicitly opts in. A leaf must return its validated paths, changed masters, unresolved findings and deferred checks to the batch. Keep derived builds and any commit in the batch.
 
 ## 5. Rebuild and verify, strictly in order
 

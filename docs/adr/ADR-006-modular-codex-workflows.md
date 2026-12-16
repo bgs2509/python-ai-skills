@@ -24,7 +24,7 @@ Each recurring procedure has one skill with defined inputs, outputs and invocati
 
 ### Model and reasoning selection
 
-Each skill declares the work it requires. The [model registry](../../claude-home/model-registry.json) is the sole location for concrete model bindings, supported reasoning efforts, tool capabilities and fallback order. Resolve these per operation, including shared skills called from multiple workflows.
+Each skill declares the work it requires. The [model registry](../../shared/model-registry.json) is the sole location for concrete model bindings, supported reasoning efforts, tool capabilities and fallback order. Resolve these per operation, including shared skills called from multiple workflows.
 
 - Use strong reasoning for code comprehension, architecture, planning and conflicting evidence.
 - Use a fast model with low effort for bounded implementation against an approved plan. Escalate ambiguous work, failed checks requiring diagnosis and deviations from the plan.

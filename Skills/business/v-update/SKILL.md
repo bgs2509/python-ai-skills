@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 ## Scope
 Session is in ML_CAREER_2026 and the input is new evidence about an **existing** vacancy. A new role is never processed here: route it to `v-intake`.
@@ -19,7 +19,7 @@ Session is in ML_CAREER_2026 and the input is new evidence about an **existing**
 3. When evidence introduces or changes a recruiter, employer or company represented by the recruiter, apply [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) before writing. Retain the alert in the caller handoff.
 4. Ambiguous match → stop before any write and ask.
 
-Before applying confirmed changes, use the [vacancy action check](../../../claude-home/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
+Before applying confirmed changes, use the [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
 
 ## Source precedence
 - Never invent precedence. Defer to `AGENTS.md` → «Приоритет источников при расхождении сведений о вакансии».

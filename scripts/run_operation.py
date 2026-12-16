@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,6 +43,8 @@ from resolve_route import (
 )
 
 MAX_ATTEMPTS = 3
+UNAVAILABLE_EXIT = 75
+PENDING_PENALTY_PREFIX = ".pending-"
 MAX_PAYLOAD = 16 * 1024 * 1024
 COORDINATES = ("provider", "runner", "profile", "model", "effort")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -117,7 +120,7 @@ def coverage(authority: dict, operation: str) -> list[str]:
     return [] if fully_proven else paths
 
 
-def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict]]:
+def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict], int]:
     contents = io.read_file(registry)
     policy = Policy(read_object(contents, "registry"), io.sha256(contents))
     require(
@@ -170,7 +173,7 @@ def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict]]:
         for candidate in candidates
         if candidate["selection"]["binding"] in adapters
     ]
-    return decision, approved
+    return decision, approved, policy.penalty_seconds
 
 
 def vacancy_effect_scope(skill_source: Path, route: dict) -> str | None:
@@ -214,6 +217,81 @@ def private_vacancy_directory(path: Path) -> None:
                     break
         finally:
             os.close(current)
+
+
+def penalty_expiry(path: Path, identity: dict) -> float:
+    try:
+        io.private_directory(path.parent.parent)
+        io.private_directory(path.parent)
+        receipt = read_object(io.read_file(path), "model penalty")
+    except FileNotFoundError:
+        return 0
+    require(
+        all(
+            type(receipt.get(key)) is type(value) and receipt[key] == value
+            for key, value in identity.items()
+        ),
+        "Invalid model penalty identity",
+    )
+    return positive(receipt.get("until"), "model penalty expiry", sys.maxsize)
+
+
+def active_penalty_expiry(
+    path: Path, identity: dict, check_budget: Callable[[], None]
+) -> float:
+    expiry = 0.0
+    directory = path.parent
+    try:
+        io.private_directory(directory.parent)
+        io.private_directory(directory)
+        with io.directory(directory) as parent, os.scandir(parent) as entries:
+            for entry in entries:
+                check_budget()
+                if entry.name.startswith(PENDING_PENALTY_PREFIX):
+                    expiry = max(
+                        expiry, penalty_expiry(directory / entry.name, identity)
+                    )
+    except FileNotFoundError:
+        pass
+    # A pending record can move to the published name during the scan.
+    return max(expiry, penalty_expiry(path, identity))
+
+
+def prepare_penalty_directory(directory: Path) -> None:
+    for folder in (directory.parent, directory):
+        folder.mkdir(mode=0o700, exist_ok=True)
+        io.private_directory(folder)
+
+
+def sync_penalty_parents(directory: Path) -> None:
+    for folder in (directory.parent, directory.parent.parent):
+        with io.directory(folder) as fd:
+            os.fsync(fd)
+
+
+def stage_penalty(path: Path, identity: dict, expiry: float) -> None:
+    prepare_penalty_directory(path.parent)
+    require(not penalty_expiry(path, identity), "Pending model penalty already exists")
+    io.save_state(path, identity | {"until": expiry})
+    sync_penalty_parents(path.parent)
+
+
+def save_penalty(path: Path, pending: Path, identity: dict, expiry: float) -> None:
+    directory = path.parent
+    prepare_penalty_directory(directory)
+    with io.directory(directory) as lock:
+        lock_writer(lock)
+        staged = penalty_expiry(pending, identity)
+        require(not staged or staged == expiry, "Pending model penalty expiry changed")
+        if expiry > max(penalty_expiry(path, identity), time.time()):
+            if staged:
+                os.replace(pending, path)
+            else:
+                io.save_state(path, identity | {"until": expiry})
+        elif staged:
+            pending.unlink()
+        os.fsync(lock)
+    sync_penalty_parents(directory)
 
 
 class Operation:
@@ -273,10 +351,16 @@ class Operation:
             authority.get("required_checks"), "verification checks"
         )
         require(self.checks, "Independent checks must be declared")
-        self.route, self.candidates = admissions(registry, authority)
+        self.route, self.candidates, self.penalty_seconds = admissions(
+            registry, authority
+        )
+        self.simulation = authority.get("simulation", False)
+        require(type(self.simulation) is bool, "Invalid simulation authorization")
+        self.penalty_root = state_root / ".model-penalties"
         effect_scope = vacancy_effect_scope(source[0], self.route)
-        self.private_delivery = effect_scope in {"read-only", "draft-only"}
-        if self.private_delivery:
+        self.private_delivery = False
+        if effect_scope == "read-only" or effect_scope == "draft-only":
+            self.private_delivery = True
             self.check_vacancy_delivery(effect_scope, state_root)
         require(
             set(self.route["scope"]["paths"]) == set(paths),
@@ -396,11 +480,9 @@ class Operation:
             approval.get("destination") == destination,
             "Adapter destination lacks caller authority",
         )
-        simulation = self.authority.get("simulation", False)
-        require(type(simulation) is bool, "Invalid simulation authorization")
         require(
             destination == "local"
-            or simulation
+            or self.simulation
             and self.route["data"] == ["synthetic"],
             "Remote provider capability is unavailable in the offline adapter",
         )
@@ -442,6 +524,31 @@ class Operation:
             "revisions": {key: self.authority[key] for key in REVISIONS},
         }
 
+    def penalty_identity(self, selection: dict) -> dict:
+        return {
+            "provider": selection["provider"],
+            "model": selection["model"],
+            "simulation": self.simulation,
+        }
+
+    def penalty_path(self, identity: dict) -> Path:
+        return self.penalty_root / io.sha256(io.encode(identity)) / "until.json"
+
+    def pending_penalty_path(self, path: Path, number: int) -> Path:
+        return path.with_name(f"{PENDING_PENALTY_PREFIX}{self.ref}-{number}.json")
+
+    def record_pending_penalty(self, attempt: dict) -> None:
+        if "pending_penalty_until" in attempt:
+            identity = self.penalty_identity(attempt["requested"])
+            expiry = positive(
+                attempt["pending_penalty_until"], "pending penalty expiry", sys.maxsize
+            )
+            path = self.penalty_path(identity)
+            pending = self.pending_penalty_path(path, attempt["attempt"])
+            save_penalty(path, pending, identity, expiry)
+            del attempt["pending_penalty_until"]
+            self.save()
+
     def run(self, task_path: Path) -> dict:
         task = io.read_file(task_path, self.input_limit)
         require(
@@ -452,6 +559,7 @@ class Operation:
             return self.reconcile()
         if self.state["attempts"]:
             last = self.state["attempts"][-1]
+            self.record_pending_penalty(last)
             require(
                 last["outcome"] not in {"launching", "started", "effect_unknown"},
                 "Previous executor or effect is uncertain",
@@ -477,6 +585,7 @@ class Operation:
             for item in self.state["attempts"]
             if "reviewer_family" in item
         }
+        cooldown_skipped = False
         for candidate in self.candidates:
             selection = candidate["selection"]
             family = reviewer_family(self.route["operation"], selection)
@@ -488,7 +597,15 @@ class Operation:
             ):
                 break
             self.budget()
-            self.attempt(task.decode(), inputs, candidate)
+            identity = self.penalty_identity(selection)
+            expiry = active_penalty_expiry(
+                self.penalty_path(identity), identity, self.budget
+            )
+            if expiry > time.time():
+                cooldown_skipped = True
+                continue
+            self.attempt(task.decode(), inputs, candidate, cooldown_skipped)
+            cooldown_skipped = False
             if family is not None:
                 reviewer_families.add(family)
             if self.state.get("checkpoint") == "prepared":
@@ -498,11 +615,14 @@ class Operation:
                 or self.state["attempts"][-1]["outcome"] not in RETRYABLE
             ):
                 break
-        return self.report(
-            "hold", "No valid result within the authorized attempts and deadline"
-        )
+        reason = "No valid result within the authorized attempts and deadline"
+        if cooldown_skipped:
+            reason += ". An authorized model was skipped during its cooldown"
+        return self.report("hold", reason)
 
-    def attempt(self, task: str, inputs: list[bytes], candidate: dict):
+    def attempt(
+        self, task: str, inputs: list[bytes], candidate: dict, cooldown_skipped: bool
+    ):
         selection = candidate["selection"]
         number = len(self.state["attempts"]) + 1
         attempt = {
@@ -512,13 +632,15 @@ class Operation:
             "requested": {key: selection[key] for key in COORDINATES},
             "destination": candidate["data_destination"],
             "executed_destination": "local",
-            "simulation": self.authority.get("simulation", False),
+            "simulation": self.simulation,
             "outcome": "starting",
         }
         family = reviewer_family(self.route["operation"], selection)
         if family is not None:
             attempt["reviewer_family"] = family
-        if self.state["attempts"]:
+        if cooldown_skipped:
+            attempt["switch_reason"] = "cooldown"
+        elif self.state["attempts"]:
             attempt["switch_reason"] = self.state["attempts"][-1]["outcome"]
         self.state["attempts"].append(attempt)
         self.save()
@@ -560,13 +682,21 @@ class Operation:
             attempt.update(outcome="launch_failed", started=False, reason=str(error))
             self.save()
             return
+        seconds = round(time.monotonic() - start, 3)
+        if code == UNAVAILABLE_EXIT:
+            identity = self.penalty_identity(selection)
+            pending = self.pending_penalty_path(self.penalty_path(identity), number)
+            expiry = time.time() + self.penalty_seconds
+            stage_penalty(pending, identity, expiry)
+            attempt["pending_penalty_until"] = expiry
         attempt.update(
-            seconds=round(time.monotonic() - start, 3),
+            seconds=seconds,
             model_finished=code == 0,
             executor_stopped=True,
         )
         self.receipt(folder, attempt, packet, code)
         self.save()
+        self.record_pending_penalty(attempt)
 
     def packet(self, task: str, selection: dict, number: int) -> dict:
         return {
@@ -605,7 +735,7 @@ class Operation:
             attempt["outcome"] = (
                 code
                 if isinstance(code, str)
-                else ("unavailable" if code == 75 else "error")
+                else ("unavailable" if code == UNAVAILABLE_EXIT else "error")
             )
             return
         attempt["outcome"] = "check_failed"

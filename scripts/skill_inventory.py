@@ -17,7 +17,23 @@ INSTRUCTION_SOURCES = (INSTRUCTIONS, LEGACY_INSTRUCTIONS)
 AUDITED_MANIFEST = Path("scripts/skill_inventory_a47f2cb.txt")
 # A move requires one removal and one addition. Keep reviewed release changes here.
 ADDED: set[tuple[str, str]] = set()
-REMOVED: set[tuple[str, str]] = set()
+REMOVED: set[tuple[str, str]] = {
+    ("docworkflow", "Skills/development-workflows/docworkflow/SKILL.md"),
+    ("grace-ask", "Skills/grace/grace-ask/SKILL.md"),
+    ("grace-cli", "Skills/grace/grace-cli/SKILL.md"),
+    ("grace-execute", "Skills/grace/grace-execute/SKILL.md"),
+    ("grace-explainer", "Skills/grace/grace-explainer/SKILL.md"),
+    ("grace-fix", "Skills/grace/grace-fix/SKILL.md"),
+    ("grace-init", "Skills/grace/grace-init/SKILL.md"),
+    ("grace-multiagent-execute", "Skills/grace/grace-multiagent-execute/SKILL.md"),
+    ("grace-plan", "Skills/grace/grace-plan/SKILL.md"),
+    ("grace-refactor", "Skills/grace/grace-refactor/SKILL.md"),
+    ("grace-refresh", "Skills/grace/grace-refresh/SKILL.md"),
+    ("grace-reviewer", "Skills/grace/grace-reviewer/SKILL.md"),
+    ("grace-setup-subagents", "Skills/grace/grace-setup-subagents/SKILL.md"),
+    ("grace-status", "Skills/grace/grace-status/SKILL.md"),
+    ("grace-verification", "Skills/grace/grace-verification/SKILL.md"),
+}
 
 
 def inventory(paths: list[str], *, historical: bool = False) -> list[tuple[str, str]]:

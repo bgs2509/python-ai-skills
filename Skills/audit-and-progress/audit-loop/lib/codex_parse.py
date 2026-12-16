@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -210,11 +211,51 @@ def accept(answer: Path, report: Path, expected: dict) -> dict:
     return {"ok": True, "summary": data["summary"], "count": len(data["findings"])}
 
 
+def prompt_version(preview: bool) -> int:
+    prompt = Path(__file__).resolve().parents[1] / "reference/codex-prompt.md"
+    versions = re.findall(
+        r"^<!-- audit-loop-prompt-version: ([1-9][0-9]*) -->$",
+        prompt.read_text(encoding="utf-8"),
+        re.M,
+    )
+    if len(versions) != 1:
+        raise ValueError("The installed audit prompt must declare exactly one version")
+    version = int(versions[0])
+
+    state = Path(ARTIFACTS) / "state.json"
+    if not preview and state.exists():
+        saved = parse(state.read_text(encoding="utf-8")).get("prompt_version")
+        if type(saved) is not int or saved != version:
+            raise ValueError(
+                f"Cycle prompt version {saved!r} differs from installed version {version}"
+            )
+
+    config = Path(ARTIFACTS) / "config.toml"
+    if config.exists():
+        prompt_config = tomllib.loads(config.read_text(encoding="utf-8")).get(
+            "prompt", {}
+        )
+        if not isinstance(prompt_config, dict):
+            raise ValueError("Project prompt version assertion must be in a TOML table")
+        saved = prompt_config.get("codex_prompt_version", version)
+        if type(saved) is not int or saved != version:
+            raise ValueError(
+                f"Project prompt version {saved!r} differs from installed version {version}"
+            )
+    return version
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
         "snapshot", help="Print the Git revision and tree for the prompt"
+    )
+    version = commands.add_parser(
+        "prompt-version", help="Check the installed prompt version"
+    )
+    version.add_argument(
+        "--preview", action="store_true", help="Ignore ordinary cycle state"
     )
     result = commands.add_parser(
         "accept", help="Validate a final answer and write the round report"
@@ -228,6 +269,8 @@ def main() -> int:
     try:
         if args.command == "snapshot":
             output = snapshot()
+        elif args.command == "prompt-version":
+            output = prompt_version(args.preview)
         else:
             expected = {
                 key: getattr(args, key) for key in ("round", "revision", "tree")

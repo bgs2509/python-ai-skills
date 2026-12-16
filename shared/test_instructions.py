@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 
+from shared.glossary_check import load_glossary
+
 ROOT = Path(__file__).resolve().parents[1]
 GLOBAL = ROOT / "shared/AGENTS.md"
 PROJECT = ROOT / "AGENTS.md"
 REFERENCE = ROOT / "shared/instructions-reference.md"
-LEGACY_MAIN = ROOT / "claude-home/CLAUDE.md"
-LEGACY_REFERENCE = ROOT / "claude-home/CLAUDE-APPENDIX.md"
+WORKTREE_POLICY = ROOT / "shared/worktree-lifecycle.md"
 GLOBAL_MARKER = "<!-- shared-instructions: portable-v1 -->"
 PROJECT_MARKER = "<!-- python-ai-skills: project-v1 -->"
 FINAL_MARKER = "<!-- python-ai-skills: final-rule-v1 -->"
@@ -61,9 +62,7 @@ def test_missing_marker_fails_the_probe(target: str, marker: str, message: str) 
         verify_instruction_markers(global_text, project_text)
 
 
-@pytest.mark.parametrize(
-    "source", [GLOBAL, PROJECT, REFERENCE, LEGACY_MAIN, LEGACY_REFERENCE]
-)
+@pytest.mark.parametrize("source", [GLOBAL, PROJECT, REFERENCE])
 def test_local_policy_links_resolve(source: Path) -> None:
     source = source.resolve()
     for link in LINK.findall(source.read_text(encoding="utf-8")):
@@ -82,16 +81,24 @@ def test_local_policy_links_resolve(source: Path) -> None:
             assert anchor in anchors, f"{source}: {link}"
 
 
-@pytest.mark.parametrize(
-    ("source", "pointer"),
-    [
-        (LEGACY_MAIN, "../shared/AGENTS.md#dev-project-workflow-dev-projects-only"),
-        (LEGACY_MAIN, "../shared/AGENTS.md#questions-and-numbers"),
-        (LEGACY_REFERENCE, "../shared/instructions-reference.md"),
-    ],
-)
-def test_legacy_entry_points_keep_policy_reachable(source: Path, pointer: str) -> None:
-    assert pointer in LINK.findall(source.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("source", [GLOBAL, REFERENCE])
+def test_shared_instructions_link_to_the_portable_worktree_policy(source: Path) -> None:
+    targets = {
+        source.parent / link.partition("#")[0]
+        for link in LINK.findall(source.read_text(encoding="utf-8"))
+    }
+    assert WORKTREE_POLICY in {target.resolve() for target in targets}
+
+
+def test_project_glossary_uses_the_portable_policy() -> None:
+    global_text = GLOBAL.read_text(encoding="utf-8")
+    reference = REFERENCE.read_text(encoding="utf-8")
+    assert global_text.count("`## Glossary`") == 1
+    assert reference.count("[portable glossary procedure]") == 1
+    glossary = load_glossary(ROOT)
+    assert glossary is not None and not glossary.pointed and glossary.groups
+    assert len(glossary.lines) <= 200
+    assert len("\n".join(glossary.lines)) <= 8000
 
 
 def test_workflow_routes_from_the_shared_policy() -> None:
@@ -110,6 +117,24 @@ def test_workflow_routes_from_the_shared_policy() -> None:
         global_text + project_text,
         flags=re.I,
     )
+
+
+def test_interactive_selection_does_not_require_a_specific_client() -> None:
+    text = (ROOT / "Skills/git-and-sync/git-commit/SKILL.md").read_text()
+    selection = text.split("### Interactive classification", 1)[1].split(
+        "## Phase 3", 1
+    )[0]
+    assert "AskUserQuestion" not in selection
+    assert "plain text" in selection and "explicit selection" in selection
+    assert "leave unselected paths untouched" in selection
+
+
+def test_existing_customer_project_can_use_its_own_sources() -> None:
+    text = (ROOT / "Skills/business/customer-tz/SKILL.md").read_text()
+    sources = text.split("## Round 0.5:", 1)[1].split("## Round 1:", 1)[0]
+    assert "Git history" in sources and "project documentation" in sources
+    assert "XML is optional" in sources
+    assert not re.search(r"\.xml\b|\bMODULE_(?:CONTRACT|MAP)\b", text)
 
 
 def test_local_commit_authority_preserves_effect_boundaries() -> None:

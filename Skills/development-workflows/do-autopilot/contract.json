@@ -55,7 +55,7 @@
     },
     {
       "kind": "policy",
-      "target": "../../../claude-home/CLAUDE.md"
+      "target": "../../../shared/AGENTS.md"
     },
     {
       "kind": "policy",
@@ -63,7 +63,7 @@
     },
     {
       "kind": "policy",
-      "target": "../../../claude-home/worktree-lifecycle.md"
+      "target": "../../../shared/worktree-lifecycle.md"
     },
     {
       "kind": "policy",

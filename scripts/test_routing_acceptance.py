@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "resolve_route.py"
 READY = ROOT / "scripts" / "select_ready_work.py"
 SCHEDULERS = [("do-autopilot", 1), ("do-multiagent", 3)]
-REGISTRY = Path("claude-home/model-registry.json")
+REGISTRY = Path("shared/model-registry.json")
 CONFIG = ROOT / ".pre-commit-config.yaml"
 LEGACY_ENTRIES = (
     "git-branch",

@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,9 @@ mode = task.get("mode")
 binding = packet["selection"]["binding"]
 print("READY", file=sys.stderr, flush=True)
 if mode == "retry" and packet["attempt"] == 1:
+    sys.exit(75)
+if mode == "unavailable":
+    time.sleep(task.get("pause", 0))
     sys.exit(75)
 if mode == "quiet" or mode == "timeout":
     time.sleep(task["pause"])
@@ -99,13 +103,15 @@ def saved(path, value):
 
 
 class Operation:
-    def __init__(self, path, registry, *, task=None, choices=None, **options):
+    def __init__(
+        self, path, registry, *, task=None, choices=None, state_dir=None, **options
+    ):
         self.root = path
         self.registry = registry
         self.workspace = path / "workspace"
         self.workspace.mkdir()
-        self.state_dir = path / "operations"
-        self.state_dir.mkdir(mode=0o700)
+        self.state_dir = state_dir or path / "operations"
+        self.state_dir.mkdir(mode=0o700, exist_ok=True)
         self.task = saved(path / "task.json", task or {})
         self.authority = path / "authority.json"
         provider = path / "provider.py"
@@ -243,6 +249,358 @@ def test_r21_safe_retry_and_independent_acceptance(safe_tmp_path, registry_file)
     assert op.state()["accepted"] is True
     assert json.loads(op.run().stdout)["status"] == "accepted"
     assert len(op.state()["attempts"]) == 2
+
+
+def shared_operation(root, registry, name, mode=None, **options):
+    folder = root / name
+    folder.mkdir()
+    choices = {"arguments": [f"--mode={mode}"]} if mode else {}
+    return Operation(
+        folder,
+        registry,
+        state_dir=root / "operations",
+        operation_ref=name,
+        choices=choices | options.pop("choices", {}),
+        **options,
+    )
+
+
+def test_a15_concurrent_model_penalties_expire_independently(
+    safe_tmp_path, registry_file
+):
+    root = safe_tmp_path
+    unavailable = {"mode": "unavailable"}
+    fast = shared_operation(root, registry_file, "fast-fails", "fast", task=unavailable)
+    balanced = shared_operation(
+        root, registry_file, "balanced-fails", "balanced", task=unavailable
+    )
+    before = time.time()
+    rendezvous = root / "penalty-writers"
+    rendezvous.mkdir()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [
+            pool.submit(
+                run_injected,
+                op,
+                f"""import time
+from pathlib import Path
+original = runner.os.replace
+markers = Path({str(rendezvous)!r})
+def replace(source, target):
+    if target.name == "until.json":
+        (markers / target.parent.name).touch()
+        deadline = time.monotonic() + 3
+        while len(list(markers.iterdir())) < 2:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Both model penalty writes must reach publication")
+            time.sleep(0.01)
+    return original(source, target)
+runner.os.replace = replace""",
+            )
+            for op in (fast, balanced)
+        ]
+        for result in results:
+            completed = result.result(timeout=10)
+            assert completed.returncode == 1, (completed.stderr, completed.stdout)
+            report = json.loads(completed.stdout)
+            assert [row["outcome"] for row in report["attempts"]] == ["unavailable"]
+
+    records = list((fast.state_dir / ".model-penalties").glob("*/until.json"))
+    assert len(records) == 2
+    for path in records:
+        assert (
+            before + 3600
+            <= json.loads(path.read_bytes())["until"]
+            <= time.time() + 3600
+        )
+
+    fast_retry = shared_operation(
+        root,
+        registry_file,
+        "fast-retry",
+        "fast",
+        choices={"arguments": ["--mode=fast", "--effort=medium"]},
+    )
+    balanced_retry = shared_operation(root, registry_file, "balanced-retry", "balanced")
+    for operation in (fast_retry, balanced_retry):
+        report = json.loads(operation.run().stdout)
+        assert report["status"] == "hold"
+        assert "cooldown" in report["reason"]
+        assert report["attempts"] == []
+        assert report["remaining_attempts"] == 3
+
+    fast_record = next(
+        path
+        for path in records
+        if json.loads(path.read_bytes())["model"] == fast.spec["selection"]["model"]
+    )
+    record = json.loads(fast_record.read_bytes())
+    saved(fast_record, record | {"until": time.time() - 1})
+    assert json.loads(fast_retry.run().stdout)["status"] == "delivered"
+    assert json.loads(balanced_retry.run().stdout)["attempts"] == []
+    balanced_record = next(path for path in records if path != fast_record)
+    record = json.loads(balanced_record.read_bytes())
+    saved(balanced_record, record | {"until": time.time() - 1})
+    assert json.loads(balanced_retry.run().stdout)["status"] == "delivered"
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_penalty_update_recovers_without_relaunching_failed_model(
+    safe_tmp_path, registry_file, interrupt
+):
+    op = shared_operation(
+        safe_tmp_path, registry_file, "recover", task={"mode": "retry"}
+    )
+    fail = (
+        "os._exit(91)"
+        if interrupt
+        else 'raise OSError(errno.EIO, "penalty write failed")'
+    )
+    result = run_injected(
+        op,
+        f"""original = runner.os.replace
+def replace(source, target):
+    if target.name == "until.json":
+        {fail}
+    return original(source, target)
+runner.os.replace = replace""",
+    )
+    assert result.returncode == (91 if interrupt else 2), result.stdout
+    assert [row["outcome"] for row in op.state()["attempts"]] == ["unavailable"]
+    assert not (op.workspace / "answer.json").exists()
+    pending = op.state()["attempts"][0]["pending_penalty_until"]
+    assert not list((op.state_dir / ".model-penalties").glob("*/until.json"))
+
+    retry = shared_operation(safe_tmp_path, registry_file, "cooled", "fast")
+    report = json.loads(retry.run().stdout)
+    assert report["status"] == "hold"
+    assert "cooldown" in report["reason"]
+    assert report["attempts"] == []
+    assert report["remaining_attempts"] == 3
+    assert not (retry.workspace / "answer.json").exists()
+
+    unrelated = shared_operation(safe_tmp_path, registry_file, "unrelated", "balanced")
+    assert json.loads(unrelated.run().stdout)["status"] == "delivered"
+
+    assert json.loads(op.run().stdout)["status"] == "delivered"
+    (record,) = (op.state_dir / ".model-penalties").glob("*/until.json")
+    assert json.loads(record.read_bytes())["until"] == pending
+    assert not list(record.parent.glob(".pending-*"))
+    assert [row["outcome"] for row in op.state()["attempts"]] == [
+        "unavailable",
+        "delivered",
+    ]
+    assert json.loads(retry.run().stdout)["attempts"] == []
+
+
+def test_cooldown_survives_rename_between_listing_and_read(
+    safe_tmp_path, registry_file
+):
+    op = shared_operation(
+        safe_tmp_path,
+        registry_file,
+        "rename-source",
+        "fast",
+        task={"mode": "unavailable"},
+    )
+    failed = run_injected(
+        op,
+        """original = runner.os.replace
+def replace(source, target):
+    if target.name == "until.json":
+        raise OSError(errno.EIO, "penalty write failed")
+    return original(source, target)
+runner.os.replace = replace""",
+    )
+    assert failed.returncode == 2, failed.stdout
+    expiry = op.state()["attempts"][0]["pending_penalty_until"]
+    retry = shared_operation(safe_tmp_path, registry_file, "rename-reader", "fast")
+    observed = run_injected(
+        retry,
+        """original = runner.penalty_expiry
+def read(path, identity):
+    if path.name.startswith(".pending-"):
+        os.replace(path, path.with_name("until.json"))
+    return original(path, identity)
+runner.penalty_expiry = read""",
+    )
+    assert observed.returncode == 1, (observed.stderr, observed.stdout)
+    assert json.loads(observed.stdout)["attempts"] == []
+    (record,) = (op.state_dir / ".model-penalties").glob("*/until.json")
+    assert json.loads(record.read_bytes())["until"] == expiry
+
+
+def test_initial_penalty_write_failure_leaves_attempt_uncertain(
+    safe_tmp_path, registry_file
+):
+    op = shared_operation(
+        safe_tmp_path, registry_file, "stage-fails", task={"mode": "retry"}
+    )
+    failed = run_injected(
+        op,
+        """original = runner.os.replace
+def replace(source, target):
+    if target.name.startswith(".pending-"):
+        raise OSError(errno.EIO, "pending penalty write failed")
+    return original(source, target)
+runner.os.replace = replace""",
+    )
+    assert failed.returncode == 2, failed.stdout
+    assert [row["outcome"] for row in json.loads(failed.stdout)["attempts"]] == [
+        "started"
+    ]
+    assert [row["outcome"] for row in op.state()["attempts"]] == ["started"]
+    result = op.run()
+    assert result.returncode == 2, result.stdout
+    assert "uncertain" in json.loads(result.stdout)["reason"]
+    assert len(op.state()["attempts"]) == 1
+    assert not (op.workspace / "answer.json").exists()
+
+
+def test_penalty_identity_separates_provider_and_simulation(
+    safe_tmp_path, registry_file
+):
+    root = safe_tmp_path
+    unavailable = {"mode": "unavailable"}
+    cloud = shared_operation(
+        root, registry_file, "cloud-model", "fast", task=unavailable
+    )
+    assert [row["outcome"] for row in json.loads(cloud.run().stdout)["attempts"]] == [
+        "unavailable"
+    ]
+
+    local = local_session() | {
+        "model": cloud.spec["selection"]["model"],
+        "supported_efforts": ["medium"],
+    }
+    choices = {"session": local}
+    simulated = shared_operation(
+        root,
+        registry_file,
+        "local-simulation",
+        "default",
+        choices=choices,
+        task=unavailable,
+    )
+    assert [
+        row["outcome"] for row in json.loads(simulated.run().stdout)["attempts"]
+    ] == ["unavailable"]
+    retry = shared_operation(
+        root, registry_file, "local-simulation-retry", "default", choices=choices
+    )
+    assert json.loads(retry.run().stdout)["attempts"] == []
+    actual = shared_operation(
+        root,
+        registry_file,
+        "local-actual",
+        "default",
+        choices=choices,
+        simulation=False,
+    )
+    assert json.loads(actual.run().stdout)["status"] == "delivered"
+
+
+def test_penalty_skips_only_to_an_already_approved_reserve(
+    safe_tmp_path, registry_file
+):
+    root = safe_tmp_path
+    unavailable = {"mode": "unavailable"}
+    op = shared_operation(root, registry_file, "initial", "fast", task=unavailable)
+    assert [row["outcome"] for row in json.loads(op.run().stdout)["attempts"]] == [
+        "unavailable"
+    ]
+    successor = shared_operation(root, registry_file, "automatic", attempt_limit=1)
+    report = json.loads(successor.run().stdout)
+    assert report["status"] == "delivered"
+    assert [row["binding"] for row in report["attempts"]] == ["bounded"]
+    assert report["remaining_attempts"] == 0
+
+
+@pytest.mark.parametrize("seconds", [True, 0, 10**100])
+def test_penalty_policy_cli_rejects_invalid_duration(registry_file, seconds):
+    test_routing_acceptance.mutate(
+        registry_file,
+        lambda registry: registry.update(
+            offline_operation={"penalty_seconds": seconds}
+        ),
+    )
+    result = test_routing_acceptance.cli(registry_file, "validate")
+    assert result.returncode == 2, result.stdout
+    assert "penalty_seconds" in result.stderr
+
+
+def test_previous_registry_keeps_default_cooldown(safe_tmp_path, registry_file):
+    test_routing_acceptance.mutate(
+        registry_file, lambda registry: registry.pop("offline_operation", None)
+    )
+    result = test_routing_acceptance.cli(registry_file, "validate")
+    assert result.returncode == 0, result.stderr
+    op = shared_operation(
+        safe_tmp_path,
+        registry_file,
+        "prior-policy",
+        "fast",
+        task={"mode": "unavailable"},
+    )
+    started = time.time()
+    report = json.loads(op.run().stdout)
+    assert [row["outcome"] for row in report["attempts"]] == ["unavailable"]
+    (record,) = (op.state_dir / ".model-penalties").glob("*/until.json")
+    assert (
+        started + 3600 <= json.loads(record.read_bytes())["until"] <= time.time() + 3600
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("provider", "spark-qwen"), ("model", "different"), ("simulation", 1)],
+)
+def test_invalid_penalty_identity_blocks_all_launches(
+    safe_tmp_path, registry_file, field, value
+):
+    op = shared_operation(
+        safe_tmp_path,
+        registry_file,
+        "failed-model",
+        "fast",
+        task={"mode": "unavailable"},
+    )
+    assert [row["outcome"] for row in json.loads(op.run().stdout)["attempts"]] == [
+        "unavailable"
+    ]
+    (record,) = (op.state_dir / ".model-penalties").glob("*/until.json")
+    saved(record, json.loads(record.read_bytes()) | {field: value})
+    successor = shared_operation(safe_tmp_path, registry_file, "invalid-state")
+    report = json.loads(successor.run().stdout)
+    assert report["status"] == "hold"
+    assert "penalty identity" in report["reason"]
+    assert report["attempts"] == []
+
+
+def test_penalty_state_symlink_blocks_launch(safe_tmp_path, registry_file):
+    op = shared_operation(safe_tmp_path, registry_file, "unsafe-state", "fast")
+    outside = safe_tmp_path / "outside"
+    outside.mkdir(mode=0o700)
+    (op.state_dir / ".model-penalties").symlink_to(outside, target_is_directory=True)
+    report = json.loads(op.run().stdout)
+    assert report["status"] == "hold"
+    assert report["attempts"] == []
+    assert list(outside.iterdir()) == []
+
+
+def test_timeout_does_not_penalize_model(safe_tmp_path, registry_file):
+    op = shared_operation(
+        safe_tmp_path,
+        registry_file,
+        "timed-out",
+        "fast",
+        task={"mode": "timeout", "pause": 3},
+    )
+    op.spec["adapters"]["fast"]["timeout_seconds"] = 0.3
+    report = json.loads(op.run().stdout)
+    assert [row["outcome"] for row in report["attempts"]] == ["timeout"]
+    retry = shared_operation(safe_tmp_path, registry_file, "after-timeout", "fast")
+    assert json.loads(retry.run().stdout)["status"] == "delivered"
 
 
 def test_r14_strict_cloud_ingress_cannot_launch(safe_tmp_path, registry_file):

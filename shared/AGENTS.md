@@ -111,7 +111,7 @@ for that project.
 - All configured pre-commit hooks must run. Keep the project's lint and scanning gates enabled.
   Fix a failing check before committing. Flags such as `--no-verify` and environment overrides
   that skip checks require explicit user authorization for that commit.
-- Follow the [shared worktree lifecycle](../claude-home/worktree-lifecycle.md) for registration,
+- Follow the [shared worktree lifecycle](worktree-lifecycle.md) for registration,
   assignment, integration, recovery, inventory handoff, and cleanup. Creation or assignment grants
   no integration, branch deletion, or cleanup authority.
 
@@ -146,16 +146,16 @@ model work use Codex within the scoped permission and data limits.
   documentation, explicit user input, or observed tools. Label unverified claims as hypotheses.
 - Use the skill whose actual trigger fits. Respect its contract and ownership of transitions.
   For top-level `v-*` and `git-*` skills, follow the
-  [shared skill execution modes](../claude-home/codex-qwen.md#skill-execution-modes).
+  [shared skill execution modes](codex-qwen.md#skill-execution-modes).
 - Use connected tools for integrations where appropriate and available. Use a separate reasoning
   tool only when requested by the user or the applicable skill. Verify library APIs
   with Context7 or an equivalent documentation source during design and when execution
   encounters a new library, version, method, or library error. Reuse verified APIs from the
   current approved plan.
 - For independent collection of public evidence, follow the
-  [public web lookup procedure](../claude-home/codex-qwen.md#public-web-lookup) when its
+  [public web lookup procedure](codex-qwen.md#public-web-lookup) when its
   permissions and capabilities apply. Verify important claims against opened sources.
-- Resolve model and effort per operation using the [model registry](../claude-home/model-registry.json)
+- Resolve model and effort per operation using the [model registry](model-registry.json)
   and applicable scoped procedure. Observe actual execution identity for independent reviews.
 - Use the [explanation guidance](instructions-reference.md#explanations) and the project's
   `## Glossary` for established terminology. Keep durable project guidance in its owning

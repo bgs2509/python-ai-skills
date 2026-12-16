@@ -77,10 +77,10 @@ scanning provide different protections. Verify which boundaries the current clie
 
 ## Routing and Evidence
 
-Use the [read-only route preview](../claude-home/codex-qwen.md#read-only-route-preview)
+Use the [read-only route preview](codex-qwen.md#read-only-route-preview)
 when the skill's contract calls for it. Scope any authorized delegation by inputs,
 working paths, effects, and expected evidence. Select verification separately from planning,
 and exclude the actual planner across aliases and fallbacks when review must be independent.
 The coordinating agent verifies the current artifacts and tool results before accepting
-a claim from another agent. Follow the [shared worktree procedure](../claude-home/worktree-lifecycle.md)
+a claim from another agent. Follow the [shared worktree procedure](worktree-lifecycle.md)
 when assignments use linked checkouts.

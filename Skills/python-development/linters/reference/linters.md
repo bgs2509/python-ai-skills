@@ -83,7 +83,7 @@ bandit -r src/ -ll        # Check (low + medium + high)
 
 ## Vulture — Dead Code
 
-Makes the deletion test of `~/.claude/skills/code-quality/principles.md` mechanical: a commit that leaves an
+Makes the deletion test of `../../code-quality/principles.md` mechanical: a commit that leaves an
 unused function, class, method, attribute or variable is refused.
 
 Vulture scores unused functions, classes, methods, attributes and variables at 60% confidence

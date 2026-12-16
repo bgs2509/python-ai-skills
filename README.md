@@ -9,7 +9,7 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 ## Features
 
-- **15 Python development and documentation skills** covering the development lifecycle:
+- **14 Python development and documentation skills** covering the development lifecycle:
   - Code quality (`code-quality`) — 17 principles: DRY, KISS, YAGNI, SOLID, SRP, LoD, Fail Fast
   - Security (`security`) — OWASP Top 10 checklist, input validation, secrets management
   - Testing (`testing`) — test selection, pytest, acceptance evidence and project coverage policy
@@ -21,7 +21,6 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
   - Architecture (`architecture`) — DDD, Hexagonal, monolith vs microservices
   - Logging (`logging`) — structlog, JSON, Correlation ID, 11 Log-Driven Design principles
   - Linters (`linters`) — Ruff, Mypy, Bandit, pre-commit hooks, CI pipeline
-  - Documentation workflow (`docworkflow`) — TASK -> REQ -> PLAN -> ADR -> CHANGELOG -> REPORT -> COMMIT
   - ADR generator (`adr`) — Architecture Decision Records with context, alternatives, consequences
   - Completion report (`report`) — post-implementation summary with review and test results
   - Project init (`python-init`) — interactive new project scaffolding
@@ -126,9 +125,10 @@ directories remain available after rollback.
 
 Repository contributors need `pre-commit` and `gitleaks` for the configured
 Git hooks and PyYAML for native frontmatter validation. Run `make check-skills` to validate the [procedure contracts](docs/skill-contracts.md).
-The historical Claude settings and Git template bootstrap are exercised by
-`scripts/test_install_claude_symlinks.py` in disposable profiles. Codex and Pi
-skills use the installer above.
+The [retirement and recovery record](docs/reports/20261216-codex-retirement-report.md)
+lists the reviewed distribution changes and historical consumers. Check discovery
+in a fresh home and profile. Codex may discover external skills outside its own
+profile. Isolate competing instructions before allowing writes.
 
 ### Portable project generation
 

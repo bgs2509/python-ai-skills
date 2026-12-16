@@ -13,4 +13,4 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 
 Collect each supplied candidate with its provenance. Return a hold if the list is missing. Apply the [Inline procedure: decision analysis](../best-research/SKILL.md) to the entire set, including any supplied emphasis. Preserve original options and label additions.
 
-Use the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers) to sort by estimated user preference. Record close estimates as close. Present the ordered analysis with the [Inline procedure: recommendation presentation](../best-recommend/SKILL.md), then return it to the caller. A selected preference does not authorize implementation.
+Use the [governing preference policy](../../../shared/AGENTS.md#questions-and-numbers) to sort by estimated user preference. Record close estimates as close. Present the ordered analysis with the [Inline procedure: recommendation presentation](../best-recommend/SKILL.md), then return it to the caller. A selected preference does not authorize implementation.

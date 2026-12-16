@@ -14,7 +14,7 @@ from typing import Any
 
 Json = dict[str, Any]
 DEFAULT_REGISTRY = (
-    Path(__file__).resolve().parents[1] / "claude-home/model-registry.json"
+    Path(__file__).resolve().parents[1] / "shared/model-registry.json"
 )
 ROLE_OPTIONS = {"planning": "planner", "implementation": "coder", "review": "reviewer"}
 WORKFLOW_MODES = {"default", "fast", "balanced", "local", "glm"}
@@ -31,6 +31,9 @@ PREVIEW_OPERATIONS = {
 VACANCY_OPERATIONS = {"extraction", "retrieval", "analysis"}
 RETRIEVAL_GAPS = {"stale-result", "contradictory-sources", "throttled-index"}
 DATA_CLASSES = {"public-query", "synthetic", "private"}
+DEFAULT_PENALTY_SECONDS = 3600
+# Keep room for the wall clock in a float expiry with whole-second precision.
+MAX_PENALTY_SECONDS = 2 ** (sys.float_info.mant_dig - 1)
 
 
 def require(condition: object, reason: str) -> None:
@@ -106,6 +109,21 @@ class Policy:
     @property
     def rules(self) -> Json:
         return record(self.registry.get("routing_preview"), "routing_preview")
+
+    @property
+    def penalty_seconds(self) -> int:
+        rules = record(
+            self.registry.get(
+                "offline_operation", {"penalty_seconds": DEFAULT_PENALTY_SECONDS}
+            ),
+            "offline operation policy",
+        )
+        seconds = rules.get("penalty_seconds")
+        if type(seconds) is not int or not 0 < seconds <= MAX_PENALTY_SECONDS:
+            raise ValueError(
+                "Offline operation penalty_seconds must be a positive integer in range"
+            )
+        return seconds
 
     @property
     def migration(self) -> Json:
@@ -394,6 +412,7 @@ def validate_policy(policy: Policy) -> None:
         policy.rules.get("dispatch") is False,
         "The preview policy must be inactive for dispatch",
     )
+    _ = policy.penalty_seconds
     names(policy.rules.get("entrypoints"), "preview entrypoints")
     legacy = record(policy.rules.get("legacy_entrypoints"), "legacy entrypoints")
     for entrypoint, operations in legacy.items():

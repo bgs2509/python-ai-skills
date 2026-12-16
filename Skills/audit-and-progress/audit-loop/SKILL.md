@@ -1,278 +1,151 @@
 ---
 name: audit-loop
 description: >
-  5-round cross-review loop: codex audits claude's fixes, claude analyzes
-  codex report, detects stagnation, auto-applies decisions at confidence ≥70%,
-  asks via /best-questions when <70%, produces a detailed final report.
-  TRIGGER: user invokes /audit-loop in a dev-workflow project after a
-  series of bugfixes and wants a cross-review by codex.
-  SKIP: not a dev-workflow project, life-project, codex CLI missing.
+  Coordinate bounded rounds of independent, read-only review and authorized fixes in a
+  development repository. Validate each final answer against its exact round and Git
+  snapshot, detect repeated findings, hold at approval gates, and report open work.
+  Use when the user requests an iterative audit after a series of fixes. Skip life
+  projects and requests for a single deterministic audit.
 argument-hint: "[--max-rounds=5] [--start-round=N] [--finish] [--abort] [--resume] [--dry-run]"
 ---
 
-# /audit-loop — Codex × Claude Cross-Review Loop
+# Coordinate an iterative audit
 
-Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+Read the [procedure contract](contract.json), the
+[development and approval policy](../../../shared/AGENTS.md#dev-project-workflow-dev-projects-only)
+and the [code principles](../../python-development/code-quality/principles.md).
+Resolve the skill's symbolic link before following relative links. Run commands from the
+audited Git checkout root with the skill directory supplied as an absolute path.
+This procedure applies to dev projects with executable verification. A separate independent
+reviewer inspects the pinned source. The controller owns acceptance, fixes and user decisions.
 
-> Apply **only** to dev-projects governed by `do-feature` (presence of `docs/superpowers/`, `docs/development-plan.xml`). Refuse with a clear error in life-projects and plain repos.
+## Start and recover
 
-## What it does
+1. Read the project instructions. Confirm authorized paths, effects, project verification
+   commands and actual reviewer capabilities. Identify whether the project requires
+   pre-commit even if its configuration or installed hook is missing. When assigning a
+   linked worktree, follow the [shared worktree lifecycle](../../../shared/worktree-lifecycle.md).
+2. Load `docs/audit-loop/config.toml` when present, with omitted values supplied by the
+   [configuration defaults](config.toml.template). Set `AUDIT_PARSER` to the absolute path
+   of the [round output parser](lib/codex_parse.py). Before creating a lock, starting
+   checks or changing round state for a review, verify the installed prompt version.
 
-One skill = up to 5 audit rounds. Each round:
-1. **Codex** audits the whole repo read-only — finds issues remaining after Claude's fixes, including repeated ones.
-2. **Claude** (this agent) reads the report, applies fixes via GRACE skills, updates docs, auto-applies at confidence ≥70%, batches questions via a single `/best-questions` session at <70%.
-3. Stagnation detector compares rounds by `(module_id, category, kind)`.
-4. On round 5 — final report + auto-applied review section + Beads-issue creation prompt for any open findings.
-
-## Atomicity & rollback (transaction model)
-
-Each round is a transaction.
-
-### Round start
-```bash
-git tag "audit-loop/R${N}/start" HEAD
-echo "$(date -Iseconds)" > docs/audit-loop/.round-${N}.startedat
-```
-
-### Round abort / failure / user `--abort`
-The skill prints rollback instructions and stops. **Never** auto-rollback without explicit user consent.
-```
-✗ Round ${N} aborted. To rollback uncommitted/partial fixes:
-   git reset --hard audit-loop/R${N}/start
-   git tag -d audit-loop/R${N}/start    # only if discarding the round
-To resume the round in place: /audit-loop --resume
-```
-
-**Lock cleanup is mandatory on every exit path.** Before printing the abort message and returning control, the skill MUST call `python3 ~/.claude/skills/audit-loop/lib/lock.py release`. Exit paths that release the lock:
-1. Normal cycle finish (after round 5 / `--finish`)
-2. `--abort` flag
-3. Round-completion-gate failure
-4. Codex parse failure / non-zero exit
-5. Round timeout hard-pause (Step 7b)
-6. Kill-switch (`stop` / `pause` / `abort` mid-step)
-7. Pre-flight failure **after** `lock.py acquire` succeeded
-
-If the skill crashes before release runs, [lib/lock.py](lib/lock.py) auto-overwrites the stale lock on the next acquire (PID liveness check via `os.kill(pid, 0)`) — so a missed release is recoverable, not fatal.
-
-### Round commit policy
-- Each AUTO-applied finding produces **one commit** with conventional commits + MODULE_ID scope:
-  - Code change: `fix(<MODULE_ID>): <kind> — auto-applied conf=<NN>% [audit-loop R${N}]`
-  - Doc-only change: `docs(<MODULE_ID>): <kind> — auto-applied [audit-loop R${N}]`
-  - Refactor: `refactor(<MODULE_ID>): <kind> — auto-applied [audit-loop R${N}]`
-- Each ASKED finding (after user choice in batch QA) → one commit with the same template, suffixed `[audit-loop R${N} qa]`.
-- Each ADR creation → `docs(adr): ADR-NNN — <topic> [audit-loop R${N}]`.
-- Round close (after gate passes) → `chore(audit-loop): R${N} closed — <C>c/<M>m/<Min>min, <fixed> fixed`.
-- Cycle close → `chore(audit-loop): cycle <YYYYMMDD> — N rounds, X critical closed, Y open`.
-- Never `git push` automatically (policy-level rule).
-
-## Idempotency & resume
-
-`/audit-loop` invocation logic:
-
-1. If `docs/audit-loop/state.json` does NOT exist → start fresh, `current_round=1`.
-2. If `state.json` exists and last round completed (gate passed, round-close commit present) → start `current_round = last_n + 1` (or finish if last_n == max_rounds).
-3. If `state.json` exists and last round NOT completed → **prompt user**:
+   ```bash
+   AUDIT_VERSION_ARGS=(prompt-version)
+   if [[ "${AUDIT_PREVIEW:-0}" == 1 ]]; then
+     AUDIT_VERSION_ARGS+=(--preview)
+   fi
+   AUDIT_PROMPT_VERSION=$(python3 "$AUDIT_PARSER" "${AUDIT_VERSION_ARGS[@]}") || exit 2
    ```
-   Found incomplete round ${N} from <ISO timestamp>.
-   Options:
-     [r] resume in place — continue findings-loop from where we stopped
-     [s] restart round  — git reset --hard audit-loop/R${N}/start, redo round
-     [a] abort cycle    — keep state, exit; rollback manually if needed
+
+   Set `AUDIT_PREVIEW=1` only for `--dry-run`. The guard reads the version from the
+   shipped [review template](reference/codex-prompt.md). A project config can assert that
+   version, and active state must match it. Preserve mismatched config, state and reports.
+   Recheck after acquiring the lock before starting checks or changing state. On a
+   fresh cycle, record the returned version as `prompt_version`. Authorize a separate
+   new cycle before archiving an older one. Historical reports remain readable.
+3. Start the checkout lock in a dedicated local process with a retained
+   stdin and process handle. Wait for its `ok` line and verify the process stays live before
+   modifying state. A concurrent holder exits with status 2. Keep the handle open across
+   rounds, checks and approval waits.
+
+   ```bash
+   python3 "$AUDIT_SKILL_DIR/lib/lock.py" hold
    ```
-4. `--start-round=N` overrides detection (manual recovery only).
-5. `--abort` writes `state.aborted=true`, exits without rollback.
-6. `--resume` is shorthand for option `r` above. Before an accepted audit checkpoint,
-   resume Step 2 or Step 3 using the recorded attempt, exit status, revision and tree.
-   Revalidate an attempt only after confirming its zero exit and matching checkout.
-   If the process may still be active, establish termination before starting another attempt.
-   After an accepted checkpoint, verify the recorded report and already applied commits,
-   then resume the pending findings. Hold on unaccounted edits or missing evidence.
 
-State invariant: every `rounds[N]` entry has either `completed_at` (success) or `aborted_at` (skipped / manually closed).
+   The [lock helper](lib/lock.py) holds an exclusive kernel lock on `docs/audit-loop`.
+   Keep that directory in place while the lock is held. On every exit path, close the
+   existing handle's stdin, send a newline to that handle, or terminate that owned process.
+   Confirm exit. Process termination releases the lock, including after a crash. A lost
+   lock pauses state changes until the controller reconciles any interrupted effects.
+4. Read the [state schema](reference/state-schema.md). A new cycle starts at round 1. A
+   completed round needs both its passing gate and its close record before increasing the
+   round number. An incomplete round requires an explicit resume, restart or abort decision.
+   `--start-round=N` selects a round only for authorized manual recovery. A reset or deletion
+   of a start tag requires separate confirmation. Preserve the checkout on abort.
+5. On `--resume`, reconcile the exact prior attempt, actual status and Git snapshot. Wait
+   for any owned reviewer still active to terminate before starting a replacement. Before
+   the acceptance checkpoint, require a recorded successful exit and matching snapshot to
+   revalidate the existing capture. After that checkpoint verify the accepted report and
+   already applied commits or receipts, then resume at the next pending finding. Hold on
+   unexplained edits, unconfirmed effects or missing evidence.
 
-## Kill-switch / pause protocol
+Before recording an ordinary round's start or creating an authorized recovery tag, pass
+the [baseline gate](#step-1-baseline-checks). Use the revision in the new gate receipt as
+the round base. Record interruption or abort in state with the last confirmed checkpoint.
+On stop, pause, abort, timeout or failure, stop owned reviewer processes, preserve evidence and release the lock.
+Report recovery choices with the recorded base revision. Perform rollback only on explicit
+authorization. Show step starts, results and failures as they occur. During long steps,
+report a heartbeat at the configured interval with elapsed time and a brief sanitized status.
 
-Inside a long step (codex running, batch QA mid-question), if user types **stop** / **pause** / **abort**:
+## Round procedure
 
-1. Mark current step as interrupted in `state.json` (`rounds[N].interrupted_at`).
-2. If codex is still running → kill the background process (`kill <pid>` from the `Bash run_in_background` handle).
-3. Release lock: `python3 ~/.claude/skills/audit-loop/lib/lock.py release`.
-4. Print rollback instructions (see Round abort above).
-5. Do NOT auto-rollback. User decides via `--resume` / `--abort` / manual `git reset`.
+### Step 1. Baseline checks
 
-## MCP integration (targeted, not carpet bombing)
-
-### Context7 — extended triggers
-
-Call `mcp__context7__resolve-library-id` → `query-docs` (in this order) **mandatory** in each of 4 cases:
-
-1. **First contact** — third-party library first encountered in current cycle session
-2. **Version bump** — library version in `pyproject.toml` / `uv.lock` differs from when the touched code was written (check via `git log` of the manifest)
-3. **Library error** — finding contains exception/traceback referencing a third-party library
-4. **Auto-apply on library API** — confidence rubric requires Context7 evidence for the +20 factor
-
-**Skip** Context7 for: stdlib, pytest, project-internal modules, obvious bugs unrelated to library API.
-
-Persist Context7 documents **inline** in `round-N.md` under issue-id (traceability + DRY for next rounds).
-
-### Sequential-thinking — only two points
-
-Call `mcp__sequential-thinking__sequentialthinking` **only** at:
-
-1. **Stagnation handling** (round ≥2 with ≥50% repeated criticals): formal decomposition of "why fixes don't close the root". Structure: (a) what exactly repeats, (b) root-cause hypotheses, (c) why prior fix didn't work, (d) alternative approaches.
-2. **Final report (round 5)**, "Why errors didn't end" section — **only if** at least one stagnation episode happened in the cycle. Otherwise: "N/A, no stagnation".
-
-**Do not** use sequential-thinking for routine round-completion-gate, ordinary findings, or confidence calculation. The 5-factor rubric already provides structure.
-
-### Reasoning trace persistence
-
-Sequential-thinking output → `state.json.rounds[N].stagnation_reasoning` (next rounds read it to avoid re-thinking — DRY).
-
-## Progress reporting (mandatory at every step)
-
-### Step boundaries
-
-Before a step:    `▶ R{N}/5 · {step-name} · started`
-After a step:     `✓ R{N}/5 · {step-name} · {one-line summary} · {duration}s`
-On failure:       `✗ R{N}/5 · {step-name} · FAILED: {reason}`
-
-`step-name` ∈ {`pre-flight`, `pre-round-hooks`, `codex-audit`, `parse+stagnation`, `findings-loop`, `batch-qa`, `round-completion-gate`, `round-md`, `final-report`}.
-
-### Codex live-monitoring (mandatory)
-
-Codex may run 2–10 minutes. Run it via background + Monitor, NOT synchronously:
-
-1. Prepare the attempt in [Step 2](#step-2-run-codex) before launching the command in the
-   background. Retain the paths and the process handle in the controller.
-2. Open `Monitor` on the attempt's `codex.log`.
-3. Every ~15 seconds print heartbeat: `⏳ codex running · {elapsed}s · last: {truncated 80 chars}`.
-4. On exit, record the actual status. A zero exit permits validation of the final-answer
-   file in [Step 3](#step-3-codex-output-validation--parse).
-5. On nonzero exit, stop the round with a `✗` marker and point to the diagnostic log.
-
-### Findings table (after codex-audit)
-
-```
-Findings R{N} · {C}c / {M}m / {Min}min · stagnation: yes/no
-- [critical] M-PREPROC · src/foo.py:42 · missing-await · repeated=yes
-- [critical] M-VOICE   · src/bar.py:88 · race-condition · repeated=no
-- [medium]   M-PREPROC · src/foo.py:120 · duplicate-validation · repeated=no
-...
-```
-
-### Per-finding markers
-
-Auto-apply (confidence ≥70%):
-```
-→ R{N} · fnd-7 [critical M-PREPROC] · grace-fix · confidence 82% · AUTO
-✓ R{N} · fnd-7 · applied · commit abc1234
-```
-Batched-ask (confidence <70%): collect during findings-loop, ask all at once in `batch-qa` step.
-```
-? R{N} · fnd-12 [medium M-VOICE] · confidence 55% · queued for batch-qa
-```
-Defer / document:
-```
-↪ R{N} · fnd-9 · DEFERRED → ADR-NNN
-```
-
-### Round summary block (mandatory after gate)
-
-Template + rules: [round summary rules and template](reference/round-summary.md). Data is a projection of `state.json` — no duplication.
-
-### Final report announcement
-
-```
-═══ AUDIT-LOOP COMPLETE ═══
-rounds: 5 · total findings: {total}
-closed: {closed} · open: {open} · documented: {adr-count}
-GRACE skills used: grace-fix×N, grace-refactor×N, grace-refresh×N, /qa×N
-auto-applied (review needed): {count}
-📊 Full report: docs/reports/YYYYMMDD_audit-loop.md
-```
-
-### Output rules
-1. One marker — one line. No paragraphs.
-2. Don't duplicate `state.json` into chat. Markers are UX; `state.json` is SSoT.
-3. Don't go silent for >30 seconds. Heartbeat is mandatory in long steps.
-4. Failure visible immediately — `✗` marker before any abort.
-
-## Pre-flight (mandatory, abort otherwise)
+Use `AUDIT_DIR=docs/audit-loop` or `AUDIT_DIR=docs/audit-loop/dry-run` as appropriate.
+Set `AUDIT_CHECK_COMMAND` to a nonempty Bash array containing the actual project verification
+command and its arguments. Pre-commit is required by default, including when its files
+have gone missing. Set `AUDIT_PRE_COMMIT_REQUIRED=0` only after verifying that the project
+uses a different mandatory gate and that the array invokes it. Set `AUDIT_CHECK_PHASE=baseline`
+for preflight. The [check runner](lib/check_round.sh) detects an adopted `.pre-commit-config.yaml`
+and the configured executable Git pre-commit hook. Run `pre-commit run --all-files`
+for the configuration and `git hook run pre-commit` for the executable hook. When both
+are configured, the runner executes the all-files check first and the Git hook second.
+Each records its own status. The runner executes an identical project command once.
+An unavailable or failed required check holds the round. The runner also holds when
+Git's hook path is ambiguous or the path or executability changes during verification.
 
 ```bash
-test -d docs/superpowers || { echo "ERROR: not a dev-workflow project"; exit 1; }
-test -f docs/development-plan.xml || { echo "ERROR: missing development-plan.xml"; exit 1; }
-command -v codex >/dev/null || { echo "ERROR: codex CLI not installed"; exit 1; }
-# Pre-commit is a load-bearing gate — hard ERROR, not WARN.
-test -f .pre-commit-config.yaml -o -x .git/hooks/pre-commit || { echo "ERROR: pre-commit hooks missing — install before audit-loop"; exit 1; }
-for s in grace-fix grace-refactor grace-refresh best-questions code-quality adr; do
-  test -d ~/.claude/skills/$s || { echo "ERROR: missing skill $s"; exit 1; }
-done
-git diff --quiet HEAD || { echo "WARN: working tree dirty — commit or stash before audit-loop"; }
-mkdir -p docs/audit-loop docs/reports
-# Per-project config (optional override of defaults).
-test -f docs/audit-loop/config.toml || cp ~/.claude/skills/audit-loop/config.toml.template docs/audit-loop/config.toml
-# Concurrency lock — fails if another audit-loop holds the repo.
-python3 ~/.claude/skills/audit-loop/lib/lock.py acquire || exit 2
-```
-
-If pre-flight fails — DO NOT start the cycle. Tell the user the cause.
-
-**Config**: `docs/audit-loop/config.toml` (per-project) overrides defaults from [configuration defaults](config.toml.template). Thresholds (70/30 gate, 60% Context7-less ceiling, 50% stagnation, 60min/180min round timeouts, prompt_version) are read from there — do not hard-code in chat. Start a new cycle with the current prompt version. If an earlier cycle was interrupted before validation, retain its state and reports and hold at that checkpoint until a new audit with the current prompt is authorized.
-
-**Lock release**: on normal finish, `--abort`, `--finish`, or fatal error, call `python3 ~/.claude/skills/audit-loop/lib/lock.py release`. Stale locks (dead PID) auto-overwrite on next acquire.
-
-## State schema
-
-Full schema + invariants: [state schema and invariants](reference/state-schema.md). SSoT at `docs/audit-loop/state.json` (versioned in git). Key invariants: fingerprint = `sha1(module_id|category|kind)[:8]`; every round entry has `completed_at` XOR `aborted_at`; `prompt_version` frozen on R1, mismatch on R{N>1} → abort.
-
-## Per-round protocol
-
-### Step 1. Pre-round hooks
-
-Set `AUDIT_DIR` to `docs/audit-loop` for a normal run or `docs/audit-loop/dry-run` for
-`--dry-run`. Use the selected directory for all round evidence. The project configuration
-remains at `docs/audit-loop/config.toml` in both modes.
-
-```bash
-mkdir -p "$AUDIT_DIR" || exit 2
+if ! [[ $(declare -p AUDIT_CHECK_COMMAND 2>/dev/null) =~ ^declare\ -[a-z]*a[a-z]*\  ]] ||
+   [[ -z "${AUDIT_CHECK_COMMAND[0]-}" ]]; then
+  printf '%s\n' 'ERROR: set AUDIT_CHECK_COMMAND to a nonempty project check array' >&2
+  exit 2
+fi
+AUDIT_GATE_RECEIPT=$(bash "$AUDIT_SKILL_DIR/lib/check_round.sh" "$AUDIT_DIR" "$N" \
+  "${AUDIT_CHECK_PHASE:-baseline}" "${AUDIT_PRE_COMMIT_REQUIRED:-1}" \
+  "${AUDIT_CHECK_COMMAND[@]}") || exit 2
 AUDIT_REPORT="$AUDIT_DIR/round-${N}.json"
 AUDIT_PREVIOUS_REPORT="$AUDIT_DIR/round-$((N-1)).json"
-AUDIT_HOOKS="$AUDIT_DIR/round-${N}-hooks.txt"
-git status --short > "$AUDIT_DIR/round-${N}-gitstatus.txt"
-pre-commit run --all-files > "$AUDIT_HOOKS" 2>&1 || true
+AUDIT_HOOKS="$AUDIT_GATE_RECEIPT/checks.txt"
 ```
 
-If hooks fail — these are the **first issues** for the round, surfaced before content audit.
+The runner uses a new private directory on every invocation. It exposes the receipt
+only after successful commands and recording their output and status for the checked
+revision. Record the path and read its `statuses.tsv` alongside the output. A receipt
+from a previous invocation cannot advance the current gate. Keep private captures out
+of commits.
 
-### Step 2. Run codex
+### Step 2. Capture the review
 
-The skill pins its own Codex model so a change of the global `~/.codex/config.toml` default cannot silently alter audit behaviour. Model and effort come from the registry role `cross-auditor` (never restate them here):
+Apply the [shared independent-review policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
+and the [Inline procedure: review a change](../../python-development/code-quality/reference/review.md).
+Choose a reviewer using eligible coordinates from the [model registry](../../../shared/model-registry.json).
+Record actual identity and provenance for material planning and authorship of the reviewed
+changes. Exclude overlapping model families across aliases, retries and fallbacks. Hold if
+independence, required read-only tools or authorized locality cannot be verified. An audit
+request supplies no additional authority for source disclosure or network tools.
 
-```bash
-REG=~/.claude/model-registry.json
-SPEC=$(jq -c '.models[.roles["cross-auditor"].models[0]]' "$REG")
-[ "$(jq -r '.runner' <<<"$SPEC")" = codex ] || { echo "ERROR: cross-auditor models[0] is not a codex model"; exit 1; }
-CODEX_MODEL_ARGS=(-m "$(jq -r '.model_arg' <<<"$SPEC")" -c "model_reasoning_effort=$(jq -r '.effort' <<<"$SPEC")")
-```
-
-Run from the checkout root and set `AUDIT_PARSER` to the [round output parser](lib/codex_parse.py)
-from this skill. Keep the existing round deadline across attempts. Prepare a private directory for
-each launch and save its path and snapshot before starting the process. Retain the checkpoint
-in memory during a dry run.
+Prepare a private directory before each attempt. Compare the snapshot revision to the
+current baseline receipt before launching. If the revision changed, rerun the gate.
+Preserve the path, snapshot, reviewer identity, effective model and effort, and status in the checkpoint. Reuse the round's original hard deadline.
 
 ```bash
 SNAPSHOT=$(python3 "$AUDIT_PARSER" snapshot) || exit 2
 AUDIT_REVISION=$(jq -er '.revision' <<<"$SNAPSHOT") || exit 2
 AUDIT_TREE=$(jq -er '.tree' <<<"$SNAPSHOT") || exit 2
+IFS= read -r AUDIT_CHECK_REVISION < "$AUDIT_GATE_RECEIPT/revision" || exit 2
+if [[ "$AUDIT_REVISION" != "$AUDIT_CHECK_REVISION" ]]; then
+  printf '%s\n' 'ERROR: the snapshot does not match the baseline checks' >&2
+  exit 2
+fi
 AUDIT_ATTEMPT=$(mktemp -d "$AUDIT_DIR/.round-${N}-XXXXXX") || exit 2
 ```
 
-Populate `PROMPT` from the [review task template](reference/codex-prompt.md) using the round
-number, the actual revision and tree, the evidence paths from Step 1, and the applicable code
-principles. Execute the following
-command with the background and monitor procedure above. Use the same `AUDIT_ATTEMPT` path at
-validation time. Record the attempt paths and actual exit status in the round checkpoint.
+Populate `PROMPT` from the [review task template](reference/codex-prompt.md) with scoped
+project inputs and the snapshot. Use an authorized read-only transport that exposes the
+reviewer's final answer, diagnostics, owned process handle and actual exit status separately.
+For the Codex CLI transport, set `CODEX_MODEL_ARGS` from the verified route. Launch in a
+background process with those capabilities and monitor only sanitized diagnostics.
 
 ```bash
 codex exec -s read-only --cd "$PWD" "${CODEX_MODEL_ARGS[@]}" \
@@ -280,34 +153,33 @@ codex exec -s read-only --cd "$PWD" "${CODEX_MODEL_ARGS[@]}" \
   > "$AUDIT_ATTEMPT/codex.log" 2>&1
 ```
 
-### Step 3. Codex output validation + parse
+For any equivalent authorized transport, use these same capture paths and validation. Put the
+single complete review document in `final-answer.json`. A process that fails or whose status
+cannot be established stops the round even when there is a captured file.
 
-After a confirmed zero exit, validate the dedicated final-answer file. The parser verifies one
-complete document, the expected round, the launched Git revision and tree, and the counts and
-finding fields defined in the prompt. It also checks the current checkout against that snapshot.
-Tracked project files must match the commit. Findings must cite files in its Git tree.
-The workflow may update its artifacts under `docs/audit-loop` during inspection.
+### Step 3. Validate the final answer
+
+With a confirmed zero exit, validate the dedicated final-answer file. The parser verifies
+its schema, expected round, launched commit and tree, and current tracked checkout. Findings
+must cite files in the pinned Git tree. The controller writes round artifacts under
+`docs/audit-loop` and keeps private captures out of commits.
 
 ```bash
 python3 "$AUDIT_PARSER" accept "$AUDIT_ATTEMPT/final-answer.json" "$AUDIT_REPORT" \
   --round "$N" --revision "$AUDIT_REVISION" --tree "$AUDIT_TREE"
 ```
 
-A successful validation adds the usual fingerprints and atomically writes the round report.
-Record it as accepted evidence and use it in the stagnation and findings steps. On a missing,
-incomplete, malformed or stale answer, the parser exits with status `2` and preserves any
-existing report. Keep the diagnostics, attempt paths and failure reason. Hold the round with
-lock cleanup before resuming on new evidence. If the user requests a correction, allow one
-fresh attempt within the remaining round budget and retain its separate capture path. Reports
-from an old run can serve as historical evidence. This checkpoint requires the current attempt's
-final answer.
+Acceptance atomically writes the report with stable fingerprints. Record this checkpoint
+only after successful validation. A missing, incomplete, malformed or stale answer
+preserves the prior report and stops the round. Retain the diagnostic log, exit status and
+reason. Resume only on new evidence or one fresh correction attempt explicitly requested by
+the user within the remaining round budget. Use a new capture directory for that attempt.
 
-### Step 4. Stagnation detection
+### Step 4. Check for stagnation
 
-Set `AUDIT_STAGNATION` to the [stagnation check](lib/stagnation.py) from this skill.
-Set `STAGNATION_THRESHOLD` to the `stagnation_overlap` value from the project TOML
-configuration, using the [default](config.toml.template) when it is absent. Use the report
-accepted in Step 3 and the preceding report from the same directory, when available.
+Set `AUDIT_STAGNATION` to the [stagnation check](lib/stagnation.py) and
+`STAGNATION_THRESHOLD` from the project configuration or defaults. Compare the accepted
+report against the previous accepted report from the same directory.
 
 ```bash
 if (( N > 1 )); then
@@ -317,163 +189,86 @@ else
 fi
 ```
 
-The JSON result includes `stagnation`, `repeated` and `prev_critical`, with
-`repeated_fingerprints` when a previous report is available. For a normal run, persist
-`stagnation` into `state.json.rounds[N].stagnation_with_prev`. For a dry run, use the
-result and the accepted report to print the findings table. Round 1 has no preceding report.
+Report counts by severity and repeated findings. In ordinary mode, persist
+`stagnation_with_prev`. When true, record the repeated findings, root-cause hypotheses,
+evidence explaining why earlier fixes did not close them, and possible alternatives in
+`stagnation_reasoning`. Ask the user whether to continue, finish or abort before proceeding.
+Record the decision. Include the evidence in the final report.
 
-### Step 5. Findings-loop (Claude processes each finding)
+### Step 5. Verify, triage and address findings
 
-The findings loop uses the [context budget check](lib/budget.py).
+Process critical, medium and minor findings in that order. Examine the actual cited
+location, reproduce defects where applicable, and name each concrete impact and next check.
+Use the [one-change workflow](../../development-workflows/do-feature/SKILL.md) for task-level
+selection, workflow gates and independent acceptance of individual fixes. Use the
+[Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution)
+for the current change and required receipts. Open questions and unsupported claims stay open
+until verified. A finding is evidence for choosing work. Authority to change code follows
+the project's workflow and the user's scope.
 
-Use the [Inline procedure: review a change](../../python-development/code-quality/reference/review.md) to check the scope, evidence and impact before accepting a finding. The [smoke-test fixture](test/fixture/README.md) is a synthetic example.
+1. Before scoring a finding, use the [per-fingerprint budget](lib/budget.py) against the
+   cycle state. Set `FINGERPRINT` to the accepted finding's fingerprint and
+   `FINGERPRINT_LIMIT` to the configured per-fingerprint round limit.
 
-For each finding, in order critical → medium → minor:
-
-1. **Read referenced file** via Read tool at `file:line`.
-2. **Pick GRACE skill** by category:
-   - `category=bug` → `grace-fix`
-   - `category=principle` or refactor needed → `grace-refactor`
-   - `category=contract` → edit MODULE_CONTRACT + `grace-refresh`
-   - `category=test` → `superpowers:test-driven-development`
-   - multiple independent fixes → `superpowers:dispatching-parallel-agents`
-3. **Verify via Context7** for library decisions (per triggers above). No Context7 evidence → confidence ceiling 60%.
-4. **Compute confidence** (5 factors × 20%):
-   ```
-   confidence = 0
-   + 20 if context7_evidence else 0
-   + 20 if no_quality_principle_violated else 0
-   + 20 if precedent_in_project else 0
-   + 20 if grace_graph_unaffected_or_refreshed else 0
-   + 20 if reversible (single file/function, no migration) else 0
-   - 10 per disputed factor
-   - category_penalty (from prior anti-abuse)
-   ```
-   Minimum 3 factors with **concrete refs** (file:line, doc URL, grace-graph node) — otherwise reject confidence and route to batch-qa.
-5. **Per-fingerprint budget gate** (before confidence check):
    ```bash
-   python3 ~/.claude/skills/audit-loop/lib/budget.py <fingerprint> <limit>
+   python3 "$AUDIT_SKILL_DIR/lib/budget.py" "$FINGERPRINT" "$FINGERPRINT_LIMIT"
    ```
-   If `over_budget=true` (fingerprint already appeared in ≥`max_rounds_per_fingerprint` prior rounds without closing) → **auto-defer**: skip grace-fix, append to `state.json.rounds[N].deferred` with `reason: "budget exhausted after N rounds"`, surface in final report's Beads-creation list. Marker: `↪ R{N} · fnd-X · BUDGET-EXHAUSTED → auto-defer`. Rationale: prevents infinite loops on truly hard issues; user decides via Beads triage.
 
-6. **Decision gate 70/30**:
-   - `confidence ≥ 70%` → apply, then **before commit** print diff preview:
-     ```
-     → R{N} · fnd-7 · AUTO conf=82% · diff preview:
-     <git diff --stat>
-     <git diff (≤40 lines, truncate with marker if larger)>
-     ```
-     Then commit per Round commit policy. Record in `auto_applied` with breakdown.
-   - `confidence < 70%` → **queue for batch-qa** (see Step 6). Do not apply yet.
-7. **Post-fix actualization** (preventive, mandatory after **any** applied fix — irrespective of category):
-   - Bounded diff: `git diff --name-only HEAD~1 HEAD` (just this fix's commit, not all round commits)
-   - If any touched file contains `START_MODULE_CONTRACT` or affects MODULE_MAP exports → run `grace-refresh` immediately
-   - If a test file (`tests/**`) or log marker (`logger.info("[Module][...]")`) was touched → run `grace-refresh --verify`
-   - If MODULE_CONTRACT header changed (added/removed exports, modified DEPENDS) → also run `grace lint` to confirm `docs/knowledge-graph.xml` consistent
-   - All calls **before** moving to the next finding
-8. **Anti-abuse**:
-   - If an auto-applied issue from R{N-1} repeats in R{N} → that category gets penalty -20 for the rest of the cycle (persisted in `category_penalties`).
-   - If confidence ≥70% lacks 3+ evidenced factors → reject, route to batch-qa.
+   If over budget, defer the finding and record its appearances and next check.
+   Include it in final triage.
+2. Score up to 20 points each for verified guidance on the library API (or evidence the API
+   is unaffected), the code principles, project precedent, verified interfaces and
+   architecture documentation, and reversibility. Subtract 10 points per disputed factor
+   and apply the signed category adjustment recorded in state. For applicable library
+   decisions confirm current
+   documentation on first contact, version change, library error, or when relying on
+   the API for an auto-apply recommendation. Keep its references in the round report.
+   Apply the configured ceiling for applicable library changes without that evidence.
+   Require at least three supported factors with concrete references.
+3. At or above the configured confidence threshold, recommend auto-apply only where the
+   scope and the governing risk and evidence matrix actually authorize it. Present a
+   bounded change preview before a commit. Queue lower-confidence and unapproved actions,
+   and batch decisions when possible. Obtain actual user approval for every interactive
+   gate and scope change. No confidence score grants gate approval.
+4. Run the required targeted and project checks for each authorized fix. Update affected
+   project-owned interfaces, architecture and verification documentation and run their
+   configured consumers. Verify the changed paths and revision before advancing.
+   Record the evidence, review verdict and commit or verification receipt. A fix with a
+   missing or conditional independent verdict remains open until the required new checks
+   and review pass. When a prior auto-applied finding repeats, record a 20-point penalty
+   for its category for the rest of the cycle.
 
-### Step 6. Batch-qa (single /best-questions session per round)
+Before each attempt or finding, check elapsed time against the configured soft and hard
+limits. Report the soft warning. At the hard limit, stop the owned process, checkpoint
+the interruption and release the lock. Resume only under the recovery rules.
 
-After findings-loop completes, if `asked` queue is non-empty:
+### Step 6. Close the round
 
-1. Build a single `/best-questions` invocation with all queued findings as questions.
-2. Each question presents: finding summary, options ranked by confidence, evidence refs.
-3. User answers all in one session — no per-finding interruption avalanche.
-4. For each answer, apply the chosen option, commit per policy, record in `state.json.rounds[N].asked`.
-5. Run post-fix actualization (Step 5.6) for each applied fix.
+Write the [round Markdown report](reference/round-md-template.md) with rationale for every
+finding and the actual check outcomes. Run the [same gate](#step-1-baseline-checks)
+again with `AUDIT_CHECK_PHASE=close` after the round's changes. Record the new receipt
+for the revision being closed, including the adopted pre-commit result. A failed gate,
+uncovered requirement or missing required independent review holds advancement. Verify documentation updates when
+required by project rules. Record `completed_at` after the gate passes. Keep a verified
+close record with the current revision, including the round-close commit when authorized.
+Use the [round summary](reference/round-summary.md) to report progress before the next round.
 
-### Step 7. Stagnation handling
+## Finish, abort or preview
 
-If `stagnation_with_prev=true`:
+- At the configured maximum or `--finish`, write the [final report](reference/final-report.md)
+  with current verification, unresolved findings, stagnation and applied change receipts.
+  If closing early, state any pending checks. Report the local path and release the lock.
+  Follow repository policy for local commits. Each applied finding may be committed
+  atomically within scope. The [reversal helper](lib/revert_finding.py) prints a proposed
+  revert plan from historical state. Request opt-in before opening Beads issues for
+  remaining findings. A request to audit does not authorize push.
+- `--abort` records the abort and exits after owned process and lock cleanup. Recover or
+  roll back only with the separately approved operation.
+- `--dry-run` performs baseline checks, review capture, validation and stagnation in
+  `docs/audit-loop/dry-run`. Use the same checkout lock while those checks are active.
+  Use read-only baseline checks or run checks with file effects in an authorized isolated
+  checkout. Record checks that cannot run within preview authority. Write no ordinary cycle
+  state, fixes, tags, commits or tracker changes. Report the resulting preview path.
 
-1. Print list of repeated findings with rounds-of-appearance.
-2. Invoke `mcp__sequential-thinking__sequentialthinking` for root-cause decomposition (see MCP section).
-3. Persist reasoning into `state.json.rounds[N].stagnation_reasoning`.
-4. **Advise** (no auto-call): "Stagnation detected — recommend extending batch-qa with: «fix root cause vs document in ADR» for these issues".
-5. User chooses next-round behaviour (continue, finish, abort).
-
-### Step 7b. Round timeout policy
-
-Track `started_at` per round. Before each finding-loop iteration check elapsed wall-clock against `config.toml.timeouts`:
-
-- elapsed > `round_soft_warn_seconds` (default 3600s / 60min) → print `⚠ R{N} elapsed {M}min — consider /audit-loop --pause` and continue.
-- elapsed > `round_hard_pause_seconds` (default 10800s / 180min) → auto-pause: mark `interrupted_at`, save state, release lock, print rollback instructions, exit. User resumes via `/audit-loop --resume`.
-
-Rationale: prevents runaway rounds when codex+grace-fix loops on a hard finding without progress.
-
-### Step 8. Round completion gate
-
-Round considered complete **only when ALL** pass:
-- `pre-commit run --all-files` — exit 0
-- `grace-refresh` — exit 0 (or skip if module boundaries untouched)
-- `grace-refresh --verify` — exit 0 (or skip)
-- `git diff --name-only audit-loop/R${N}/start..HEAD` intersects `docs/` if module boundaries / tests / log markers touched
-- `docs/audit-loop/round-${N}.md` exists with rationales for all decisions
-- `state.json.rounds[N].completed_at` set
-- Round-close commit present (`chore(audit-loop): R${N} closed — ...`)
-
-If any condition fails — round NOT complete; tell user what to fix. DO NOT advance to next round.
-
-### Step 9. Round-N markdown report
-
-Write `docs/audit-loop/round-${N}.md` per template in [round Markdown template](reference/round-md-template.md). Sections: Codex summary, Auto-applied, Asked, Deferred, Hooks state, Context7 docs cited.
-
-## Round 5 — final report
-
-Write `docs/reports/YYYYMMDD_audit-loop.md` per template in [final report template](reference/final-report.md). Includes cycle metadata, per-round trend, cycle metrics, stagnation analysis, GRACE skills usage, auto-applied review list (with `revert_finding.py` instructions), opt-in Beads creation prompt, ADRs, recommendations.
-
-## Skill commands
-
-- `/audit-loop` — start new cycle (R1) or resume current (per Idempotency rules)
-- `/audit-loop --start-round=N` — manual recovery: force start at round N
-- `/audit-loop --resume` — explicit resume of an interrupted round
-- `/audit-loop --abort` — close cycle without rollback (sets `aborted=true`)
-- `/audit-loop --finish` — early completion at current round, generate final report
-- `/audit-loop --max-rounds=N` — override default 5 (use sparingly)
-- `/audit-loop --dry-run` — codex audit + parse + stagnation only; **no** grace-fix, **no** commits, **no** state mutation. Findings table is printed to chat; `round-${N}.json` written to `docs/audit-loop/dry-run/` instead of the real path. Useful for: first-time use on a repo, smoke-testing the skill, previewing what codex will flag before paying the fix cost.
-
-## Principles (gate, not aspiration)
-
-Blocking for any decision in the cycle: the principles in `~/.claude/skills/code-quality/principles.md`
-(the single source of truth — read it, do not restate it). KISS and YAGNI first; any violation of that
-file, including its excess-code check, is `critical`. A fix that adds code where deleting code would do
-violates it too.
-
-## Constraints
-
-- NOT applicable in life-projects (Health, Budget, Family, Hobby, Home, Study, Career)
-- Does NOT work without dev-workflow infrastructure
-- Does NOT auto-transition to other workflow skills (only GRACE worker skills inside a round)
-- Does NOT run `git push` (policy-level rule)
-- Auto-Beads-creation is **opt-in per cycle** via final-report prompt — never silent
-
-## After round 5 (or `--finish`)
-
-1. Save final report.
-2. Cycle-close commit: `chore(audit-loop): cycle <YYYYMMDD> — N rounds, X critical closed, Y open`.
-3. Release lock: `python3 ~/.claude/skills/audit-loop/lib/lock.py release`.
-4. Print final report path + cycle stats summary.
-5. Return control to user. DO NOT auto-start a new cycle.
-
-## Dry-run mode (`--dry-run`)
-
-Disables all side effects after Step 4. Exact behavior:
-
-| Step | Normal mode | Dry-run |
-|------|-------------|---------|
-| Pre-flight | runs, acquires lock | runs, **no lock** |
-| Pre-round hooks | runs | runs |
-| Codex audit | runs | runs |
-| Parse + stagnation | persists to `round-${N}.json` | persists to `dry-run/round-${N}.json` |
-| Findings-loop | grace-fix + commit per finding | **skipped** — only prints findings table |
-| Batch-qa | runs | **skipped** |
-| Round gate, round-md, state.json | written | **not written** |
-
-Exit message: `DRY-RUN complete · {C}c/{M}m/{Min}min · no changes made · see ${AUDIT_REPORT}`. Idempotent — repeated dry-runs overwrite the dry-run output without touching real state.
-
-## Smoke-test fixture
-
-`~/.claude/skills/audit-loop/test/fixture/` — minimal dev-workflow project for end-to-end validation without touching a real repo. See `test/fixture/README.md`.
+Use the [synthetic smoke-test fixture](test/fixture/README.md) for reproduction. The offline
+execution tests exercise the documented capture steps with a local reviewer stand-in.

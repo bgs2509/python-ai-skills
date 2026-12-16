@@ -3,7 +3,8 @@
 
 The renderer uses interval evidence directly. Historical start and hours
 subcommands require --history-root. They return candidate timestamps or an
-activity estimate from old transcripts.
+activity estimate from old transcripts. The Claude Code directory suffix
+and injected-message marker below only decode historical data.
 """
 
 from __future__ import annotations

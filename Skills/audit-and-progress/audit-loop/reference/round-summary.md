@@ -3,14 +3,14 @@
 Projection of `state.json` — no duplication.
 
 ```
-═══ R{N}/5 SUMMARY ═══
+═══ R{N}/{max_rounds} SUMMARY ═══
 Found this round: <total> (<C>c / <M>m / <Min>min)
   ↻ repeated from R{N-1}: <count> (<c>c / <m>m / <min>min)
   ✦ new: <count>
 
 Fixed this round: <count>
-  AUTO (≥70% confidence): <count> → commits <sha1>, <sha2>, ...
-  ASKED (<70%, batch /qa): <count> → user decisions logged in round-{N}.md
+  Authorized auto-apply: <count> → commits <sha1>, <sha2>, ...
+  User-approved: <count> → user decisions logged in round-{N}.md
 
 Deferred / documented: <count> → <ADR-NNN list>
 Still open: <count> (<list of issue-ids with module_id and kind>)
@@ -25,7 +25,7 @@ Cycle metrics:
   auto/asked/deferred ratio: <A%/B%/C%>
   top-3 stagnation modules: <M-X>, <M-Y>, <M-Z>
 
-Hooks: pre-commit <✓/✗> · grace-refresh <✓/✗> · grace lint <✓/✗>
+Checks: <result and receipt for each applicable gate>
 Time: <M>m<S>s · Next: R{N+1} (or /audit-loop --finish)
 
 📄 Full details: docs/audit-loop/round-{N}.md

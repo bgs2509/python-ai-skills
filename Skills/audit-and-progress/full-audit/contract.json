@@ -74,13 +74,21 @@
     {
       "kind": "data",
       "target": "lib/summarize.py"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
     }
   ],
   "legacy": [
     {
-      "package": "W10",
-      "reference": "GRACE diagnostics and AI audit stage",
-      "reason": "Retain project-capability branching until repository recognition and check receipts migrate."
+      "package": "W12",
+      "reference": "Application-owned GRACE checks and historical XML spec paths",
+      "reason": "Audit adopted application projects and their managed XML with existing checks; preserve historical check identifiers and reports."
     }
   ]
 }

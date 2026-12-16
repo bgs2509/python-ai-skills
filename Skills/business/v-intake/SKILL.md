@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 > Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy. The [historical skeletons](template.md) apply only as examples for identifying older records.
 > Output documents are in Russian (project language); this file is in English (repository rule).
@@ -87,7 +87,7 @@ For a new vacancy, follow «Проверка связей компании с У
 
 ### 4. Folder
 
-Before the first affected write, use the [vacancy action check](../../../claude-home/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
+Before the first affected write, use the [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
 
 **Choose exactly one destination per confirmed vacancy before any write.** One vacancy is one role and has one folder with one `00_master.md`, across both profiles.
 
@@ -170,7 +170,7 @@ Execution scope for the steps in this section. Direct intake executes all steps 
 
 ## Final token report
 
-End the user-facing result of every invocation with the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report), including duplicate alarms, fallback, and other stops.
+End the user-facing result of every invocation with the [shared token savings report](../../../shared/codex-qwen.md#token-savings-report), including duplicate alarms, fallback, and other stops.
 
 ## Extensions — only on request
 

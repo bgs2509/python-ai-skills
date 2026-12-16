@@ -12,30 +12,18 @@ check-skills:
 # full-audit and project-sync each run from their own directory for pytest.ini.
 # File filters in .pre-commit-config.yaml select the commit-time suites.
 test:
-	@python3 -m pytest claude-home/hooks/test_block_no_verify.py \
-	                   claude-home/hooks/test_big_read_nudge.py \
-	                   claude-home/hooks/test_branch_name_check.py \
-	                   claude-home/hooks/test_explanation_terms.py \
-	                   claude-home/hooks/test_delegation_pool_nudge.py \
-	                   claude-home/hooks/test_git_finish_router.py \
-	                   claude-home/hooks/test_skill_finish_guard.py \
-	                   claude-home/hooks/test_principles_inject.py \
-	                   claude-home/hooks/test_task_level_inject.py \
-	                   claude-home/hooks/test_question_memo_inject.py \
-	                   claude-home/hooks/test_glossary.py \
-	                   claude-home/hooks/test_principles_compatibility.py \
+	@python3 -m pytest shared/test_git_commands.py \
+	                   shared/test_project_hooks.py \
 	                   shared/test_glossary_check.py \
 	                   shared/test_git_guard.py \
 	                   shared/test_instructions.py \
 	                   shared/test_principles_ssot.py \
 	                   Skills/python-development/python-init/test_bootstrap.py \
 	                   claude-home/housekeeping/test_housekeeping.py \
-	                   claude-home/scripts/test_model_run.py \
-	                   claude-home/scripts/test_model_stats.py \
-	                   claude-home/scripts/test_skill_stats.py \
-	                   claude-home/scripts/test_git_finish_state.py \
-	                   claude-home/scripts/test_git_worktree_state.py \
-	                   scripts/test_install_claude_symlinks.py \
+	                   shared/scripts/test_model_stats.py \
+	                   shared/scripts/test_skill_stats.py \
+	                   shared/scripts/test_git_finish_state.py \
+	                   shared/scripts/test_git_worktree_state.py \
 	                   scripts/test_install_skills.py \
 	                   scripts/test_codex_startup.py \
 	                   scripts/test_commit_gates.py \

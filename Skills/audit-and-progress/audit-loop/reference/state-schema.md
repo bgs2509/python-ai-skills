@@ -5,7 +5,7 @@ Versioned in git. SSoT for the cycle.
 ```json
 {
   "schema_version": 1,
-  "prompt_version": 3,
+  "prompt_version": 4,
   "started_at": "2026-04-30T12:00:00",
   "ended_at": null,
   "aborted": false,
@@ -27,7 +27,8 @@ Versioned in git. SSoT for the cycle.
       "codex_log": "docs/audit-loop/.round-1-XXXXXX/codex.log",
       "codex_exit_code": 0,
       "codex_failure": null,
-      "claude_decisions": "docs/audit-loop/round-1.md",
+      "reviewer_identity": {"family": "<attested family>", "source": "<evidence reference>", "catalog_revision": "<revision>"},
+      "decisions_report": "docs/audit-loop/round-1.md",
       "codex_summary": {"critical": 8, "medium": 7, "minor": 5},
       "auto_applied": [
         {
@@ -36,8 +37,8 @@ Versioned in git. SSoT for the cycle.
           "module_id": "M-PREPROC",
           "category": "bug",
           "kind": "missing-await",
-          "confidence": 82,
-          "breakdown": {"context7": 20, "principles": 20, "precedent": 20, "graph": 12, "reversibility": 10},
+          "confidence": 80,
+          "breakdown": {"context7": 20, "principles": 20, "precedent": 20, "interfaces": 20, "reversibility": 0},
           "evidence_links": ["src/foo.py:42", "https://..."],
           "commit_sha": "abc1234",
           "applied_at": "ISO8601"
@@ -55,7 +56,7 @@ Versioned in git. SSoT for the cycle.
       "stagnation_with_prev": false,
       "stagnation_reasoning": null,
       "category_penalties": {"bug": 0, "principle": -20},
-      "hooks": {"pre_commit": "pass", "grace_refresh": "pass", "grace_lint": "pass"},
+      "hooks": {"pre_commit": "pass", "project_checks": "pass"},
       "duration_seconds": 442
     }
   ]
@@ -64,10 +65,17 @@ Versioned in git. SSoT for the cycle.
 
 **Invariants:**
 - `fingerprint = sha1(module_id|category|kind)[:8]` — canonical issue identity across rounds.
-- Every `rounds[N]` entry has either `completed_at` (success) or `aborted_at` (skipped/manually closed).
-- `prompt_version` frozen on R1 from `config.toml.codex_prompt_version`. Mismatch on R{N>1} → ERROR, abort.
+- A finished round has exactly one of `completed_at` and `aborted_at`. An interrupted round
+  records `interrupted_at` and its last confirmed checkpoint until it is resumed or closed.
+- Freeze `prompt_version` on the first round from the installed review template's version
+  guard. An existing `[prompt].codex_prompt_version` config key is an assertion only.
+  A mismatch holds the active cycle and preserves its history.
 - `codex_report` marks an accepted answer. Create that checkpoint only after the final-answer
   capture and snapshot validation succeed. Record the attempt's revision, tree, answer and log
   paths and exit code before advancing. Preserve a failed attempt and its failure reason for
   recovery. Keep private capture files out of round commits.
-- Historical entries may lack the capture fields and remain available to history readers.
+- Historical entries remain readable with their original fields. `claude_decisions` was the
+  decisions-report path. `breakdown.graph`, `hooks.grace_refresh` and `hooks.grace_lint` were
+  observations of project-specific GRACE checks. They describe finished historical rounds.
+  Older entries can lack capture or reviewer identity fields. They cannot establish current
+  independent review or validate a new answer.

@@ -46,7 +46,8 @@ One-off scripts go to `$TMPDIR`, run with `python3 -I`, and are not committed.
    date can corroborate an event but does not measure work time.
    The renderer counts overlapping active intervals once and excludes idle records. Gaps stay
    unknown. Use `null` for an unobserved boundary, and omit `work_evidence` when no records are
-   available. The [historical reader](scripts/session_hours.py) is optional. Its `start` and
+   available. The [historical reader](scripts/session_hours.py) is optional for authorized
+   historical transcript exports, including archives produced by Claude Code. Its `start` and
    `hours` commands require `--history-root` with an authorized archive path and return candidate
    start times or estimates, respectively. The reader accepts only records whose explicit
    absolute working directory field, `cwd`, exactly matches the resolved `--project` path.
@@ -74,7 +75,11 @@ One-off scripts go to `$TMPDIR`, run with `python3 -I`, and are not committed.
 
 ## 3. Write `plan.json`
 
-Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to assemble draft page data from verified figures and forecasts already calculated by the calling agent. Resolve the installed skill's symlink before following the link. The calling agent checks the data and renders the page locally.
+Assemble data locally from verified figures and forecasts. For bounded transcription of
+those figures, the [shared background procedure](../../../shared/codex-qwen.md#background-delegation)
+is optional when the caller can verify the route, source scope and locality. Resolve the
+installed skill's symbolic link before following the link. Check the draft against the
+evidence and render it locally.
 
 Keep it next to the page in `$TMPDIR` (e.g. `$TMPDIR/<plan-slug>-progress.json`).
 [assets/example-plan.json](assets/example-plan.json) is a complete 4-stage example — copy it and replace values.

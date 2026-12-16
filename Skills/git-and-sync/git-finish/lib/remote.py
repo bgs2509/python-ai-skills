@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 
-PROBE = Path(__file__).resolve().parents[4] / "claude-home/scripts/git-finish-state.sh"
+PROBE = Path(__file__).resolve().parents[4] / "shared/scripts/git-finish-state.sh"
 GIT = ("git", "--no-optional-locks", "--no-replace-objects")
 OPEN_PRIVATE = os.O_NOFOLLOW | os.O_NONBLOCK
 MAX_SCOPE = 64 * 1024

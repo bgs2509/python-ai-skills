@@ -11,7 +11,7 @@ argument-hint: "[draft | issue IDs | --ready | --resume <plan>] [--max-parallel 
 # Coordinate parallel development changes
 
 Read the [procedure contract](contract.json), the
-[governing development and approval policy](../../../claude-home/CLAUDE.md#dev-project-workflow-dev-projects-only)
+[governing development and approval policy](../../../shared/AGENTS.md#dev-project-workflow-dev-projects-only)
 and the applicable project instructions. Require a development project and verify the intended
 local target branch. One controller owns Beads writes and the integration queue. Workers and
 reviewers return results or holds to the controller.
@@ -34,25 +34,25 @@ reviewers return results or holds to the controller.
    decisions for affected issues. For one materially unresolved decision [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md),
    then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md).
    For several, [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md).
-   Apply the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers).
+   Apply the [governing preference policy](../../../shared/AGENTS.md#questions-and-numbers).
    Hold an affected issue until the user resolves its fork. Obtain explicit acceptance of
    material breakdown changes and retain unaffected evidence. Breakdown
    approval and preference evidence do not carry authority for single-change gates.
 
 ## Admit and dispatch ready work
 
-1. After breakdown approval, or on `--resume`, [reconcile the approved issue graph](../../../claude-home/worktree-lifecycle.md#reconcile-the-approved-issue-graph)
+1. After breakdown approval, or on `--resume`, [reconcile the approved issue graph](../../../shared/worktree-lifecycle.md#reconcile-the-approved-issue-graph)
    before reading readiness. For existing issue IDs or `--ready`, reconcile the selected
    queue without creating tickets or dependencies from that selection.
 2. Read the actual Beads graph and ready set. Use the
    [read-only ready-work selector](../../../scripts/select_ready_work.py) with the
-   [shared scheduling snapshot](../../../claude-home/worktree-lifecycle.md#select-ready-work)
+   [shared scheduling snapshot](../../../shared/worktree-lifecycle.md#select-ready-work)
    to validate acyclicity and select dispatch candidates in stable plan order. Set `limit`
    to the number of available verified worker slots within `--max-parallel` and the client
    capacity. A failed or held predecessor blocks its dependents; disjoint ready work can proceed.
 3. Before each dispatch, recheck readiness, reserve the verified paths and claim the issue.
    Register the separate Git worktree under the
-   [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md#record-a-run).
+   [shared worktree lifecycle](../../../shared/worktree-lifecycle.md#record-a-run).
    Pin the source ref, worktree, target, observed tip, base and plan revisions, accepted scope,
    available capabilities, verification commands, deadline and attempt budget. Require a
    verified worker assignment and identity. The controller controls reassignment and retries.
@@ -73,7 +73,7 @@ reviewers return results or holds to the controller.
 ## Integrate, reassess and finish
 
 1. The controller takes one eligible proposal at a time in stable plan order. Use the shared
-   [verified integration and recovery procedure](../../../claude-home/worktree-lifecycle.md#verify-integration-and-release-dependents).
+   [verified integration and recovery procedure](../../../shared/worktree-lifecycle.md#verify-integration-and-release-dependents).
    Recheck each proposal against the new base after an earlier integration. Stage the combined
    result and verify it before advancing the authorized destination. Preserve both source states
    if a combined check fails. Resolve conflicts through the approved scope and current review.

@@ -3,7 +3,7 @@
 **Inputs** include the candidate revision or range, requirements, authorized scope, applicable principles, and verification already observed. The caller identifies material contributors and any independence requirement.
 
 1. Inspect actual changes and their callers. Trace changed behavior through normal entry points. Check compatibility, failure paths and authority boundaries applicable to the change.
-2. Match findings to reproducible evidence, using exact locations or an authorized isolated check. Cite impact and a concrete failing scenario. Flag uncertain observations and report tests that could not run. Use the [code principles](../principles.md) for maintainability and scope.
+2. Match findings to reproducible evidence, using exact locations or an authorized isolated check. Give the file and line, impact, a concrete failing scenario, confidence with supporting evidence and a corrective action. Keep review read-only. Flag uncertain observations and report tests that could not run. Use the [code principles](../principles.md) for maintainability and scope.
 3. List criterion coverage and gaps. Separate blockers from minor findings. Return the review scope, verified findings, missing evidence and a verdict. If independent review is required, use a reviewer whose material independence the coordinator can verify. Leave the verdict pending when that requirement or required evidence is unresolved.
 
 The review operation returns evidence. The coordinator decides whether to approve fixes, re-review, or advance.

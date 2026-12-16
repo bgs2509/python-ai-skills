@@ -28,7 +28,7 @@ Give a range with the reason for the minimum and the maximum: market, region of 
 
 ## 5. Company research
 
-Patents, scientific results, technologies, conference talks, key people, products. Each item: a source and the date of the search. Quotes verbatim with the article they came from. Without logging in to LinkedIn. Web research may go through `~/.claude/scripts/model-run.sh --role researcher`; the result is checked by a command before it is reported (global `CLAUDE.md`, Model Routing).
+Patents, scientific results, technologies, conference talks, key people, products. Each item: a source and the date of the search. Quotes verbatim with the article they came from. Without logging in to LinkedIn. Follow the [public lookup procedure](../../../shared/codex-qwen.md#public-web-lookup) within the authorized evidence scope. Confirm claims against opened sources.
 
 ## 6. Hidden client hypothesis
 

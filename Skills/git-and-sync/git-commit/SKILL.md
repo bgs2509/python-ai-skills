@@ -15,7 +15,7 @@ argument-hint: "[--all to skip interactive classification]"
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes) and [Git operation boundary](../../../claude-home/codex-qwen.md#git-skill-operations). Resolve the [staged commit helper](lib/commit.py) from this skill's real source.
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes) and [Git operation boundary](../../../shared/codex-qwen.md#git-skill-operations). Resolve the [staged commit helper](lib/commit.py) from this skill's real source.
 
 > Analyze uncommitted files, classify, group into logical commits, commit with detailed messages.
 
@@ -29,10 +29,8 @@ Verify the checkout root and clear repository-local Git environment overrides. R
 4. Check if `.gitignore` exists in the project root
 
 Run each git command as a **standalone call** — no pipe, chain, `cd`, `git -C <dir>` or `/usr/bin/git`.
-Only a standalone `git ...` matches `sandbox.excludedCommands`; any other call runs in
-the Bash sandbox, where its mount points (`.bashrc`, `.gitconfig`, `.mcp.json`,
-`.claude/skills`, ...) show up as `??` files that do not exist on disk. Never stage such
-paths (see `CLAUDE.md` → "RTK — Rust Token Killer" → "`git` — excluded from rewriting").
+Compare unexpected paths with an independent filesystem check. Never stage unverified
+mount points or paths introduced by the execution environment.
 
 Parse `git status --porcelain` output:
 - `??` = untracked
@@ -53,18 +51,16 @@ Apply the project security exclusions and automatic classifications first. For e
 - `__pycache__/`, `*.pyc`, `.DS_Store`, `node_modules/`, `.venv/`, `*.egg-info/` → **ignore** (generated)
 
 ### Interactive classification:
-Present ALL remaining files to the user using AskUserQuestion (multiSelect).
+Show every remaining file with its literal path, status and a one-line change summary.
+Give each file a stable list number. Ask for the user's explicit selection with a
+supported multiple-choice control or in plain text. Accept a list of numbers or exact
+paths. Resolve ambiguous answers before staging anything.
 
-Format the question as a list showing each file with:
-- File path
-- Status (new/modified/deleted)
-- Brief description of changes (1 line, from diff analysis)
+1. Ask which files to include in the commit. State any recommendations separately.
+2. For the remaining files, ask which to add to the project's ignore rules.
 
-Ask 2 questions:
-1. "Which files to COMMIT?" (multiSelect) — list all non-auto-ignored files, pre-recommend based on analysis
-2. "Which files to add to .gitignore?" (multiSelect) — list remaining files not selected for commit
-
-Files not selected in either question → **skip** (left as-is).
+Until the plan is approved, keep the index and working tree unchanged. After approval,
+leave unselected paths untouched. Preserve any pre-existing staging.
 
 If argument `--all` was passed — skip interactive classification, commit all non-ignored files.
 
@@ -87,7 +83,7 @@ Take the files marked for commit and group them into logical commits:
 - `test:` — test-only changes
 - `style:` — formatting, whitespace, linting
 
-When useful, the [Git operation boundary](../../../claude-home/codex-qwen.md#git-skill-operations) permits a bounded message draft for one group. Pass the approved paths and necessary change summaries for the group. Verify the draft's technical claims and use it in the plan shown to the user. Commit message drafting leaves the checkout and index untouched.
+When useful, the [Git operation boundary](../../../shared/codex-qwen.md#git-skill-operations) permits a bounded message draft for one group. Pass the approved paths and necessary change summaries for the group. Verify the draft's technical claims and use it in the plan shown to the user. Commit message drafting leaves the checkout and index untouched.
 
 ## Phase 4: Dry-Run Plan
 

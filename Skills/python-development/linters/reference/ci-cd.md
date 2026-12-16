@@ -1,6 +1,6 @@
 # CI/CD
 
-> Automated checks pipeline. Fast checks first. Tool details — see skill `linters` (~/.claude/skills/linters/reference/linters.md) (DRY).
+> Automated checks pipeline. Fast checks first. Tool details — see skill `linters` (linters.md) (DRY).
 
 ---
 
@@ -35,7 +35,7 @@ lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead
 
 ## Docker Build in CI
 
-- Multi-stage build (see skill `docker` (~/.claude/skills/docker/reference/docker.md))
+- Multi-stage build (see skill `docker` (../../docker/reference/docker.md))
 - Layer caching — dependencies separate from code
 - Build + healthcheck as the final pipeline step
 
@@ -54,6 +54,6 @@ Before push — run all checks locally:
 make ci
 ```
 
-> The `make ci` command and tool configuration — see skill `linters` (~/.claude/skills/linters/reference/linters.md).
+> The `make ci` command and tool configuration — see skill `linters` (linters.md).
 
-> Testing details (levels, fixtures, coverage) — see skill `testing` (~/.claude/skills/testing/reference.md).
+> Testing details (levels, fixtures, coverage) — see skill `testing` (../../testing/reference.md).

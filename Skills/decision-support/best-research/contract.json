@@ -30,7 +30,7 @@
   "dependencies": [
     {
       "kind": "policy",
-      "target": "../../../claude-home/CLAUDE.md"
+      "target": "../../../shared/AGENTS.md"
     },
     {
       "kind": "policy",

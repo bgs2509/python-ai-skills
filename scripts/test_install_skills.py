@@ -386,6 +386,118 @@ def test_missing_previous_root_proves_only_its_exact_dangling_link(
     assert not instructions.exists()
 
 
+@pytest.mark.parametrize(
+    "kind", ["valid", "dangling", "directory", "foreign", "relocated"]
+)
+def test_retired_destinations(safe_tmp_path, install_checkout, kind):
+    revision = "1b8226b4c49163da1f75f3a7145771d3af66919e"
+    previous = safe_tmp_path / "previous checkout"
+    home = safe_tmp_path / "home"
+    profiles = (home / ".codex", home / "pi")
+    selected = ("--pi-home", profiles[1])
+    old = installer.release(install_checkout, previous, revision, historical=True)
+    retired = {
+        key
+        for key, path in old.entries.items()
+        if path.startswith("Skills/grace/") or key == "skills/docworkflow"
+    }
+    assert len(retired) == 15
+    expected = public_catalog(install_checkout)
+    assert set(expected) == old.entries.keys() - retired
+    assert len(expected) == 57  # Includes AGENTS.md.
+
+    def populate(path):
+        fixture_git(
+            safe_tmp_path,
+            "clone",
+            "--shared",
+            "--no-checkout",
+            "--template=",
+            "--",
+            str(REPO),
+            str(path),
+        )
+        fixture_git(
+            path,
+            "restore",
+            "--source",
+            revision,
+            "--worktree",
+            "--",
+            LEGACY_INSTRUCTIONS,
+            *(
+                f"{v}/SKILL.md"
+                for k, v in old.entries.items()
+                if k.startswith("skills/")
+            ),
+        )
+
+    if kind != "dangling":
+        populate(previous)
+    other = safe_tmp_path / "other checkout"
+    if kind == "foreign":
+        populate(other)
+    for profile in profiles:
+        (profile / "skills").mkdir(parents=True)
+        for key, relative in old.entries.items():
+            path = profile / key
+            if key in retired and kind == "directory":
+                path.mkdir()
+                (path / "local.md").write_text("Owned by user")
+            else:
+                root = other if key in retired and kind == "foreign" else previous
+                path.symlink_to(root / relative)
+                assert path.exists() == (kind != "dangling")
+    if kind == "relocated":
+        previous.rename(other)
+    before = [links(p) for p in profiles]
+    original = snapshot(home)
+    proof = ("--previous-root", previous, "--previous-revision", revision)
+    options = (*selected, *proof)
+    preview = run_cli(install_checkout, home, "preview", *options)
+    ops = [
+        op
+        for op in json.loads(preview.stdout)["operations"]
+        if op["relative"] in retired
+    ]
+    assert snapshot(home) == original
+    assert {op["destination"] for op in ops} == {
+        str(p / k) for p in profiles for k in retired
+    }
+    if kind in {"directory", "foreign"}:
+        assert preview.returncode != 0
+        assert all(op["action"] == "conflict" for op in ops)
+        assert run_cli(install_checkout, home, "apply", *options).returncode != 0
+        assert snapshot(home) == original
+        return
+    assert preview.returncode == 0, preview.stderr
+    assert all(
+        op["action"] == "retire"
+        and op["ownership"]["release_revision"] == revision
+        and op["ownership"]["managed_source"] == old.entries[op["relative"]]
+        for op in ops
+    )
+    result = run_cli(install_checkout, home, "apply", *options)
+    assert result.returncode == 0, result.stderr
+    for p in profiles:
+        assert links(p) == expected
+        assert all((p / key).exists() for key in expected)
+        assert all(not os.path.lexists(p / key) for key in retired)
+    installed = snapshot(home)
+    assert run_cli(install_checkout, home, "apply", *selected).returncode == 0
+    assert snapshot(home) == installed
+    result = run_cli(install_checkout, home, "rollback", *selected)
+    assert result.returncode == 0, result.stderr
+    assert [links(p) for p in profiles] == before
+    if kind == "relocated":
+        other.rename(previous)
+    assert all(
+        (p / key).exists() == (kind != "dangling")
+        for p in profiles
+        for key in old.entries
+    )
+
+
 def make_release(
     root: Path, revision: str, *names: str, instructions_path: str = INSTRUCTIONS
 ) -> Release:

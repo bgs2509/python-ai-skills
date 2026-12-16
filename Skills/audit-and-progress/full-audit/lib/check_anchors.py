@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Verify START_BLOCK_<NAME> / END_BLOCK_<NAME> markers are paired and unique.
 
-Per "Semantic Markup Is Load-Bearing Structure" (~/.claude/CLAUDE-APPENDIX.md -> Dev-project rules):
-markers MUST be uniquely named, paired, proportionally sized.
+The runner enables this check for application projects with adopted GRACE markup.
 """
 from __future__ import annotations
 

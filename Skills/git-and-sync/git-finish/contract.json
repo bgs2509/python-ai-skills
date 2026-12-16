@@ -28,15 +28,15 @@
   "dependencies": [
     {
       "kind": "policy",
-      "target": "../../../claude-home/codex-qwen.md"
+      "target": "../../../shared/codex-qwen.md"
     },
     {
       "kind": "policy",
-      "target": "../../../claude-home/worktree-lifecycle.md"
+      "target": "../../../shared/worktree-lifecycle.md"
     },
     {
       "kind": "executable",
-      "target": "../../../claude-home/scripts/git-finish-state.sh"
+      "target": "../../../shared/scripts/git-finish-state.sh"
     },
     {
       "kind": "data",

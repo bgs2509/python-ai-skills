@@ -11,7 +11,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -114,12 +114,6 @@ class GitCommand(NamedTuple):
     directories: list[str]
     repository_options: tuple[str, ...]
     disables_hooks: bool
-
-
-class Refusal(NamedTuple):
-    hook: str
-    kind: str
-    reason: str
 
 
 def splice_lines(command: str) -> str:
@@ -408,16 +402,7 @@ def project_override(cwd: str, repository_options: tuple[str, ...]):
     )
 
 
-def worktree_branch(tool_input: dict) -> str | None:
-    name = tool_input.get("name")
-    if not name:
-        return None if tool_input.get("path") else "<generated>"
-    return name if isinstance(name, str) else None
-
-
-def branch_refusal(
-    branches: list[tuple[str, str, tuple[str, ...]]], enter_worktree: bool
-) -> Refusal | None:
+def branch_refusal(branches: list[tuple[str, str, tuple[str, ...]]]) -> str | None:
     refused, files, ignored, checked = [], set(), set(), {}
     for name, cwd, repository_options in branches:
         location = (cwd, repository_options)
@@ -438,109 +423,74 @@ def branch_refusal(
         f"N-BRANCH requires <type>/branch-<slug>. Allowed types: {TYPES}.\n"
         f"Project override: `N-BRANCH: off` under `## Naming overrides` in {', '.join(sorted(files))}.\n"
     )
-    if enter_worktree:
-        message += "Use that form as the EnterWorktree name.\n"
     if ignored:
         message += f"The override is ignored in {', '.join(sorted(ignored))}: only `N-BRANCH: off` is machine-readable.\n"
-    return Refusal(
-        "branch-name-check", "enter-worktree" if enter_worktree else "bash-git", message
-    )
+    return message
 
 
-def verification_refusal(git: GitCommand | None, call: Invocation) -> Refusal | None:
+def verification_refusal(git: GitCommand | None, call: Invocation) -> str | None:
     checks_hooks = git is not None and git.subcommand in VERIFY_COMMANDS
     variables = sorted(name for name in SKIP_VARIABLES if call.environment.get(name))
     if variables and (checks_hooks or call.program == "pre-commit"):
-        return Refusal(
-            "block-no-verify",
-            "env-bypass",
-            (
-                f"[git-guard] Refusing to bypass verification via {', '.join(variables)}. "
-                "Fix the failing check before retrying.\n"
-            ),
+        return (
+            f"[git-guard] Refusing to bypass verification via {', '.join(variables)}. "
+            "Fix the failing check before retrying.\n"
         )
     if checks_hooks and (
         git.disables_hooks or bypass_flag(git.subcommand, git.arguments)
     ):
-        return Refusal(
-            "block-no-verify",
-            "bypass-flag",
-            (
-                "[git-guard] Refusing to bypass commit hooks. Fix the failing check before retrying.\n"
-            ),
-        )
+        return "[git-guard] Refusing to bypass commit hooks. Fix the failing check before retrying.\n"
     return None
 
 
-def bash_refusal(command: str, cwd: str, legacy: str | None) -> Refusal | None:
+def bash_refusal(command: str, cwd: str) -> str | None:
     branches = []
     for segment in shell_segments(command):
         call = invocation(segment)
         if call is None:
             continue
         git = git_subcommand(call.arguments) if call.program == "git" else None
-        if (
-            legacy is None
-            and git
-            and git.subcommand == "push"
-            and git.arguments != ["-h"]
-        ):
-            return Refusal(
-                "git-guard",
-                "push-authority",
-                (
-                    "[git-guard] Direct Git push requires explicit user authorization, "
-                    "which this Bash event cannot verify. Use the authorized git-finish "
-                    "delivery procedure or project-sync with its verified diagnostic report.\n"
-                ),
+        if git and git.subcommand == "push" and git.arguments != ["-h"]:
+            return (
+                "[git-guard] Direct Git push requires explicit user authorization, "
+                "which this Bash event cannot verify. Use the authorized git-finish "
+                "delivery procedure or project-sync with its verified diagnostic report.\n"
             )
-        if legacy != "branch" and (refusal := verification_refusal(git, call)):
+        if refusal := verification_refusal(git, call):
             return refusal
-        if legacy != "verify" and git:
+        if git:
             name = new_branch_name(git.subcommand, git.arguments)
             if name and not SEGMENT.search(name):
                 branches.append(
                     (name, os.path.join(cwd, *git.directories), git.repository_options)
                 )
-    return branch_refusal(branches, enter_worktree=False)
+    return branch_refusal(branches)
 
 
-def evaluate(data: dict, legacy: str | None) -> Refusal | None:
+def evaluate(data: dict) -> str | None:
+    if data.get("hook_event_name") != "PreToolUse" or data.get("tool_name") != "Bash":
+        return None
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
         return None
-    cwd = data.get("cwd")
-    if not isinstance(cwd, str) or not cwd:
-        cwd = os.getcwd()
-    if legacy == "branch" and data.get("tool_name") == "EnterWorktree":
-        name = worktree_branch(tool_input)
-        if name and not SEGMENT.search(name):
-            return branch_refusal([(name, cwd, ())], enter_worktree=True)
-        return None
-    if legacy is None and data.get("hook_event_name") != "PreToolUse":
-        return None
-    tool = data.get("tool_name", "Bash" if legacy == "verify" else None)
     command = tool_input.get("command")
-    if tool == "Bash" and isinstance(command, str):
-        return bash_refusal(command, cwd, legacy)
-    return None
+    if not isinstance(command, str):
+        return None
+    cwd = data.get("cwd")
+    return bash_refusal(command, cwd if isinstance(cwd, str) and cwd else os.getcwd())
 
 
-def main(
-    legacy: str | None = None, record_block: Callable[[str, str], None] | None = None
-) -> int:
+def main() -> int:
     try:
         data = json.load(sys.stdin)
     except (ValueError, RecursionError):
         return 0
     if not isinstance(data, dict):
         return 0
-    refusal = evaluate(data, legacy)
+    refusal = evaluate(data)
     if refusal is None:
         return 0
-    if record_block:
-        record_block(refusal.hook, refusal.kind)
-    sys.stderr.write(refusal.reason)
+    sys.stderr.write(refusal)
     return 2
 
 

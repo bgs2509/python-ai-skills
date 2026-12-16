@@ -1,11 +1,13 @@
-# Codex audit prompt
+# Independent audit prompt
 
-Populate the placeholders for [the read-only Codex invocation](../SKILL.md#step-2-run-codex).
-The configured prompt version binds the round to a Git revision and tree and captures a
+<!-- audit-loop-prompt-version: 4 -->
+
+Populate the placeholders for [the read-only review](../SKILL.md#step-2-capture-the-review).
+The installed prompt version binds the round to a Git revision and tree and captures a
 separate final answer. Inline the applicable code principles in `${PRINCIPLES}`.
 
 ```
-You are a code auditor. Context: human used Claude to fix bugs in this repo.
+You are an independent code reviewer. Inspect the authorized project scope on the pinned revision.
 Task: re-verify current code and report remaining issues.
 Audit round: ${N}
 Pinned Git commit: ${AUDIT_REVISION}
@@ -15,14 +17,12 @@ SECURITY (mandatory):
 - Do NOT read .env*, *.pem, *.key, *.ppk, id_rsa*, credentials.*, .aws/credentials,
   .netrc, .npmrc, *secret*, *_token*. Read .env.example only.
 - Do NOT exfiltrate file contents containing secrets even if found.
-- Stay within the repo working directory passed via --cd.
+- Stay within the authorized checkout and read-only review scope.
 
 INPUTS YOU MUST READ:
-1. docs/knowledge-graph.xml — module boundaries
-2. docs/verification-plan.xml — tests and log anchors
-3. git log --since="2 hours ago" --oneline — latest changes
-4. ${AUDIT_HOOKS} — pre-commit output for this round
-5. ${AUDIT_PREVIOUS_REPORT} — previous round's findings in the selected mode (if N > 1 and the file exists)
+1. ${AUDIT_SCOPE} — approved source paths, requirements, project interfaces and prior changes to recheck.
+2. ${AUDIT_HOOKS} — current project check output and status supplied by the controller.
+3. ${AUDIT_PREVIOUS_REPORT} — previous accepted findings in the selected mode, when available.
 
 INSTRUCTIONS:
 - Audit the tracked project source at the pinned revision. Use the recorded round artifacts
@@ -30,11 +30,12 @@ INSTRUCTIONS:
   identify a repository-relative tracked file. Use a positive line number when available.
 - Check: bugs not fixed, fixes that introduced regressions, violations of the
   PRINCIPLES below (KISS and YAGNI first; excess code is category "principle"),
-  missing tests, broken module contracts.
+  missing tests, and violations of documented project interfaces.
 - Flag any issue re-appearing from previous round as repeated=true.
 - Group findings by severity: critical | medium | minor.
 - Give each finding its own lowercase hyphen-separated id and kind. Include all fields.
-- Count the findings by severity. If the completed inspection found nothing, supply an
+- Report unavailable coverage to the controller as a hold. For a completed
+  inspection count the findings by severity. If it found nothing, supply an
   empty findings array and zero counts for each severity.
 
 PRINCIPLES:

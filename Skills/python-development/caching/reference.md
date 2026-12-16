@@ -94,7 +94,7 @@ Automatic logging in the base cache client:
 | ttl | Time-to-live (for set) |
 | duration_ms | Operation duration |
 
-> Logging format — see skill `logging` (~/.claude/skills/logging/reference.md).
+> Logging format — see skill `logging` (../logging/reference.md).
 
 ---
 

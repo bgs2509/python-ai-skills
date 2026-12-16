@@ -11,7 +11,7 @@ argument-hint: "[draft path or description | --resume <plan>] [--target-repo <pa
 # Coordinate a sequential development plan
 
 Read the [procedure contract](contract.json), the
-[governing development and approval policy](../../../claude-home/CLAUDE.md#dev-project-workflow-dev-projects-only)
+[governing development and approval policy](../../../shared/AGENTS.md#dev-project-workflow-dev-projects-only)
 and the applicable project instructions. The main coordinator owns Beads writes and the
 local integration queue. A worker or reviewer returns evidence to that coordinator.
 
@@ -30,25 +30,25 @@ local integration queue. A worker or reviewer returns evidence to that coordinat
 3. For one materially unresolved decision [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md),
    then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md).
    For several [Invoke procedure: decision questions](../../decision-support/best-questions/SKILL.md).
-   Apply the [governing preference policy](../../../claude-home/CLAUDE.md#questions-and-numbers).
+   Apply the [governing preference policy](../../../shared/AGENTS.md#questions-and-numbers).
    Obtain explicit acceptance of a new breakdown and of material changes to it. Record the
    accepted revision and preserve earlier decisions for unaffected work. A preference or a
    breakdown approval grants no approval for an individual change.
 
 ## Admit and run one change
 
-1. After breakdown approval, or on `--resume`, [reconcile the approved issue graph](../../../claude-home/worktree-lifecycle.md#reconcile-the-approved-issue-graph)
+1. After breakdown approval, or on `--resume`, [reconcile the approved issue graph](../../../shared/worktree-lifecycle.md#reconcile-the-approved-issue-graph)
    before reading readiness. End a `--dry-run` at the breakdown preview.
 2. Read the current Beads dependency graph and ready set. Use the
    [read-only ready-work selector](../../../scripts/select_ready_work.py) with the
-   [shared scheduling snapshot](../../../claude-home/worktree-lifecycle.md#select-ready-work).
+   [shared scheduling snapshot](../../../shared/worktree-lifecycle.md#select-ready-work).
    Set `limit` to one when there is no active sequential assignment and zero while one may
    still be running. Use the first eligible item in stable plan order. A held predecessor
    holds its dependents. An independently ready item can proceed when ownership and write
    paths are verified.
 3. Before dispatch, confirm current issue state and reserve the actual write paths, including
    authorized derived paths. Claim the issue and register the source ref and worktree through the
-   [shared worktree lifecycle](../../../claude-home/worktree-lifecycle.md#record-a-run). Pin
+   [shared worktree lifecycle](../../../shared/worktree-lifecycle.md#record-a-run). Pin
    the source ref, worktree, target, observed tip, base and plan revisions, accepted scope,
    verification commands, deadline and attempt budget. Resolve an unknown owner or change to
    authorized paths before proceeding.
@@ -63,7 +63,7 @@ local integration queue. A worker or reviewer returns evidence to that coordinat
 5. Apply the [code principles](../../python-development/code-quality/principles.md) when
    diagnosing or reviewing a scoped repair. Check the returned scope, Git state and evidence
    independently via [Inline procedure: verified execution](../../python-development/testing/verification.md#verify-execution).
-   Follow [verified integration and recovery](../../../claude-home/worktree-lifecycle.md#verify-integration-and-release-dependents).
+   Follow [verified integration and recovery](../../../shared/worktree-lifecycle.md#verify-integration-and-release-dependents).
    Retry within the recorded attempt and deadline limits, from an observed state. Suspend
    dispatch on interruption and reconcile before continuing. Use the same accepted plan and
    run reference on resume. When waiting for an assigned change, observe Beads at the

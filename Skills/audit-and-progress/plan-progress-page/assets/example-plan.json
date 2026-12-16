@@ -12,7 +12,7 @@
   },
   "ann_label": "проверка",
   "meta": [
-    ["Проект", "python-ai-skills — источник правды конфигурации Claude Code (project_type: dev)"],
+    ["Проект", "python-ai-skills — repository of development skills (project_type: dev)"],
     ["Рабочий каталог", "<code>~/ai-steward/Gena_Beeline_Local/python-ai-skills</code>"],
     ["Репозиторий", "<code>github.com/bgs2509/python-ai-skills</code>, ветка <code>main</code>, коммит <code>b360a65</code>"],
     ["План", "задача <code>python-ai-skills-29g</code>; описание задачи — главный план"],

@@ -8,7 +8,7 @@ description: >-
 
 Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Process one incoming questionnaire or take-home assignment: extract its requirements verbatim with provenance, keep raw intake separate from any draft output, verify a draft against every stated requirement, and never send, submit, or mutate anything outside the project tree. A separate new job belongs to `v-intake`; nothing is ever sent from here.
 
