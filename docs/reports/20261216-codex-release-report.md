@@ -1,7 +1,9 @@
 # Codex release rehearsal
 
-**Rehearsal only. Live activation is pending.** No profile was switched.
-No write to a remote or user application was authorized. The following pins
+**The selected Codex profile was activated on 16 December 2026.**
+The [observation record](20261216-codex-handover-report.md#live-observation)
+distinguishes the installation from the earlier rehearsal. No write to a
+remote or user application was authorized. The following pins
 identify the release even after subsequent documentation changes.
 
 | Item | Exact identity |
@@ -20,7 +22,7 @@ instructions before each installation. Keep the dedicated release checkout
 read-only for the clients and run the test suites in a separate copy.
 Retain the previous checkout at the recorded physical path throughout observation.
 
-## What changes on this machine
+## Rehearsal and authorized scope
 
 The development checkout contains bytecode left by tests. Its preview held
 on an untracked cache. Its location inside the current Codex profile is a
@@ -31,7 +33,7 @@ independent checkout pinned outside all target profiles before proceeding.
 
 | Proposed destination | Replace | Retire | Apply authority |
 |---|---:|---:|---|
-| Selected Codex profile | 57 links | 15 links | Pending |
+| Selected Codex profile | 57 links | 15 links | Applied once under the 17:01 Europe/Istanbul approval |
 | Optional Pi profile | 57 links | 15 links | Excluded from the first activation |
 
 Each replacement set contains the global instruction link and 56 managed

@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Record the [single-profile Codex activation and observation](docs/reports/20261216-codex-handover-report.md#live-observation), including the verified recovery state, native cache repair and historical checkout limits.
 - Document [Codex operating limits and observation handover](docs/reports/20261216-codex-handover-report.md) with matched offline previews, measured migration effort and outstanding live checks.
 - Record the [Codex release rehearsal](docs/reports/20261216-codex-release-report.md) with exact source revisions, interrupted upgrades, reversal checks and the remaining conditions for live activation.
 - Record [optional search, navigation and extraction trials](docs/reports/20261216-codex-optional-tools-report.md) with matched parser snapshots, verified edits and explicit limits on live inference. Keep optional integrations off by default.
