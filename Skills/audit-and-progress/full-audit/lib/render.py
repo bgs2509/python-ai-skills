@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +27,12 @@ REQUIRED_IDS = {
 }
 
 
+def code_block(body: str) -> str:
+    longest = max(map(len, re.findall(r"`+", body)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{body}\n{fence}\n"
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print("usage: render.py results.jsonl", file=sys.stderr)
@@ -43,7 +50,7 @@ def main() -> int:
 
     ctx = excerpts / "00-context.txt"
     if ctx.exists():
-        out.append("## Context\n```\n" + ctx.read_text().strip() + "\n```\n")
+        out.append("## Context\n" + code_block(ctx.read_text().strip()))
 
     out.append("## Summary\n")
     out.append("| # | Check | Status | Metric | Exit |")
@@ -87,9 +94,7 @@ def main() -> int:
         icon = STATUS_ICON.get(st, "?")
         out.append(f"### {r['id']} — {r['name']} — {icon} {st}")
         out.append(f"- exit: `{r['exit']}` · metric: `{r['metric']}`")
-        out.append("```")
-        out.append(body)
-        out.append("```\n")
+        out.append(code_block(body))
 
     # ---- Trend section (sticky / oscillating / cross-breaking) ----
     history_path = Path("docs/reports/.audit-history.jsonl")

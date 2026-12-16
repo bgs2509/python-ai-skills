@@ -50,6 +50,7 @@ test:
 	                   scripts/test_pi_handoff_protocol.py -q
 	@python3 -m pytest Skills/audit-and-progress/audit-loop/tests -q
 	@python3 -m pytest Skills/audit-and-progress/plan-progress-page/scripts -q
+	@python3 -m pytest Skills/audit-and-progress/progress-watch/tests -q
 	@cd Skills/audit-and-progress/full-audit && python3 -m pytest
 	@cd Skills/git-and-sync/project-sync && python3 -m pytest
 

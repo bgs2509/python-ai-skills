@@ -81,7 +81,12 @@ If the skill crashes before release runs, [lib/lock.py](lib/lock.py) auto-overwr
    ```
 4. `--start-round=N` overrides detection (manual recovery only).
 5. `--abort` writes `state.aborted=true`, exits without rollback.
-6. `--resume` is shorthand for option `r` above.
+6. `--resume` is shorthand for option `r` above. Before an accepted audit checkpoint,
+   resume Step 2 or Step 3 using the recorded attempt, exit status, revision and tree.
+   Revalidate an attempt only after confirming its zero exit and matching checkout.
+   If the process may still be active, establish termination before starting another attempt.
+   After an accepted checkpoint, verify the recorded report and already applied commits,
+   then resume the pending findings. Hold on unaccounted edits or missing evidence.
 
 State invariant: every `rounds[N]` entry has either `completed_at` (success) or `aborted_at` (skipped / manually closed).
 
@@ -137,15 +142,13 @@ On failure:       `✗ R{N}/5 · {step-name} · FAILED: {reason}`
 
 Codex may run 2–10 minutes. Run it via background + Monitor, NOT synchronously:
 
-1. Start with `Bash run_in_background=true` (`$CODEX_MODEL_ARGS` is set in Step 2 from the registry):
-   ```bash
-   codex exec -s read-only --cd "$PWD" $CODEX_MODEL_ARGS "$PROMPT" \
-     > docs/audit-loop/round-${N}.codex.log 2>&1
-   ```
-2. Open `Monitor` on `docs/audit-loop/round-${N}.codex.log`.
-3. Every ~15 seconds print heartbeat: `⏳ codex running · {elapsed}s · last: {truncated 80 chars}`
-4. On clean exit — parse JSON (with fallback, see Codex output validation), proceed.
-5. On non-zero exit — `✗` marker with log tail.
+1. Prepare the attempt in [Step 2](#step-2-run-codex) before launching the command in the
+   background. Retain the paths and the process handle in the controller.
+2. Open `Monitor` on the attempt's `codex.log`.
+3. Every ~15 seconds print heartbeat: `⏳ codex running · {elapsed}s · last: {truncated 80 chars}`.
+4. On exit, record the actual status. A zero exit permits validation of the final-answer
+   file in [Step 3](#step-3-codex-output-validation--parse).
+5. On nonzero exit, stop the round with a `✗` marker and point to the diagnostic log.
 
 ### Findings table (after codex-audit)
 
@@ -215,7 +218,7 @@ python3 ~/.claude/skills/audit-loop/lib/lock.py acquire || exit 2
 
 If pre-flight fails — DO NOT start the cycle. Tell the user the cause.
 
-**Config**: `docs/audit-loop/config.toml` (per-project) overrides defaults from [configuration defaults](config.toml.template). Thresholds (70/30 gate, 60% Context7-less ceiling, 50% stagnation, 60min/180min round timeouts, prompt_version) are read from there — do not hard-code in chat.
+**Config**: `docs/audit-loop/config.toml` (per-project) overrides defaults from [configuration defaults](config.toml.template). Thresholds (70/30 gate, 60% Context7-less ceiling, 50% stagnation, 60min/180min round timeouts, prompt_version) are read from there — do not hard-code in chat. Start a new cycle with the current prompt version. If an earlier cycle was interrupted before validation, retain its state and reports and hold at that checkpoint until a new audit with the current prompt is authorized.
 
 **Lock release**: on normal finish, `--abort`, `--finish`, or fatal error, call `python3 ~/.claude/skills/audit-loop/lib/lock.py release`. Stale locks (dead PID) auto-overwrite on next acquire.
 
@@ -227,9 +230,17 @@ Full schema + invariants: [state schema and invariants](reference/state-schema.m
 
 ### Step 1. Pre-round hooks
 
+Set `AUDIT_DIR` to `docs/audit-loop` for a normal run or `docs/audit-loop/dry-run` for
+`--dry-run`. Use the selected directory for all round evidence. The project configuration
+remains at `docs/audit-loop/config.toml` in both modes.
+
 ```bash
-git status --short > docs/audit-loop/round-${N}-gitstatus.txt
-pre-commit run --all-files > docs/audit-loop/round-${N}-hooks.txt 2>&1 || true
+mkdir -p "$AUDIT_DIR" || exit 2
+AUDIT_REPORT="$AUDIT_DIR/round-${N}.json"
+AUDIT_PREVIOUS_REPORT="$AUDIT_DIR/round-$((N-1)).json"
+AUDIT_HOOKS="$AUDIT_DIR/round-${N}-hooks.txt"
+git status --short > "$AUDIT_DIR/round-${N}-gitstatus.txt"
+pre-commit run --all-files > "$AUDIT_HOOKS" 2>&1 || true
 ```
 
 If hooks fail — these are the **first issues** for the round, surfaced before content audit.
@@ -242,33 +253,74 @@ The skill pins its own Codex model so a change of the global `~/.codex/config.to
 REG=~/.claude/model-registry.json
 SPEC=$(jq -c '.models[.roles["cross-auditor"].models[0]]' "$REG")
 [ "$(jq -r '.runner' <<<"$SPEC")" = codex ] || { echo "ERROR: cross-auditor models[0] is not a codex model"; exit 1; }
-CODEX_MODEL_ARGS="-m $(jq -r '.model_arg' <<<"$SPEC") -c model_reasoning_effort=$(jq -r '.effort' <<<"$SPEC")"
+CODEX_MODEL_ARGS=(-m "$(jq -r '.model_arg' <<<"$SPEC")" -c "model_reasoning_effort=$(jq -r '.effort' <<<"$SPEC")")
 ```
 
-Full prompt (security clauses, inputs, output schema): [review task template](reference/codex-prompt.md). Set `PRINCIPLES="$(cat ~/.claude/skills/code-quality/principles.md)"` first — codex does not read `~/.claude`, so the file content goes into the prompt — then pass it via heredoc to `codex exec -s read-only --cd "$PWD" $CODEX_MODEL_ARGS`. Save exit code, stderr, log path to `state.json.rounds[N]`.
+Run from the checkout root and set `AUDIT_PARSER` to the [round output parser](lib/codex_parse.py)
+from this skill. Keep the existing round deadline across attempts. Prepare a private directory for
+each launch and save its path and snapshot before starting the process. Retain the checkpoint
+in memory during a dry run.
+
+```bash
+SNAPSHOT=$(python3 "$AUDIT_PARSER" snapshot) || exit 2
+AUDIT_REVISION=$(jq -er '.revision' <<<"$SNAPSHOT") || exit 2
+AUDIT_TREE=$(jq -er '.tree' <<<"$SNAPSHOT") || exit 2
+AUDIT_ATTEMPT=$(mktemp -d "$AUDIT_DIR/.round-${N}-XXXXXX") || exit 2
+```
+
+Populate `PROMPT` from the [review task template](reference/codex-prompt.md) using the round
+number, the actual revision and tree, the evidence paths from Step 1, and the applicable code
+principles. Execute the following
+command with the background and monitor procedure above. Use the same `AUDIT_ATTEMPT` path at
+validation time. Record the attempt paths and actual exit status in the round checkpoint.
+
+```bash
+codex exec -s read-only --cd "$PWD" "${CODEX_MODEL_ARGS[@]}" \
+  -o "$AUDIT_ATTEMPT/final-answer.json" "$PROMPT" \
+  > "$AUDIT_ATTEMPT/codex.log" 2>&1
+```
 
 ### Step 3. Codex output validation + parse
 
-Use the [round output parser](lib/codex_parse.py).
+After a confirmed zero exit, validate the dedicated final-answer file. The parser verifies one
+complete document, the expected round, the launched Git revision and tree, and the counts and
+finding fields defined in the prompt. It also checks the current checkout against that snapshot.
+Tracked project files must match the commit. Findings must cite files in its Git tree.
+The workflow may update its artifacts under `docs/audit-loop` during inspection.
 
 ```bash
-python3 ~/.claude/skills/audit-loop/lib/codex_parse.py docs/audit-loop/round-${N}.json
+python3 "$AUDIT_PARSER" accept "$AUDIT_ATTEMPT/final-answer.json" "$AUDIT_REPORT" \
+  --round "$N" --revision "$AUDIT_REVISION" --tree "$AUDIT_TREE"
 ```
 
-The helper: parses raw output (3 fallbacks: direct → strip fences → first balanced `{...}`), validates schema (`round`, `summary`, `findings[].severity ∈ {critical,medium,minor}`), adds `fingerprint = sha1(module_id|category|kind)[:8]` per finding, rewrites the file in-place. Exit 0 on success, 2 on unparseable → `✗ codex output unparseable`, round aborts. User can `--resume` or `--abort`.
+A successful validation adds the usual fingerprints and atomically writes the round report.
+Record it as accepted evidence and use it in the stagnation and findings steps. On a missing,
+incomplete, malformed or stale answer, the parser exits with status `2` and preserves any
+existing report. Keep the diagnostics, attempt paths and failure reason. Hold the round with
+lock cleanup before resuming on new evidence. If the user requests a correction, allow one
+fresh attempt within the remaining round budget and retain its separate capture path. Reports
+from an old run can serve as historical evidence. This checkpoint requires the current attempt's
+final answer.
 
 ### Step 4. Stagnation detection
 
-Use the [stagnation check](lib/stagnation.py).
+Set `AUDIT_STAGNATION` to the [stagnation check](lib/stagnation.py) from this skill.
+Set `STAGNATION_THRESHOLD` to the `stagnation_overlap` value from the project TOML
+configuration, using the [default](config.toml.template) when it is absent. Use the report
+accepted in Step 3 and the preceding report from the same directory, when available.
 
 ```bash
-python3 ~/.claude/skills/audit-loop/lib/stagnation.py \
-  docs/audit-loop/round-${N}.json \
-  docs/audit-loop/round-$((N-1)).json \
-  "$(jq -r '.thresholds.stagnation_overlap // 0.5' docs/audit-loop/config.toml 2>/dev/null || echo 0.5)"
+if (( N > 1 )); then
+  python3 "$AUDIT_STAGNATION" "$AUDIT_REPORT" "$AUDIT_PREVIOUS_REPORT" "$STAGNATION_THRESHOLD"
+else
+  python3 "$AUDIT_STAGNATION" "$AUDIT_REPORT"
+fi
 ```
 
-Outputs JSON: `{stagnation, repeated, prev_critical, repeated_fingerprints}`. Persist into `state.json.rounds[N].stagnation_with_prev`. R1 always returns `stagnation=false`.
+The JSON result includes `stagnation`, `repeated` and `prev_critical`, with
+`repeated_fingerprints` when a previous report is available. For a normal run, persist
+`stagnation` into `state.json.rounds[N].stagnation_with_prev`. For a dry run, use the
+result and the accepted report to print the findings table. Round 1 has no preceding report.
 
 ### Step 5. Findings-loop (Claude processes each finding)
 
@@ -420,7 +472,7 @@ Disables all side effects after Step 4. Exact behavior:
 | Batch-qa | runs | **skipped** |
 | Round gate, round-md, state.json | written | **not written** |
 
-Exit message: `DRY-RUN complete · {C}c/{M}m/{Min}min · no changes made · see docs/audit-loop/dry-run/round-1.json`. Idempotent — repeated dry-runs overwrite the dry-run output without touching real state.
+Exit message: `DRY-RUN complete · {C}c/{M}m/{Min}min · no changes made · see ${AUDIT_REPORT}`. Idempotent — repeated dry-runs overwrite the dry-run output without touching real state.
 
 ## Smoke-test fixture
 

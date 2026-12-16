@@ -7,18 +7,6 @@ sys.path.insert(0, str(LIB))
 import budget  # noqa: E402
 
 
-def _state(rounds: list[list[tuple[str, str]]]) -> dict:
-    """rounds = [[(fp, src), ...], ...] where src ∈ auto_applied|asked|still_open."""
-    return {"rounds": [
-        {src: [{"fingerprint": fp} for f, src_ in items if src_ == src]
-         for src in ("auto_applied", "asked", "still_open", "deferred")
-         for f, _ in [(None, None)]}  # init keys
-        | {src: [{"fingerprint": f} for f, s in items if s == src]
-           for src in ("auto_applied", "asked", "still_open", "deferred")}
-        for items in rounds
-    ]}
-
-
 def test_zero_appearances():
     assert budget.appearances("aaa", {"rounds": []}) == 0
 

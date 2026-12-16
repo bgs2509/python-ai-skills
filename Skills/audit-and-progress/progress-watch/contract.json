@@ -4,7 +4,7 @@
   "inputs": {
     "monitor_scope": [
       "record",
-      "Specified target, interval, stop condition and available monitoring capability."
+      "Specified target, observation scope and, for recurring monitoring, an authorized interval and verified scheduler capability."
     ]
   },
   "evidence": {
@@ -15,18 +15,18 @@
   },
   "effects": {
     "read": "Read status data without changing monitored work.",
-    "subprocess": "Run scoped polling or an available authorized scheduler."
+    "subprocess": "Run bounded read-only probes and the decision script.",
+    "write": "Create a recurring check only on a recurring request. Cancel only a job verified against its creation receipt.",
+    "remote-write": "If the verified scheduler is remote, apply the same recurring request and receipt requirements."
   },
   "callers": [
     "user"
   ],
-  "on_failure": "Stop on completion or unsupported probes and report the last observation.",
-  "dependencies": [],
-  "legacy": [
+  "on_failure": "Report the last verified observation and preserve unknown results. Hold recurring or cancellation effects when capability or ownership is uncertain.",
+  "dependencies": [
     {
-      "package": "W10",
-      "reference": "Legacy scheduling and tracker probes",
-      "reason": "Use existing bounded observation until scheduler capability handling is migrated."
+      "kind": "data",
+      "target": "scripts/monitor.py"
     }
   ]
 }

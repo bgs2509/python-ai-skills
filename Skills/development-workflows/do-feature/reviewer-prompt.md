@@ -25,17 +25,27 @@ reviews. Report the paths and requirements actually checked against this revisio
 {REVIEW_PROCEDURE}
 
 Verify each finding with an exact location and an observed or reproducible failure.
-State the concrete scenario, impact, proposed fix and evidence. Label an unverified
-observation `HYPOTHESIS` and identify any required evidence it leaves unproven.
+Include the affected file and line, the observation that supports the finding, its
+concrete impact, and the next check that would verify a fix. Include the proposed
+fix in that check when you can identify one. Label an unverified observation `HYPOTHESIS` and name the required evidence it leaves unproven.
 
 ## Final answer
 
 For a Markdown consumer, use the headings below and put the verdict on the last line.
-Write `none` for an empty section. List each open finding under its severity and each
-unproven requirement under **Not proven by tests**. Use `READY` only when all required
-evidence is current and the findings and unproven sections are empty. Use
-`READY WITH FIXES` when fixes are required and `NOT READY` if a blocker or missing
-required evidence prevents acceptance.
+Write `none` for an empty section. List each open finding under its severity as a
+single bullet and each unproven requirement under **Not proven by tests**. Use the same
+finding text in the structured `findings` array, without the Markdown bullet prefix.
+
+```text
+src/file.py:42 | Evidence: check reproduces the failure | Impact: startup fails | Next check: rerun the startup test after the fix
+```
+
+- `READY` requires current evidence and empty findings and unproven sections.
+- `READY WITH FIXES` requires at least one finding in the format above. Each listed
+  check must verify the corresponding fix against a new candidate revision before
+  the reviewer can return `READY`.
+- `NOT READY` records blocking findings or missing required evidence. Preserve the
+  findings and identify the checks that are required for reconsideration.
 
 ```markdown
 ## Findings
@@ -48,11 +58,13 @@ none
 ## Not proven by tests
 none
 ## Verdict
-READY
+<verdict>
 ```
 
 For the bounded offline operation adapter, supply the final findings, unproven
 requirements, actual path coverage and a single verdict in the structured review
 object required by the adapter. Its `coverage` reports the paths assigned for direct
 inspection. Capture the overall requirement and interaction checks in the answer and
-independent evidence. Keep verdict tokens out of diagnostics and the answer body.
+independent evidence. Declare the verdict only in the structured `verdict` field.
+For Markdown, declare it only on the line under **Verdict**. Put diagnostics in
+the separate diagnostic channel.

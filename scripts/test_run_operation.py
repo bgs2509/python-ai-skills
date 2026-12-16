@@ -593,6 +593,7 @@ def reviewing(
         (None, ("unexpected edit",), ()),
         (None, (), ("mandatory test missing",)),
         (None, ("NOT READY",), ()),
+        (None, (), ("**NOT READY**",)),
     ],
 )
 def test_review_rejects_stale_coverage_and_conflicting_ready(
@@ -612,10 +613,50 @@ def test_review_rejects_stale_coverage_and_conflicting_ready(
     }
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "1. NOT READY",
+        "**Verdict**: NOT READY",
+        "Final verdict: NOT READY — the required check failed.",
+        "  2) > **Final verdict**: `NOT READY` — check the failing test.",
+        "- **NOT READY**: one requirement remains unproven.",
+        "NOT READY. The check failed.",
+        "Verdict — READY WITH FIXES; a correction is required.",
+        "Final **verdict:** ‘NOT READY’ (startup check incomplete).",
+    ],
+)
+def test_r26_rejects_additional_verdict_in_structured_answer(
+    safe_tmp_path, registry_file, line
+):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    task = json.loads(op.task.read_bytes()) | {
+        "answer": f"Reviewed the candidate.\n{line}"
+    }
+    saved(op.task, task)
+    op.spec["input_revision"] = digest(op.task.read_bytes())
+    op.spec["attempt_limit"] = 1
+    result = op.run()
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["status"] == "hold"
+    assert report["attempts"][0]["reason"] == "Conflicting verdicts"
+
+
 def test_missing_current_phase_evidence_restores_full_review(
     safe_tmp_path, registry_file
 ):
     op = reviewing(safe_tmp_path, registry_file, "READY")
+    task = json.loads(op.task.read_bytes()) | {
+        "answer": "The past review recorded NOT READY.\n"
+        "Ready checks covered the interaction.\n"
+        "Verdict tracking retains prior results.\n"
+        "READY-made fixtures are available.\n"
+        "READY_TO_START is a fixture marker.\n"
+        "‘NOT READY’ was a value in the previous fixture."
+    }
+    saved(op.task, task)
+    op.spec["input_revision"] = digest(op.task.read_bytes())
     assert op.run().returncode == 0
     assert op.verification().returncode == 0
 
@@ -631,6 +672,8 @@ def test_missing_current_phase_evidence_restores_full_review(
         pytest.param(
             {"change_revision": "earlier"}, ["a.py", "b.py"], True, id="stale-full"
         ),
+        pytest.param({"base_revision": "earlier"}, ["b.py"], False, id="stale-base"),
+        pytest.param({"plan_revision": "earlier"}, ["b.py"], False, id="stale-plan"),
         pytest.param({"verified": False}, ["b.py"], False, id="unverified-partial"),
         pytest.param({"verified": False}, ["a.py", "b.py"], True, id="unverified-full"),
         pytest.param({}, [], True, id="all-phases-current"),
@@ -656,14 +699,42 @@ def test_r26_mixed_phase_evidence_requires_full_review(
         }
 
 
+@pytest.mark.parametrize(
+    "findings",
+    [
+        (),
+        ("required test failed",),
+        ("a.py:1 | Evidence: check failed | Impact: startup fails",),
+        (
+            "../a.py:1 | Evidence: check failed | Impact: startup fails | Next check: run test_a",
+        ),
+    ],
+)
+def test_conditional_review_requires_anchored_findings_and_stays_held(
+    safe_tmp_path, registry_file, findings
+):
+    op = reviewing(safe_tmp_path, registry_file, "READY WITH FIXES", findings=findings)
+    op.spec["attempt_limit"] = 1
+    result = op.run()
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["status"] == "hold"
+    assert report["remaining_attempts"] == 0
+    assert report["attempts"][0]["outcome"] == "check_failed"
+    assert not (op.workspace / op.spec["destination"]).exists()
+    assert op.run().returncode == 1
+    assert len(op.state()["attempts"]) == 1
+
+
 @pytest.mark.parametrize("verdict", ["NOT READY", "READY WITH FIXES"])
 def test_negative_review_delivers_but_blocks_acceptance_and_substitution(
     safe_tmp_path, registry_file, verdict
 ):
-    op = reviewing(
-        safe_tmp_path, registry_file, verdict, findings=("required test failed",)
-    )
+    finding = "a.py:1 | Evidence: check failed | Impact: startup fails | Next check: run test_a"
+    op = reviewing(safe_tmp_path, registry_file, verdict, findings=(finding,))
     assert json.loads(op.run().stdout)["status"] == "delivered"
+    delivered = json.loads((op.workspace / op.spec["destination"]).read_bytes())
+    assert delivered["review"]["findings"] == [finding]
     assert op.verification(change_revision="stale").returncode != 0
     assert op.state()["checkpoint"] == "delivered"
     rejection = op.verification()
@@ -679,6 +750,21 @@ def test_negative_review_delivers_but_blocks_acceptance_and_substitution(
     assert op.verification().returncode != 0
     assert op.run().returncode != 0
     assert op.state()["attempts"] == [attempt]
+
+
+def test_revised_review_requires_current_recheck_evidence(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    checks = VERIFY | {"recheck-startup": "startup-passed-on-the-candidate"}
+    op.spec["required_checks"] = list(checks)
+    assert json.loads(op.run().stdout)["status"] == "delivered"
+    assert json.loads(op.verification().stdout)["status"] == "hold"
+    stale = op.verification(plan_revision="earlier-plan", checks=checks)
+    assert json.loads(stale.stdout)["status"] == "hold"
+    assert op.state()["checkpoint"] == "delivered"
+    confirmed = op.verification(checks=checks)
+    assert confirmed.returncode == 0
+    assert json.loads(confirmed.stdout)["status"] == "accepted"
+    assert op.state()["verification"]["checks"] == checks
 
 
 def test_review_history_must_cover_the_authorized_change(safe_tmp_path, registry_file):

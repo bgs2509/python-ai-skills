@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 _RUFF_LINE = re.compile(
-    r"^(?P<file>[^:]+):(?P<line>\d+):\d+:\s+(?P<rule>[A-Z]\d+)\s+(?:\[\*\]\s+)?(?P<msg>.+?)\s*$"
+    r"^(?P<file>[^:]+):(?P<line>\d+):\d+:\s+(?P<rule>[A-Z]+\d+)\s+(?:\[\*\]\s+)?(?P<msg>.+?)\s*$"
 )
 
 _MYPY_LINE = re.compile(
@@ -84,14 +84,18 @@ def parse_ai_section_json(report_md: str) -> list[dict[str, Any]]:
         items = _json.loads(m.group(1))
     except _json.JSONDecodeError:
         return []
-    out: list[dict[str, Any]] = []
-    for it in items or []:
-        out.append({
+    return normalize_ai_findings(items or [])
+
+
+def normalize_ai_findings(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
             "check_id": it.get("check_id", "ai-unknown"),
             "file": it["file"],
             "line": int(it.get("line", 0)),
             "severity": it.get("severity", "middle"),
             "rule_id": it.get("rule_id", ""),
             "message_raw": it.get("message", ""),
-        })
-    return out
+        }
+        for it in items
+    ]

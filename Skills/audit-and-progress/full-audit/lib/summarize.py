@@ -32,10 +32,10 @@ SEVERITY: dict[str, str] = {
 ADVICE: dict[str, str] = {
     "01-ruff-check":    "uv run ruff check . --fix    (root: dead code / unused imports / async misuse)",
     "02-ruff-format":   "uv run ruff format .         (zero-discussion auto-fix)",
-    "03-mypy":          "add type annotations; src.shared.* is strict — start there",
+    "03-mypy":          "inspect type errors for the selected project-owned targets",
     "04-gitleaks":      "ROTATE secret NOW; then `git filter-repo --invert-paths --path <file>` + force-push (with team consent)",
     "05-secret-files":  "git rm --cached <file>; add to .gitignore; rotate the secret",
-    "06-pytest-unit":   "uv run pytest tests/unit -x -vv  (stop at first failure, full traceback)",
+    "06-pytest-unit":   "inspect the selected suite's output and rerun the failing tests",
     "07-pytest-int":    "make test-up && make test-integration  (DB+migrations required)",
     "08-grace-lint":    "follow `grace lint` output; for SSoT drift run grace-refresh skill",
     "10-ssot-drift":    "edit discovery.md/design.md and let pre-commit regen XML; or run grace-refresh",

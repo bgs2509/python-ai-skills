@@ -424,13 +424,35 @@ def test_do_feature_reviewer_prompt_matches_text_receipt_consumer():
 
     root = Path(__file__).resolve().parents[1]
     path = root / "Skills/development-workflows/do-feature/reviewer-prompt.md"
-    _, start, example = path.read_text().partition("```markdown\n")
-    assert start, "The review protocol must include a complete Markdown answer"
+    prompt = path.read_text()
+    _, start, example = prompt.partition("```markdown\n")
+    assert start, "The review protocol must include a Markdown answer template"
     answer, end, _ = example.partition("```")
     assert end
-    assert text_review(answer) == "READY"
+    assert prompt.count("<verdict>") == answer.count("<verdict>") == 1
+    assert answer.splitlines()[-1] == "<verdict>"
+    _, start, finding = prompt.partition("```text\n")
+    assert start
+    finding, end, _ = finding.partition("```")
+    assert end
+    blocked = answer.replace("none", f"- {finding.strip()}", 1)
+
+    ready = answer.replace("<verdict>", "READY")
+    assert text_review(ready) == "READY"
+    for verdict in ("READY WITH FIXES", "NOT READY"):
+        assert text_review(blocked.replace("<verdict>", verdict)) == verdict
+
+    with pytest.raises(ValueError, match="Invalid or conflicting terminal verdict"):
+        text_review(answer)
     with pytest.raises(ValueError, match="READY contradicts"):
-        text_review(answer.replace("none", "A required check failed.", 1))
+        text_review(blocked.replace("<verdict>", "READY"))
+    with pytest.raises(ValueError, match="requires at least one finding"):
+        text_review(answer.replace("<verdict>", "READY WITH FIXES"))
+    conflicting = blocked.replace("<verdict>", "NOT READY").replace(
+        "## Not proven by tests\nnone", "## Not proven by tests\nFinal verdict: READY — checks passed",
+    )
+    with pytest.raises(ValueError, match="Invalid or conflicting terminal verdict"):
+        text_review(conflicting)
 
 
 def test_completion_order_is_a_suffix_of_permitted_invocations(safe_tmp_path, skill):

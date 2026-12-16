@@ -1,9 +1,10 @@
 """Tests for source_dirs.derive and the run.sh wiring."""
+import json
 from pathlib import Path
 
 import pytest
 
-from source_dirs import derive, main, vulture_args
+from source_dirs import derive, main, mypy_selection, vulture_args
 
 RUN_SH = Path(__file__).resolve().parent.parent / "lib" / "run.sh"
 
@@ -70,6 +71,85 @@ def test_mypy_files_comma_separated_string(tmp_path):
     assert derive(tmp_path) == ["backend", "shared"]
 
 
+def declare_mypy_files(root, paths):
+    (root / "pyproject.toml").write_text(f"[tool.mypy]\nfiles = {json.dumps(paths)}\n")
+
+
+def test_mypy_targets_resolve_recursive_mixed_globs(tmp_path):
+    root = make(tmp_path, ["src/nested", "pkg"])
+    for name in ("src/main.py", "src/nested/worker.py", "src/stubs.pyi", "pkg/mod.py"):
+        (root / name).touch()
+    declare_mypy_files(root, [
+        "src/**/*.py", " src/*.pyi ", "./src/main.py", "src/*/*.py",
+        "pkg", "pkg/*.py", "gone/*.py",
+    ])
+
+    targets, problems = mypy_selection(root, ["src"], False)
+    assert set(targets) == {
+        "pkg", "src/main.py", "src/nested/worker.py", "src/stubs.pyi",
+    }
+    assert len(targets) == 4
+    assert problems == []
+
+
+def test_mypy_targets_keep_only_owned_arguments(tmp_path):
+    root = make(tmp_path / "project", ["src/real"])
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "outside.py").touch()
+    (root / "src/link").symlink_to(outside, target_is_directory=True)
+    (root / "src/link.py").symlink_to(outside / "outside.py")
+    for name in ("src/owned.py", "src/real/nested.py", "--option.py", "@args.py", "src/bad\nname.py"):
+        (root / name).touch()
+    declare_mypy_files(root, [
+        str(outside / "*.py"), "../outside/*.py", "--option.py", "@args.py", "*.py",
+        "src/**/*.py", "src/*/*.py", "src/link/*.py", "src/link.py",
+        str(root / "src/owned.py"),
+    ])
+
+    targets, problems = mypy_selection(root, ["src"], False)
+    assert targets == ["src/owned.py", "src/real/nested.py"]
+    assert any("unsafe or out-of-project target" in issue for issue in problems)
+    assert any("bad\\nname.py" in issue for issue in problems)
+
+
+def test_mypy_unsafe_directory_uses_local_sources_and_retains_safe_subdirectory(tmp_path):
+    root = make(tmp_path / "project", ["src/clean", "src/other"])
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "outside.py").touch()
+    (root / "src/link").symlink_to(outside, target_is_directory=True)
+    (root / "src/clean/mod.py").touch()
+    (root / "src/other/mod.py").touch()
+    (root / "src/unlisted.py").touch()
+    declare_mypy_files(root, ["src", "src/clean", "src/other/*.py"])
+
+    assert mypy_selection(root, ["src"], False) == (
+        ["src/clean", "src/other/mod.py", "src/unlisted.py"],
+        [],
+    )
+
+
+def test_explicit_mypy_file_remains_selected_with_configured_excludes(tmp_path):
+    root = make(tmp_path, ["src"])
+    (root / "src/excluded.py").touch()
+    (root / "src/included.py").touch()
+    (root / "pyproject.toml").write_text(
+        '[tool.mypy]\nfiles = ["src", "src/excluded.py"]\nexclude = "excluded"\n'
+    )
+
+    assert mypy_selection(root, ["src"], False) == (["src", "src/excluded.py"], [])
+
+
+@pytest.mark.parametrize("configured", [[], "", ["src/missing*.py"]])
+def test_explicit_mypy_files_without_matches_do_not_use_fallback(tmp_path, configured):
+    root = make(tmp_path, ["src"])
+    (root / "src/main.py").touch()
+    declare_mypy_files(root, configured)
+
+    assert mypy_selection(root, ["src"], False) == ([], [])
+
+
 def test_probe_skips_excluded_dirs(tmp_path):
     make(tmp_path, ["docs", "data"], pkgs=["bot", "tests", ".venv", "scripts"])
     assert derive(tmp_path) == ["bot"]
@@ -77,6 +157,11 @@ def test_probe_skips_excluded_dirs(tmp_path):
 
 def test_probe_ignores_dirs_without_init(tmp_path):
     make(tmp_path, ["plain"], pkgs=["bot"])
+    assert derive(tmp_path) == ["bot"]
+
+
+def test_probe_ignores_unsafe_argument_names(tmp_path):
+    make(tmp_path, pkgs=["--flag", "@argfile", "bad\nname", "bot"])
     assert derive(tmp_path) == ["bot"]
 
 

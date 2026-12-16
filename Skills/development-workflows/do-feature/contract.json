@@ -10,7 +10,7 @@
   "evidence": {
     "change_result": [
       "record",
-      "Current scope and revisions, gate decisions, changed paths, check results, independent review coverage and verdict, known gaps, and issue and Git outcomes."
+      "Current scope and revisions, gate decisions, changed paths, check results, independent review coverage and verdict, unresolved blockers with next checks, known gaps, and issue and Git outcomes."
     ]
   },
   "effects": {
@@ -88,7 +88,7 @@
     {
       "package": "W10",
       "reference": "Canonical Markdown review headings and terminal verdict",
-      "reason": "Preserve the accepted text receipt format for compatible consumers while independent verdict validation is migrated."
+      "reason": "Preserve the Markdown headings and verdict tokens for text consumers. Validate findings using the same evidence fields as structured review."
     }
   ]
 }

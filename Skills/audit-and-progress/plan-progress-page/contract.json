@@ -4,7 +4,7 @@
   "inputs": {
     "tracked_plan": [
       "record",
-      "Authorized plan or issue, evidence of work intervals and output preference."
+      "Authorized plan or issue, optional observed work intervals with provenance, and local output preference."
     ]
   },
   "evidence": {
@@ -38,13 +38,6 @@
     {
       "kind": "example",
       "target": "assets/example-plan.json"
-    }
-  ],
-  "legacy": [
-    {
-      "package": "W10",
-      "reference": "Claude transcript discovery",
-      "reason": "Retain historical interval loading until proven interval inputs are available."
     }
   ]
 }

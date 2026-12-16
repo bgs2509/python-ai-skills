@@ -362,6 +362,7 @@ def test_beads_hook_enforces_checkout_quality_gate(
         Path("scripts/skill_inventory.py"),
         Path("scripts/skill_contracts.py"),
         skill / "SKILL.md",
+        skill / "scripts/monitor.py",
         contract,
     ):
         destination = root / relative

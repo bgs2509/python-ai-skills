@@ -138,11 +138,14 @@ Quality, destructive-operation, push and external-effect authority remain separa
    current, its uncovered path list can be empty, while the review still verifies interactions,
    overall requirements and late edits against the frozen change. When any receipt is
    unproven, the adapter requires coverage of the full declared path list.
-4. Verify findings, current scope and checks before accepting a final verdict. A malformed
-   answer, absent checks, unresolved findings, stale coverage or unverified independence
-   leaves review pending or rejected as applicable. A negative delivery never advances
-   the workflow to accepted. Recheck fixes on the new revision. Retain the verified
-   checks and review evidence with the final verdict.
+4. Accept only a complete `READY` result with verified findings, current coverage,
+   reviewer independence and required checks. Keep unresolved blockers with the file
+   and line, evidence, impact and next check specified by the reviewer template. A
+   `READY WITH FIXES` result holds completion. Include each next check in the required
+   verification for the new candidate revision and bind actual results to that revision
+   and final answer. Require a fresh independent verdict with current coverage after the
+   fixes. A malformed or missing answer remains held when the authorized attempts end.
+   Retain the last verified checkpoint, blockers and next check for resumption.
 5. Run the project lint and full test suite against the final revision. Resolve new lint
    failures and run all other applicable project checks.
    If a Sentrux baseline was required, repeat the CLI rule check and compare the complete

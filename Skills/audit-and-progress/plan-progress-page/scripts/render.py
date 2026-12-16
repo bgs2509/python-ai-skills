@@ -15,7 +15,15 @@ import re
 import sys
 from pathlib import Path
 
-TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "template.html"
+SCRIPT_DIR = Path(__file__).resolve().parent
+if __name__ == "__main__" and sys.flags.safe_path:
+    # The installed skill may be linked into a user profile. Only write the requested page.
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import session_hours  # noqa: E402
+
+TEMPLATE = SCRIPT_DIR.parent / "assets" / "template.html"
 TIME_RE = re.compile(r"^\d\d\.\d\d \d\d:\d\d$")
 # "updated" carries the year the page reads every "ДД.ММ ЧЧ:ММ" in.
 UPDATED_RE = re.compile(r"^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)\b")
@@ -30,6 +38,10 @@ def _key(t: str) -> tuple[int, int, int, int]:
     return month, day, hour, minute
 
 
+def _is_time(value: object) -> bool:
+    return isinstance(value, str) and TIME_RE.fullmatch(value) is not None
+
+
 def validate(plan: dict) -> list[str]:
     """Return every broken invariant of the plan; empty list means valid."""
     errors: list[str] = []
@@ -39,10 +51,14 @@ def validate(plan: dict) -> list[str]:
     if errors:
         return errors
     for key in ("start", "finish"):
-        if not TIME_RE.match(plan[key]):
+        if plan[key] is not None and not _is_time(plan[key]):
             errors.append(f"{key} must be 'ДД.ММ ЧЧ:ММ', got {plan[key]!r}")
     if not UPDATED_RE.match(plan["updated"]):
         errors.append(f"updated must start with 'ДД.ММ.ГГГГ ЧЧ:ММ', got {plan['updated']!r}")
+    try:
+        session_hours.summarize(plan.get("work_evidence", {}))
+    except ValueError as exc:
+        errors.append(str(exc))
     window = plan.get("work_window", [10, 23])
     if not (isinstance(window, list) and len(window) == 2 and all(isinstance(h, int) for h in window) and 0 <= window[0] < window[1] <= 24):
         errors.append(f"work_window must be [start_hour, end_hour] with 0 <= start < end <= 24, got {window!r}")
@@ -66,10 +82,13 @@ def validate(plan: dict) -> list[str]:
         if state != "done" and st.get("fact"):
             errors.append(f"{where}: fact is true only for done stages (run shows 'начало факт, конец прогноз')")
         for key in ("start", "end"):
-            if not TIME_RE.match(st.get(key, "")):
-                errors.append(f"{where}: {key} must be 'ДД.ММ ЧЧ:ММ'")
-        if TIME_RE.match(st.get("start", "")) and TIME_RE.match(st.get("end", "")) and _key(st["end"]) < _key(st["start"]):
+            if key not in st or (st[key] is not None and not _is_time(st[key])):
+                errors.append(f"{where}: {key} must be 'ДД.ММ ЧЧ:ММ' or null")
+        known_dates = _is_time(st.get("start")) and _is_time(st.get("end"))
+        if known_dates and _key(st["end"]) < _key(st["start"]):
             errors.append(f"{where}: end is earlier than start")
+        if st.get("fact") and not known_dates:
+            errors.append(f"{where}: fact requires known start and end")
         for sub in st.get("subs", []):
             if len(sub) != 2 or sub[0] not in SUB_STATES:
                 errors.append(f"{where}: sub-stage {sub!r} must be [d|r|w, text]")
@@ -90,13 +109,36 @@ def validate(plan: dict) -> list[str]:
     return errors
 
 
+def _work_notes(evidence: session_hours.WorkEvidence) -> list[str]:
+    start = html.escape(evidence.plan_start or "неизвестно")
+    if evidence.start_source:
+        start += f" ({html.escape(evidence.start_source)})"
+    observed = "неизвестно" if evidence.observed_hours is None else f"{evidence.observed_hours:.3g} ч"
+    notes = [
+        f"<b>Подтверждённое начало</b> — {start}.",
+        f"<b>Учтённое рабочее время</b> — {observed}.",
+        "<b>Полное рабочее время</b> — неизвестно. Время учтено только по переданным интервалам.",
+    ]
+    if evidence.sources:
+        notes.append(f"<b>Источники интервалов</b> — {html.escape(', '.join(evidence.sources))}.")
+    if evidence.missing_intervals:
+        notes.append(f"<b>Интервалы без подтверждённых границ</b> — {evidence.missing_intervals} шт.")
+    return notes
+
+
 def render(plan: dict) -> str:
     """Fill the template; meta values and foot paragraphs are trusted HTML."""
     meta = "\n".join(
         f"    <div><dt>{html.escape(label)}</dt><dd>{value}</dd></div>" for label, value in plan["meta"]
     )
-    foot = "\n".join(f"    <p>{para}</p>" for para in plan["foot"])
+    work_notes = _work_notes(session_hours.summarize(plan.get("work_evidence", {})))
+    foot = "\n".join(f"    <p>{para}</p>" for para in [*work_notes, *plan["foot"]])
+    calendar_ready = all(
+        stamp is not None
+        for stamp in (plan["start"], plan["finish"], *(s[key] for s in plan["stages"] for key in ("start", "end")))
+    )
     data = {k: plan[k] for k in ("updated", "start", "finish", "stages")}
+    data["calendar_ready"] = calendar_ready
     data["ann_label"] = plan.get("ann_label", "")
     data["ann_summary"] = plan.get("ann_summary", "")
     data["work_window"] = plan.get("work_window", [10, 23])
@@ -107,6 +149,8 @@ def render(plan: dict) -> str:
         ("{{TITLE}}", html.escape(plan["title"])),
         ("{{META}}", meta),
         ("{{FOOT}}", foot),
+        ("{{HIDE_CALENDAR}}", "" if calendar_ready else " hidden"),
+        ("{{CALENDAR_STATUS}}", "" if calendar_ready else "<p>Для календарных графиков не хватает дат.</p>"),
         ("{{DATA}}", data_js),
     ):
         out = out.replace(key, value)
@@ -125,7 +169,7 @@ def main(argv: list[str]) -> int:
     Path(argv[2]).write_text(render(plan), encoding="utf-8")
     total = sum(s["hours"] for s in plan["stages"])
     done = sum(s["done"] for s in plan["stages"])
-    print(f"written {argv[2]}: done {100 * done / total:.1f}% ({done:g} h of {total:g} h), finish {plan['finish']}")
+    print(f"written {argv[2]}: done {100 * done / total:.1f}% ({done:g} h of {total:g} h), finish {plan['finish'] or 'unknown'}")
     return 0
 
 

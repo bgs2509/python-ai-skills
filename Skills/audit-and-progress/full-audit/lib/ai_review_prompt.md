@@ -97,7 +97,7 @@ _Coverage: <N> findings (critical: <C>, middle: <M>, minor: <Min>)._
 _Files inspected: <N>; modules cross-checked: <N>._
 
 ### Critical
-1. **[Spec↔code] FR-12 not implemented in `src/processor/scorer.py:142`**
+1. **[FR-12]** Spec conflict in `src/processor/scorer.py:142`
    - Evidence: spec — "score must be clamped to [0,1]"; code — `return raw_score` (no clamp).
    - Why: downstream `notifier` assumes 0..1, will misbehave for negative inputs.
    - Fix: add `min(1.0, max(0.0, raw_score))` and unit test for boundary.
@@ -109,7 +109,7 @@ _Files inspected: <N>; modules cross-checked: <N>._
 …
 
 ### Open questions
-- `src/ingestor/persistence.py:55` использует `asyncio.gather(..., return_exceptions=False)` — не ясно, преднамеренно ли
+- **[batch-failure]** `src/ingestor/persistence.py:55` использует `asyncio.gather(..., return_exceptions=False)` — не ясно, преднамеренно ли
   свалить весь батч при первом исключении. Уточнить с автором / в design.md.
 ```
 
@@ -129,8 +129,25 @@ Directly under `## AI deep code analysis` (BEFORE the `### Critical` / `### Midd
     ]
     ```
 
-Rules:
-- One object per finding. The human-readable subsections below MUST list the same findings — no findings in subsections that are absent from the JSON block, and vice versa.
-- `check_id` MUST start with `ai-` (e.g. `ai-spec-conflict`, `ai-arch-drift`, `ai-test-gap`, `ai-security`, `ai-doc-drift`, `ai-hygiene`).
-- `severity` ∈ `critical|middle|minor|open`.
-- If no findings: emit `[]` AND the existing empty-sentinel ("No findings after full pass through 7 categories" + "Modules inspected: ...").
+Use one JSON object per finding. The same finding must appear in one text bullet under its severity heading. Put **[rule_id]** and the first evidence location on the bullet's first line. Use a backticked `path:line` or `path:start-end`, with a matching optional integer `end_line` in JSON. Put additional evidence and proposed fixes on indented lines.
+
+Use the `check_id` values in checklist order.
+
+1. `ai-spec-conflict`
+2. `ai-logic-conflict`
+3. `ai-arch-drift`
+4. `ai-test-gap`
+5. `ai-security`
+6. `ai-doc-drift`
+7. `ai-hygiene`
+
+Use a severity from `critical`, `middle`, `minor` or `open`, and the corresponding heading `Critical`, `Middle`, `Minor` or `Open questions`. Avoid duplicate findings at the same evidence coordinates for the same rule.
+
+Keep the report's audited Git commit in its Context or historical Snapshot. Cite regular tracked files in that commit using repository-relative paths and inclusive line numbers starting at one. Use the audited commit when inspecting evidence.
+
+For an explicitly empty result, emit `[]` in the same JSON fence. Follow it with the two lines below. Replace the sample paths with at least three distinct tracked files that were inspected.
+
+```markdown
+No findings after full pass through 7 categories.
+Modules inspected: src/app.py, docs/design.md, Makefile
+```

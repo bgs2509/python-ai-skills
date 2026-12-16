@@ -6,13 +6,19 @@ import re
 import sys
 from pathlib import Path
 
-from operation_io import read_file, sha256
+from operation_io import read_file, relative, sha256
 from resolve_route import names, read_object, record, require, text
 
 FORMAT = 1
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 REVISIONS = ("input_revision", "base_revision", "plan_revision", "change_revision")
 VERDICTS = {"READY", "READY WITH FIXES", "NOT READY"}
+VERDICT_TOKEN = re.compile(
+    "(?:"
+    + "|".join(re.escape(token) for token in sorted(VERDICTS, key=len, reverse=True))
+    + r")\b",
+    re.IGNORECASE,
+)
 USAGE_FIELDS = ("input", "cache_read", "cache_write", "output")
 REVIEW_HEADINGS = (
     "## Findings",
@@ -128,7 +134,43 @@ def validate_answer(answer: dict, packet: dict) -> dict:
     return proposals
 
 
-def validate_review(answer: dict, packet: dict):
+def verdict_declaration(line: str) -> bool:
+    line = re.sub(r"^(?:(?:[>#*+-]|[0-9]+[.)])[ \t]*)+", "", line.lstrip())
+    line = line.lstrip("*_` ")
+    label = re.match(
+        r"(?:final[*_`]*\s+[*_`]*)?verdict[*_` \t]*[:–—-]", line, re.IGNORECASE
+    )
+    value = line[label.end() :] if label else line
+    value = value.lstrip("*_` \t\"'“‘«([")
+    token = VERDICT_TOKEN.match(value)
+    if token is None:
+        return False
+    suffix = value[token.end() :].lstrip("*_` \t\"'”’»)]")
+    return bool(label or not suffix or re.match(r"[.,:;!?—–(\[]|-(?:\s|$)", suffix))
+
+
+def validate_findings(verdict: str, findings: list[str]) -> None:
+    require(
+        verdict != "READY WITH FIXES" or findings,
+        "READY WITH FIXES requires at least one finding",
+    )
+    for finding in findings:
+        location, _, details = finding.partition(" | Evidence: ")
+        evidence, _, details = details.partition(" | Impact: ")
+        impact, _, check = details.partition(" | Next check: ")
+        file, _, line = location.rpartition(":")
+        require(
+            re.fullmatch(r"[1-9][0-9]*", line)
+            and file.isprintable()
+            and "\\" not in file
+            and all(part.strip() for part in (file, evidence, impact, check))
+            and len(finding.splitlines()) == 1,
+            "A finding requires file:line, evidence, impact and next check",
+        )
+        relative(file)
+
+
+def validate_review(answer: dict, packet: dict) -> None:
     if packet["operation"] != "review":
         require("review" not in answer, "Unexpected review")
         return
@@ -137,20 +179,22 @@ def validate_review(answer: dict, packet: dict):
         set(review) == {"verdict", "findings", "unproven", "coverage"},
         "Incomplete final review",
     )
-    require(review["verdict"] in VERDICTS, "Invalid terminal verdict")
+    verdict = text(review["verdict"], "terminal verdict")
+    require(verdict in VERDICTS, "Invalid terminal verdict")
     findings = names(review["findings"], "findings")
     unproven = names(review["unproven"], "unproven requirements")
     require(
-        review["verdict"] != "READY" or not (findings or unproven),
+        verdict != "READY" or not (findings or unproven),
         "READY contradicts findings or unproven requirements",
     )
     body = [answer["answer"], *findings, *unproven]
     require(
         not any(
-            line.strip() in VERDICTS for part in body for line in part.splitlines()
+            verdict_declaration(line) for part in body for line in part.splitlines()
         ),
         "Conflicting verdicts",
     )
+    validate_findings(verdict, findings)
     covered = names(review["coverage"], "change coverage")
     require(len(covered) == len(set(covered)), "Duplicate change coverage")
     require(
@@ -163,8 +207,9 @@ def text_review(raw: str) -> str:
     """Check the final Markdown answer used by the legacy review role."""
     lines = [line.strip() for line in raw.splitlines() if line.strip()]
     require(lines and lines[0] == REVIEW_HEADINGS[0], "Review findings are missing")
+    verdict = lines[-1]
     require(
-        lines[-1] in VERDICTS and not any(line in VERDICTS for line in lines[:-1]),
+        verdict in VERDICTS and not any(map(verdict_declaration, lines[:-1])),
         "Invalid or conflicting terminal verdict",
     )
     require(
@@ -173,18 +218,26 @@ def text_review(raw: str) -> str:
     )
     headings = [line for line in lines if line.startswith("#")]
     require(tuple(headings) == REVIEW_HEADINGS, "Review sections are incomplete")
+    require(lines[1] == REVIEW_HEADINGS[1], "Unexpected text before finding severities")
+    findings: list[str] = []
     for start, end in zip(REVIEW_HEADINGS[1:], REVIEW_HEADINGS[2:]):
-        require(lines.index(end) - lines.index(start) > 1, "A review section is empty")
-        if lines[-1] == "READY":
-            require(
-                lines[lines.index(start) + 1 : lines.index(end)] == ["none"],
-                "READY contradicts findings or unproven requirements",
-            )
-    return lines[-1]
+        section = lines[lines.index(start) + 1 : lines.index(end)]
+        require(section, "A review section is empty")
+        if section == ["none"]:
+            continue
+        require("none" not in section, "A nonempty review section contains 'none'")
+        require(
+            verdict != "READY", "READY contradicts findings or unproven requirements"
+        )
+        if start != "## Not proven by tests":
+            findings.extend(re.sub(r"^[-*+] ", "", line) for line in section)
+    validate_findings(verdict, findings)
+    return verdict
 
 
 if __name__ == "__main__":
     try:
         print(text_review(read_file(Path(sys.argv[1]).absolute()).decode()))
-    except (OSError, ValueError):
+    except (OSError, ValueError) as error:
+        print(f"Invalid final review: {error}", file=sys.stderr)
         sys.exit(1)

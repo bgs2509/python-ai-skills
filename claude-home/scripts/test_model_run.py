@@ -962,6 +962,8 @@ def test_empty_answer_file_falls_back_to_stdout(env):
     "READY\n## Verdict\nINCOMPLETE\n",
     "NOT READY\n## Verdict\nREADY\n",
     "## Verdict\nREADY\n",
+    "## Findings\n### Critical\nnone\n### Important\nnone\n### Minor\nnone\n"
+    "## Not proven by tests\n**Verdict: NOT READY**\n## Verdict\nNOT READY\n",
     "",
 ])
 def test_reviewer_rejects_embedded_incomplete_or_diagnostic_verdicts(env, answer):
@@ -971,15 +973,63 @@ def test_reviewer_rejects_embedded_incomplete_or_diagnostic_verdicts(env, answer
     assert journal_lines(env)[0]["outcome"] == "check_failed"
 
 
-def complete_review(verdict):
+def complete_review(verdict, finding="none"):
     return (
-        "## Findings\n### Critical\nnone\n### Important\nnone\n"
+        f"## Findings\n### Critical\nnone\n### Important\n{finding}\n"
         "### Minor\nnone\n## Not proven by tests\nnone\n## Verdict\n" + verdict + "\n"
     )
 
 
 def review_command(answer):
     return "cat >/dev/null; echo READY >&2; printf %s " + shlex.quote(answer) + ' > "$MODEL_RUN_ANSWER_FILE"'
+
+
+@pytest.mark.parametrize("finding", [
+    "none",
+    "- required test failed",
+    "- a.py:1 | Evidence: check failed | Impact: startup fails",
+    "- ../a.py:1 | Evidence: check failed | Impact: startup fails | Next check: run test_a",
+])
+def test_conditional_review_requires_anchored_findings_and_stays_held(env, finding):
+    answer = complete_review("READY WITH FIXES", finding)
+    write_registry(env, registry(
+        {"only": model(review_command(answer))}, {"reviewer": {"models": ["only"]}},
+    ))
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]))
+    assert result.returncode == 1
+    assert not env["out"].exists()
+    attempt, = journal_lines(env)
+    assert attempt["outcome"] == "check_failed"
+    assert attempt["accepted"] is None
+
+
+@pytest.mark.parametrize("extra", [
+    "- file.py:1 | Evidence: failed | Impact: stuck | Next check: retest",
+    "1. NOT READY",
+])
+def test_reviewer_rejects_unscoped_content_before_severity_headings(env, extra):
+    answer = complete_review("READY").replace("## Findings\n", f"## Findings\n{extra}\n")
+    write_registry(env, registry(
+        {"only": model(review_command(answer))}, {"reviewer": {"models": ["only"]}},
+    ))
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]), "--expect", "^READY$")
+    assert result.returncode == 1
+    assert not env["out"].exists()
+    attempt, = journal_lines(env)
+    assert attempt["outcome"] == "check_failed"
+
+
+def test_shipped_review_prompt_works_with_anchored_expectation(env):
+    prompt = SCRIPT.resolve().parents[2] / "Skills/development-workflows/do-feature/reviewer-prompt.md"
+    env["task"].write_bytes(prompt.read_bytes())
+    answer = complete_review("READY")
+    write_registry(env, registry(
+        {"only": model(review_command(answer))}, {"reviewer": {"models": ["only"]}},
+    ))
+    result = run(env, "--role", "reviewer", "--out", str(env["out"]),
+                 "--expect", "^(READY|READY WITH FIXES|NOT READY)$")
+    assert result.returncode == 0, result.stderr
+    assert env["out"].read_text() == answer
 
 
 def test_complete_negative_review_is_delivered_without_substitution(env):
@@ -999,7 +1049,9 @@ def test_complete_negative_review_is_delivered_without_substitution(env):
 
 @pytest.mark.parametrize("verdict", ["NOT READY", "READY WITH FIXES"])
 def test_expect_rejection_keeps_negative_review_without_substitution(env, verdict):
-    answer = complete_review(verdict)
+    answer = complete_review(
+        verdict, "- a.py:1 | Evidence: check failed | Impact: startup fails | Next check: run test_a",
+    )
     write_registry(env, registry(
         {"first": model(review_command(answer)), "spare": model(review_command(complete_review("READY")))},
         {"reviewer": {"models": ["first", "spare"]}},

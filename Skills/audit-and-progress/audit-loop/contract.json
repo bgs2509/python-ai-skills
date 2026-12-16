@@ -10,7 +10,7 @@
   "evidence": {
     "audit_result": [
       "record",
-      "Validated findings, round results, commits and outstanding work."
+      "Findings validated against a fresh final answer, its round and pinned Git revision and tree, plus commits and outstanding work."
     ]
   },
   "effects": {

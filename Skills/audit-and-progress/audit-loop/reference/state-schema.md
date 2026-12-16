@@ -5,7 +5,7 @@ Versioned in git. SSoT for the cycle.
 ```json
 {
   "schema_version": 1,
-  "prompt_version": 1,
+  "prompt_version": 3,
   "started_at": "2026-04-30T12:00:00",
   "ended_at": null,
   "aborted": false,
@@ -21,8 +21,12 @@ Versioned in git. SSoT for the cycle.
       "interrupted_at": "ISO8601 or null",
       "git_tag_start": "audit-loop/R1/start",
       "codex_report": "docs/audit-loop/round-1.json",
-      "codex_log": "docs/audit-loop/round-1.codex.log",
+      "codex_revision": "captured Git commit object ID",
+      "codex_tree": "captured Git tree object ID",
+      "codex_answer": "docs/audit-loop/.round-1-XXXXXX/final-answer.json",
+      "codex_log": "docs/audit-loop/.round-1-XXXXXX/codex.log",
       "codex_exit_code": 0,
+      "codex_failure": null,
       "claude_decisions": "docs/audit-loop/round-1.md",
       "codex_summary": {"critical": 8, "medium": 7, "minor": 5},
       "auto_applied": [
@@ -62,3 +66,8 @@ Versioned in git. SSoT for the cycle.
 - `fingerprint = sha1(module_id|category|kind)[:8]` — canonical issue identity across rounds.
 - Every `rounds[N]` entry has either `completed_at` (success) or `aborted_at` (skipped/manually closed).
 - `prompt_version` frozen on R1 from `config.toml.codex_prompt_version`. Mismatch on R{N>1} → ERROR, abort.
+- `codex_report` marks an accepted answer. Create that checkpoint only after the final-answer
+  capture and snapshot validation succeed. Record the attempt's revision, tree, answer and log
+  paths and exit code before advancing. Preserve a failed attempt and its failure reason for
+  recovery. Keep private capture files out of round commits.
+- Historical entries may lack the capture fields and remain available to history readers.

@@ -95,9 +95,3 @@ def test_run_sh_passes_derived_dirs(script: str) -> None:
     text = RUN_SH.read_text(encoding="utf-8")
     line = next(ln for ln in text.splitlines() if script in ln)
     assert '"${METRIC_DIRS[@]}"' in line
-
-
-def test_run_sh_skips_anchor_and_contract_checks_without_dirs() -> None:
-    text = RUN_SH.read_text(encoding="utf-8")
-    assert 'skip "11-block-anchors" "block anchors paired" "$NO_SRC_REASON"' in text
-    assert 'skip "12-contracts" "MODULE_CONTRACT presence" "$NO_SRC_REASON"' in text
