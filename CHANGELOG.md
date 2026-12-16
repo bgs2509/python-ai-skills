@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Record the [Codex release rehearsal](docs/reports/20261216-codex-release-report.md) with exact source revisions, interrupted upgrades, reversal checks and the remaining conditions for live activation.
 - Record [optional search, navigation and extraction trials](docs/reports/20261216-codex-optional-tools-report.md) with matched parser snapshots, verified edits and explicit limits on live inference. Keep optional integrations off by default.
 - Add [opt-in vacancy operation routing](shared/codex-qwen.md#vacancy-operations) with read-only delegates, exact literal evidence validation and receipt checks for resuming the ordered batch rebuild. Preserve standalone invocation selections and limit reply drafts to a single draft file.
 - Add [bounded offline operation execution](shared/codex-qwen.md#bounded-offline-operation) with isolated provider launch, durable attempt limits, local effect reconciliation, separate delivery and independent acceptance, and measured usage reports.
