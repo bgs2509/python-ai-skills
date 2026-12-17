@@ -116,6 +116,63 @@ EOF
 
 The JSON result reports the requested and proposed selection, reason, policy digest, scope, fallback conditions and rejections. An eligible route yields `preview`. An unresolved constraint yields `hold` or `review_pending`. Each result carries `launch_allowed: false`. A malformed policy or invalid JSON exits with a validation error. Run `python3 -m pytest scripts/test_routing_acceptance.py -q` for the offline acceptance scenarios.
 
+### Reconcile a rejected change
+
+Keep every prior attempt in `review.attempts` with its observed identity. Preserve
+each rejected operation and its answer unchanged. For code changes only, a trusted
+coordinator may request a new review after independently checking the following
+metadata against the retained answer, investigation, patch and passing results.
+The preview validates consistency. Only the coordinator can establish the source
+and completeness of the history and resolve revision aliases to canonical IDs.
+
+Keep `outcome` equal to `negative`. Add both objects below to that attempt. This
+example uses synthetic references. Use the SHA-256 of the exact rejected answer
+in both objects. Include every finding and unproven requirement as a distinct
+reference, with one resolution per reference. Use separate check IDs and evidence
+references across all repairs. References use 1 to 128 ASCII letters, digits,
+dots, underscores or hyphens and start with a letter or digit.
+
+```json
+{
+  "rejection": {
+    "operation_ref": "old-review",
+    "answer_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "family": "reviewer-family",
+    "verdict": "READY WITH FIXES",
+    "base_revision": "base-1",
+    "plan_revision": "plan-2",
+    "change_revision": "rejected-1",
+    "findings": ["startup"],
+    "unproven": []
+  },
+  "reconciliation": {
+    "answer_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "change_revision": "change-3",
+    "resolutions": {
+      "startup": {
+        "investigation": "reproduction",
+        "fix": "patch",
+        "check": "recheck-startup",
+        "status": "passed",
+        "evidence": "pass-startup"
+      }
+    }
+  }
+}
+```
+
+A `NOT READY` verdict also needs at least one identified issue. A `READY WITH FIXES`
+verdict requires a finding. Keep the approved base and plan. Recheck all repairs on
+the latest candidate, distinct from every rejected revision. Missing evidence,
+a changed scope or an exhausted reviewer set keeps the review pending.
+
+Use a fresh, separately authorized read-only operation outside
+`review.rejected_operations`. Supply all current changed paths, even with prior phase
+receipts. Include every key of the preview's `review.rechecks` in `required_checks`
+and its exact evidence reference in the new verification's `checks`. The new answer
+still requires full coverage, a fresh independent `READY` and
+[execution proof](#verify-a-delivered-review). Apply these rules to reserves too.
+
 ## Codex turn observations
 
 For a coordinator controlling a scoped App Server connection, use

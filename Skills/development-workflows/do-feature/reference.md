@@ -152,8 +152,12 @@ Quality, destructive-operation, push and external-effect authority remain separa
    and line, evidence, impact and next check specified by the reviewer template. A
    `READY WITH FIXES` result holds completion. Include each next check in the required
    verification for the new candidate revision and bind actual results to that revision
-   and final answer. Require a fresh independent verdict with current coverage after the
-   fixes. A malformed or missing answer remains held when the authorized attempts end.
+   and final answer. After a negative code review, retain the original rejection and
+   [reconcile all issues](../../../shared/codex-qwen.md#reconcile-a-rejected-change)
+   on a new revision. Require a distinct read-only operation and full coverage of
+   every current change path even when phase receipts are current. Exclude prior
+   reviewers and require a fresh independent verdict. A malformed or missing
+   answer remains held when the authorized attempts end.
    Retain the last verified checkpoint, blockers and next check for resumption.
 5. Run the project lint and full test suite against the final revision. Resolve new lint
    failures and run all other applicable project checks.

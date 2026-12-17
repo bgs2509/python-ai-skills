@@ -93,8 +93,8 @@ def entries(authority: dict, key: str) -> list[dict]:
     return items
 
 
-def coverage(authority: dict, operation: str) -> list[str]:
-    if operation != "review":
+def coverage(authority: dict, decision: dict) -> list[str]:
+    if decision["operation"] != "review":
         require(
             "review" not in authority, "Review authority requires a review operation"
         )
@@ -104,6 +104,9 @@ def coverage(authority: dict, operation: str) -> list[str]:
     require(paths, "A review needs the full change path list")
     for path in paths:
         io.relative(path)
+    if decision["review"].get("rechecks"):
+        # An adverse verdict invalidates partial coverage, including fresh phase receipts.
+        return paths
     evidence = record(review.get("phase_evidence", {}), "phase evidence")
     fully_proven = True
     for path in paths:
@@ -119,6 +122,29 @@ def coverage(authority: dict, operation: str) -> list[str]:
         ):
             fully_proven = False
     return [] if fully_proven else paths
+
+
+def validate_review_authority(authority: dict, review: dict) -> None:
+    require(authority["effect"] == "read-only", "Independent review must be read-only")
+    require(
+        authority["operation_ref"] not in review.get("rejected_operations", []),
+        "Re-review requires a distinct operation",
+    )
+    require(
+        set(review.get("rechecks", {})) <= set(authority["required_checks"]),
+        "Re-review omitted required checks",
+    )
+    revisions = record(authority["route_request"].get("review"), "review revisions")
+    plan_only = review["material"] == "plan"
+    keys = REVISIONS[1:-1] if plan_only else REVISIONS[1:]
+    require(
+        all(revisions.get(key) == authority[key] for key in keys),
+        "Review route revisions differ from operation authority",
+    )
+    require(
+        not plan_only or authority["change_revision"] == authority["plan_revision"],
+        "Plan-only review must bind its result to the plan revision",
+    )
 
 
 def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict], int]:
@@ -147,20 +173,7 @@ def admissions(registry: Path, authority: dict) -> tuple[dict, list[dict], int]:
         "Required tools cannot be isolated by this adapter",
     )
     if decision["operation"] == "review":
-        require(
-            authority["effect"] == "read-only", "Independent review must be read-only"
-        )
-        revisions = record(route.get("review"), "review revisions")
-        plan_only = decision["review"]["material"] == "plan"
-        keys = REVISIONS[1:-1] if plan_only else REVISIONS[1:]
-        require(
-            all(revisions.get(key) == authority[key] for key in keys),
-            "Review route revisions differ from operation authority",
-        )
-        require(
-            not plan_only or authority["change_revision"] == authority["plan_revision"],
-            "Plan-only review must bind its result to the plan revision",
-        )
+        validate_review_authority(authority, decision["review"])
     candidates = [decision, *decision["fallback"]["reserves"]]
     if authority["effect"] == "consequential":
         candidates = candidates[:1]
@@ -375,7 +388,7 @@ class Operation:
             not self.inputs or "read-files" in self.route["permitted_tools"],
             "Input files need authorized read-files capability",
         )
-        self.review_paths = coverage(authority, self.route["operation"])
+        self.review_paths = coverage(authority, self.route)
         self.folder = state_root / self.ref
         self.state_path = self.folder / "state.json"
         self.interrupted: list[int] = []
@@ -941,6 +954,10 @@ class Operation:
         verification = {"checks": checks}
         if self.route["operation"] != "review":
             return verification, None
+        require(
+            self.route["review"].get("rechecks", {}).items() <= checks.items(),
+            "Recheck evidence differs from the authorized repair",
+        )
         parent, name = self.targets[self.destination]
         answer = io.read_at(parent, name, self.limit)
         require(

@@ -1949,3 +1949,166 @@ def test_provisional_legacy_family_exclusion(registry_file):
     result = preview(registry_file, **options)
     assert result["status"] == "review_pending"
     assert result["rejections"][0]["reason"] == "contributor identity"
+
+
+def repaired_attempt(model=REVIEWER, ref="old-review", issue="startup"):
+    digest = hashlib.sha256(ref.encode()).hexdigest()
+    return {
+        **observed(model, "high", family=model),
+        "outcome": "negative",
+        "rejection": {
+            "operation_ref": ref,
+            "answer_sha256": digest,
+            "family": model,
+            "verdict": "READY WITH FIXES",
+            "base_revision": "base-1",
+            "plan_revision": "plan-2",
+            "change_revision": "rejected-1",
+            "findings": [issue],
+            "unproven": [],
+        },
+        "reconciliation": {
+            "answer_sha256": digest,
+            "change_revision": "change-3",
+            "resolutions": {
+                issue: {
+                    "investigation": "reproduction",
+                    "fix": "patch",
+                    "check": "recheck-" + issue,
+                    "status": "passed",
+                    "evidence": "pass-" + issue,
+                }
+            },
+        },
+    }
+
+
+def test_repaired_review_requires_fresh_family_and_checks(registry_file):
+    context = review_context(attempts=[repaired_attempt()])
+    result = preview(registry_file, operation="review", review=context)
+    assert result["status"] == "preview", result["reason"]
+    assert result["review"]["attempted_families"] == [REVIEWER]
+    assert result["review"]["rechecks"] == {"recheck-startup": "pass-startup"}
+    assert result["review"]["rejected_operations"] == ["old-review"]
+    assert selection(result)["model"] == "glm-5.3"
+    assert result["launch_allowed"] is False
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("rejection.verdict", "READY"),
+        ("rejection.base_revision", "other"),
+        ("rejection.plan_revision", "other"),
+        ("rejection.change_revision", "change-3"),
+        ("rejection.change_revision", "change-3 "),
+        ("rejection.change_revision", "CHANGE-3"),
+        ("rejection.family", SOL),
+        ("rejection.operation_ref", ""),
+        ("rejection.answer_sha256", "a" * 64),
+        ("rejection.findings", []),
+        ("rejection.findings", ["startup", "startup"]),
+        ("rejection.unproven", ["startup"]),
+        ("rejection.unproven", ["missing"]),
+        ("reconciliation.answer_sha256", "incomplete"),
+        ("reconciliation.change_revision", "rejected-1"),
+        ("reconciliation.resolutions", {}),
+        ("resolution.investigation", " "),
+        ("resolution.fix", ""),
+        ("resolution.status", "failed"),
+        ("resolution.evidence", None),
+        ("resolution.check", ""),
+        ("outcome", "fixed"),
+        ("outcome", "unavailable"),
+        ("identity", {}),
+    ],
+)
+def test_repaired_review_rejects_bad_evidence(registry_file, field, value):
+    attempt = repaired_attempt()
+    parent, _, key = field.rpartition(".")
+    target = attempt[parent] if parent in attempt else attempt
+    if parent == "resolution":
+        target = attempt["reconciliation"]["resolutions"]["startup"]
+    target[key] = value
+    context = review_context(attempts=[attempt])
+    assert (
+        preview(registry_file, operation="review", review=context)["status"]
+        == "review_pending"
+    )
+
+
+def test_repaired_review_is_not_plan_approval(registry_file):
+    context = review_context(attempts=[repaired_attempt()])
+    context["reviewed_material"] = "plan"
+    del context["change_revision"], context["history"]["change_revision"]
+    assert (
+        preview(registry_file, operation="review", review=context)["status"]
+        == "review_pending"
+    )
+
+
+def test_repaired_review_tracks_every_rejection(registry_file):
+    first = repaired_attempt()
+    second = repaired_attempt(LUNA, "second-review", "coverage")
+    old = second["rejection"]
+    old.update(
+        verdict="NOT READY",
+        change_revision="rejected-2",
+        findings=[],
+        unproven=["coverage"],
+    )
+    context = review_context(attempts=[first, second])
+    result = preview(registry_file, operation="review", review=context)
+    assert result["status"] == "preview"
+    assert result["review"]["rechecks"] == {
+        "recheck-startup": "pass-startup",
+        "recheck-coverage": "pass-coverage",
+    }
+    assert set(result["review"]["attempted_families"]) == {REVIEWER, LUNA}
+    first["reconciliation"]["change_revision"] = "rejected-2"
+    assert (
+        preview(registry_file, operation="review", review=context)["status"]
+        == "review_pending"
+    )
+
+
+@pytest.mark.parametrize("duplicate", ["answer", "operation", "check", "evidence"])
+def test_repaired_review_rejects_duplicates(registry_file, duplicate):
+    first = repaired_attempt()
+    second = repaired_attempt(LUNA, "second-review", "coverage")
+    if duplicate == "answer":
+        for key in ("rejection", "reconciliation"):
+            second[key]["answer_sha256"] = first[key]["answer_sha256"]
+    elif duplicate == "operation":
+        second["rejection"]["operation_ref"] = "old-review"
+    else:
+        second["reconciliation"]["resolutions"]["coverage"][duplicate] = first[
+            "reconciliation"
+        ]["resolutions"]["startup"][duplicate]
+    context = review_context(attempts=[first, second])
+    assert (
+        preview(registry_file, operation="review", review=context)["status"]
+        == "review_pending"
+    )
+
+
+def test_repaired_review_keeps_alias_and_scope_exclusions(registry_file):
+    attempt = repaired_attempt()
+    context = review_context(attempts=[attempt])
+    options = request(registry_file, operation="review", review=context)
+    options["scope"]["providers"] = ["openai"]
+    result = preview(registry_file, **options)
+    assert result["status"] == "review_pending"
+    assert result["rejections"][0]["reason"] == "attempted identity"
+    context["history"]["contributors"].append(
+        dict(
+            observed(
+                "fable", "high", provider="ZAI", runner="claude-glm", family="glm-5.3"
+            ),
+            role="planner",
+        )
+    )
+    assert (
+        preview(registry_file, operation="review", review=context)["status"]
+        == "review_pending"
+    )

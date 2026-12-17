@@ -7,6 +7,7 @@ launcher, provider client, project-file reader, approvals writer or retry loop.
 import argparse
 import hashlib
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -703,32 +704,129 @@ def review_history(
         excluded.add(proof["family"])
     required = REVIEW_ROLES if material == "changes" else {"planner", "coordinator"}
     require(required <= roles, "Contributor history omitted a material role")
-    attempted = prior_reviewers(policy, review)
+    attempted, operations, rechecks = prior_reviewers(policy, review)
     report["review"] = revisions | {
         "material": material,
         "excluded_families": sorted(excluded),
         "attempted_families": sorted(attempted),
     }
+    if operations:
+        report["review"].update(
+            rejected_operations=sorted(operations), rechecks=rechecks
+        )
     return excluded, attempted
 
 
-def prior_reviewers(policy: Policy, review: Json) -> set[str]:
-    attempted = set()
+def review_ref(value: Any) -> str:
+    require(
+        isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", value),
+        "Expected a scoped review evidence reference",
+    )
+    return value
+
+
+def validate_rejection(review: Json, old: Json, family: str) -> set[str]:
+    require(
+        set(old)
+        == {
+            "operation_ref",
+            "answer_sha256",
+            "family",
+            "verdict",
+            *REVIEW_REVISIONS,
+            "findings",
+            "unproven",
+        },
+        "Incomplete negative review record",
+    )
+    require(
+        review.get("reviewed_material", "changes") == "changes"
+        and old["base_revision"] == review["base_revision"]
+        and old["plan_revision"] == review["plan_revision"]
+        and review_ref(old["change_revision"]).lower()
+        != review_ref(review["change_revision"]).lower(),
+        "Re-review requires a different candidate under the same base and plan",
+    )
+    require(old["family"] == family, "Rejected reviewer family mismatch")
+    require(
+        re.fullmatch(r"[0-9a-f]{64}", text(old["answer_sha256"], "answer digest")),
+        "Invalid rejected answer digest",
+    )
+    findings = names(old["findings"], "findings")
+    issues = findings + names(old["unproven"], "unproven requirements")
+    require(
+        old["verdict"] == "NOT READY"
+        or (old["verdict"] == "READY WITH FIXES" and findings),
+        "Expected a supported adverse verdict",
+    )
+    refs = {review_ref(issue) for issue in issues}
+    require(refs and len(refs) == len(issues), "Missing or duplicate review issues")
+    return refs
+
+
+def collect_rechecks(
+    review: Json, old: Json, repair: Json, issues: set[str], checks: dict[str, str]
+) -> None:
+    require(
+        set(repair) == {"answer_sha256", "change_revision", "resolutions"}
+        and repair["answer_sha256"] == old["answer_sha256"]
+        and repair["change_revision"] == review["change_revision"],
+        "Reconciliation must bind the rejected answer and current revision",
+    )
+    resolutions = record(repair["resolutions"], "issue resolutions")
+    require(
+        set(resolutions) == issues, "Resolve every finding and unproven requirement"
+    )
+    for value in resolutions.values():
+        item = record(value, "issue resolution")
+        require(
+            set(item) == {"investigation", "fix", "check", "status", "evidence"}
+            and item["status"] == "passed",
+            "Every fix requires a passing check",
+        )
+        review_ref(item["investigation"])
+        review_ref(item["fix"])
+        check, evidence_ref = review_ref(item["check"]), review_ref(item["evidence"])
+        require(
+            check not in checks and evidence_ref not in checks.values(),
+            "Duplicate recheck or evidence",
+        )
+        checks[check] = evidence_ref
+
+
+def prior_reviewers(
+    policy: Policy, review: Json
+) -> tuple[set[str], set[str], dict[str, str]]:
+    attempted, operations, answers = set(), set(), set()
+    checks: dict[str, str] = {}
     for value in sequence(review.get("attempts"), "review attempts"):
         attempt = record(value, "review attempt")
-        outcome = attempt.get("outcome")
-        require(
-            outcome != "negative",
-            "An independent negative verdict requires investigation",
-        )
-        require(
-            outcome in {"unavailable", "invalid-output", "timeout-stopped"},
-            "Review attempt requires reconciliation",
-        )
         proof = evidence(policy, attempt)
         require(proof, "Prior reviewer identity is unverified")
-        attempted.add(proof["family"])
-    return attempted
+        family = proof["family"]
+        attempted.add(family)
+        if attempt.get("outcome") != "negative":
+            require(
+                attempt.get("outcome")
+                in ("unavailable", "invalid-output", "timeout-stopped")
+                and "reconciliation" not in attempt
+                and "rejection" not in attempt,
+                "Review attempt requires reconciliation",
+            )
+            continue
+        old = record(attempt.get("rejection"), "negative review")
+        issues = validate_rejection(review, old, family)
+        operation = review_ref(old["operation_ref"])
+        require(
+            operation not in operations and old["answer_sha256"] not in answers,
+            "Duplicate rejected operation or answer",
+        )
+        operations.add(operation)
+        answers.add(old["answer_sha256"])
+        repair = record(attempt.get("reconciliation"), "negative review reconciliation")
+        collect_rechecks(review, old, repair, issues, checks)
+    return attempted, operations, checks
 
 
 def authorized_scope(

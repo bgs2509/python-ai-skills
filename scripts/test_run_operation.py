@@ -937,8 +937,12 @@ def reviewing(
     stale_route=False,
     provisional=False,
     retry=False,
+    attempts=(),
+    revision="change-3",
+    operation_ref="fixture-operation",
 ):
-    context = review_context()
+    context = review_context(attempts=attempts)
+    context["change_revision"] = context["history"]["change_revision"] = revision
     observations = executor_observations()
     if provisional:
         context["provisional"] = True
@@ -954,6 +958,7 @@ def reviewing(
     return Operation(
         path,
         registry,
+        operation_ref=operation_ref,
         choices={
             "operation": "review",
             "review": context,
@@ -1512,3 +1517,104 @@ def test_simulated_review_rejects_mixed_inputs(safe_tmp_path, registry_file):
     op.spec["route_request"]["input_data"] = ["synthetic", "public-query"]
     assert op.run().returncode != 0
     assert not op.state_path.exists()
+
+
+def recheck_operation(path, registry, *, prior=None, **options):
+    if prior is None:
+        prior = test_routing_acceptance.repaired_attempt()
+    op = reviewing(path, registry, attempts=[prior], **options)
+    op.spec["required_checks"].append("recheck-startup")
+    return op
+
+
+def test_repaired_review_preserves_rejection(safe_tmp_path, registry_file):
+    old_root = safe_tmp_path / "old"
+    old_root.mkdir()
+    finding = "a.py:1 | Evidence: failed | Impact: startup | Next check: test_a"
+    old = reviewing(
+        old_root,
+        registry_file,
+        "READY WITH FIXES",
+        findings=[finding],
+        operation_ref="old-review",
+        revision="rejected-1",
+    )
+    assert old.run().returncode == 0
+    assert json.loads(old.verification().stdout)["status"] == "rejected"
+    rejected = old.state()
+    prior = test_routing_acceptance.repaired_attempt()
+    for field in ("rejection", "reconciliation"):
+        prior[field]["answer_sha256"] = rejected["answer_sha256"]
+    op = recheck_operation(safe_tmp_path, registry_file, prior=prior, verdict="READY")
+    assert json.loads(op.run().stdout)["status"] == "delivered"
+    assert op.spec["selection"]["binding"] == "external"
+    checks = VERIFY | {"recheck-startup": "pass-startup"}
+    proof = op.review_proof(binding="external")
+    for change in (
+        {"checks": VERIFY},
+        {"checks": VERIFY | {"recheck-startup": "stale"}},
+        {"change_revision": "rejected-1"},
+        {"execution": {}},
+    ):
+        args = {"checks": checks, "execution": proof, "pin": True} | change
+        assert json.loads(op.verification(**args).stdout)["status"] == "hold"
+        assert op.state()["checkpoint"] == "delivered"
+    for _ in range(2):
+        result = op.verification(execution=proof, checks=checks, pin=True)
+        assert json.loads(result.stdout)["status"] == "accepted"
+    assert old.state() == rejected
+
+
+@pytest.mark.parametrize("problem", ["id", "checks"])
+def test_repaired_review_requires_new_authority(safe_tmp_path, registry_file, problem):
+    op = recheck_operation(safe_tmp_path, registry_file, verdict="READY")
+    if problem == "id":
+        op.spec["operation_ref"] = "old-review"
+    else:
+        op.spec["required_checks"] = list(VERIFY)
+    assert op.run().returncode != 0
+    assert not (op.state_dir / op.spec["operation_ref"]).exists()
+
+
+def test_repaired_review_cannot_skip_phase_coverage(safe_tmp_path, registry_file):
+    op = recheck_operation(safe_tmp_path, registry_file, verdict="READY", coverage=[])
+    op.spec["review"]["phase_evidence"] = {
+        path: dict(
+            base_revision="base-1",
+            plan_revision="plan-2",
+            change_revision="change-3",
+            verified=True,
+            reference="phase",
+        )
+        for path in op.spec["review"]["paths"]
+    }
+    assert op.run().returncode != 0
+    assert op.state()["attempts"][0]["reason"] == "Incomplete or stale review coverage"
+
+
+def test_repaired_review_new_negative_still_rejected(safe_tmp_path, registry_file):
+    op = recheck_operation(
+        safe_tmp_path, registry_file, verdict="NOT READY", unproven=["still blocked"]
+    )
+    assert op.run().returncode == 0
+    result = op.verification(checks=VERIFY | {"recheck-startup": "pass-startup"})
+    assert json.loads(result.stdout)["status"] == "rejected"
+
+
+def test_repaired_review_reserve_must_recheck(safe_tmp_path, registry_file):
+    prior = test_routing_acceptance.repaired_attempt(test_routing_acceptance.LUNA)
+    op = recheck_operation(
+        safe_tmp_path,
+        registry_file,
+        prior=prior,
+        verdict="READY",
+        provisional=True,
+        retry=True,
+    )
+    assert op.run().returncode == 0
+    proof = op.review_proof(binding="external", attempt=2)
+    assert op.verification(execution=proof, pin=True).returncode != 0
+    result = op.verification(
+        execution=proof, pin=True, checks=VERIFY | {"recheck-startup": "pass-startup"}
+    )
+    assert json.loads(result.stdout)["status"] == "accepted"
