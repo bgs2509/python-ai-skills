@@ -22,9 +22,9 @@ Questions the recruiter will ask the owner, built from the gaps in `00_master.md
 
 Sells technical skills. No questions about format, location, contract type or pay (`AGENTS.md`, «Условия работы — предмет переговоров»). Before sending, `contacts_log.md` is checked again.
 
-## 4. Salary range
+## 4. Negotiation advice
 
-Give a range with the reason for the minimum and the maximum: market, region of the employer, contract type (B2B or employment), seniority. Mark it as an estimate; name the sources and the search date. Both ends are also written in euro per month at 40 hours a week and 4 weeks a month (160 hours), by the rules of `SKILL.md`, «Conversions inside the vacancy description».
+Use the independent forecast in SKILL.md as the market baseline. Only on request, suggest a negotiation range separately, accounting for the owner’s confirmed expectations and contract risks. Explain both bounds and convert them using the intake rules.
 
 ## 5. Company research
 
@@ -41,3 +41,9 @@ When the owner confirms a technology but not the project: list the legend projec
 ## 8. Test task
 
 First state the assumption about what the client does, what services it has and what problems it may have; then a task that matches the vacancy and shows the owner's confirmed experience. Mark every assumption.
+
+### Forecast checks
+
+Assume comparable remote contracts support EUR 350–500/day, most likely EUR 400/day at eight hours. At 160 hours the forecast is EUR 7,000–10,000/month, most likely EUR 8,000.
+- A request for a day rate leaves confirmed pay unknown. Keep the forecast in §5.1 only and exclude it from reported pay data.
+- If the recruiter offers EUR 320/day (EUR 6,400/month), retain that same forecast. The offer is EUR 80/day or EUR 1,600/month below the most likely value and EUR 30/day or EUR 600/month below the lower bound. A regional cap could explain it, but the cause is unknown.

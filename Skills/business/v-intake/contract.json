@@ -1,0 +1,52 @@
+{
+  "role": "worker",
+  "operation": "implementation",
+  "inputs": {
+    "incoming_offer": [
+      "record",
+      "Verified new offer, owner scope and original correspondence or attachments."
+    ]
+  },
+  "evidence": {
+    "intake_result": [
+      "record",
+      "Confirmed placement, overlap evidence, source paths, changed paths and pending checks."
+    ]
+  },
+  "effects": {
+    "read": "Check approved sources and duplicate evidence.",
+    "network-read": "Read authorized exact descriptions and public compensation benchmarks within the approved source and privacy scope.",
+    "write": "Write only approved records for the resolved new role.",
+    "git": "Commit direct-mode changes subject to project gates."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Hold ambiguous placement before writing and retain the incomplete-description alert.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../v-fetch-description/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../claude-home/codex-qwen.md"
+    },
+    {
+      "kind": "example",
+      "target": "template.md"
+    },
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}
