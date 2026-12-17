@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Highlight working hours and required overlap in every `v-intake` report. Forecast missing or ambiguous time zones from role evidence and show seasonal equivalents in Istanbul.
 - Link screening pages to a detailed Russian correspondence timeline in a new tab, with references to original messages.
 - Forecast candidate pay independently in every v-intake analysis and explain differences from disclosed rates.
 - Specify [migration assignments and supervision](docs/superpowers/plans/20261215-codex-migration-plan.md#migration-assignments-and-supervision) for all 16 packages, including independent checks, bounded retries and a read-only comparison. The [registry proposal](claude-home/model-registry.json) leaves active routing unchanged.
