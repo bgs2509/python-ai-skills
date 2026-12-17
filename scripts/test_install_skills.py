@@ -533,8 +533,13 @@ def test_retired_destinations(safe_tmp_path, install_checkout, kind):
     }
     assert len(retired) == 15
     expected = public_catalog(install_checkout)
-    assert set(expected) == old.entries.keys() - retired
-    assert len(expected) == 57  # Includes AGENTS.md.
+    added = {
+        "skills/v-prepare-interview",
+        "skills/v-prepare-behavioral",
+        "skills/v-validate-preparation",
+    }
+    assert set(expected) == (old.entries.keys() - retired) | added
+    assert len(expected) == 60  # Includes AGENTS.md.
 
     def populate(path):
         fixture_git(

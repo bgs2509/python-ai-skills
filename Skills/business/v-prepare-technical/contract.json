@@ -14,12 +14,14 @@
     ]
   },
   "effects": {
-    "read": "Inspect authorized preparation sources.",
-    "write": "In a verified isolated worktree, record the confirmed preparation in the resolved vacancy master §10 and update required HTML in direct mode only. Save separate research only with explicit authorization.",
-    "network-read": "Read verified public facts only for a specific missing fact in the preparation scope."
+    "read": "Inspect authorized owner, vacancy and project records.",
+    "network-read": "Verify specific public facts within the authorized research scope.",
+    "write": "Only in a verified isolated worktree, prepare manifest.yaml, issue the local HTML pair in direct mode and register successful releases in §10. Separate research writes require explicit authority. Read-only mode changes no files.",
+    "subprocess": "Run the project validator, renderer and checks in their approved scope."
   },
   "callers": [
-    "user"
+    "user",
+    "v-prepare-interview"
   ],
   "on_failure": "Hold unsupported claims and distinguish examples from actual interview answers.",
   "dependencies": [
@@ -29,7 +31,7 @@
     },
     {
       "kind": "inline",
-      "target": "../v-research/SKILL.md"
+      "target": "../v-prepare-interview/round.md"
     }
   ],
   "legacy": [

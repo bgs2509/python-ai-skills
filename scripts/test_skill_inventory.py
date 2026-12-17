@@ -126,15 +126,8 @@ def stale_cache(source: Path, previous: bytes) -> Path:
 @pytest.mark.parametrize("cached", [False, True])
 def test_make_check_skills_uses_source_without_writing_bytecode(safe_tmp_path, cached):
     root = safe_tmp_path / "checkout"
-    fixture_git(
-        safe_tmp_path,
-        "clone",
-        "--quiet",
-        "--template=",
-        "--shared",
-        str(REPO),
-        str(root),
-    )
+    # Export the staged catalog and its procedures together, including new skills.
+    fixture_git(REPO, "checkout-index", "--all", f"--prefix={root}/")
     for relative in ("Makefile", "scripts/skill_inventory.py"):
         shutil.copyfile(REPO / relative, root / relative)
     scripts = root / "scripts"
@@ -369,6 +362,8 @@ def test_historical_release_rejects_nonregular_neutral_instructions(
 def test_disk_inventory_rejects_changes_with_unchanged_index(
     safe_tmp_path, monkeypatch, change
 ):
+    # This synthetic index has one entry and no release additions.
+    monkeypatch.setattr("skill_inventory.ADDED", set())
     original = "Skills/topic/sample/SKILL.md"
     manifest = safe_tmp_path / "manifest.txt"
     manifest.write_text(baseline_fixture(f"sample\t{original}\n"))

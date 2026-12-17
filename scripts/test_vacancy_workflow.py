@@ -905,6 +905,9 @@ VACANCY_BOUNDARIES = {
         "new concrete job offer",
         "new evidence about an already recorded vacancy",
     ),
+    "v-prepare-behavioral": ("upcoming behavioral interview", "skip completed rounds"),
+    "v-prepare-interview": ("upcoming interview", "skip completed rounds"),
+    "v-validate-preparation": ("validate interview preparation", "skip publication"),
     "v-prepare-final": ("final-round interview", "skip completed-round reviews"),
     "v-prepare-materials": ("prepare application materials", "drafting a short reply"),
     "v-prepare-screening": (

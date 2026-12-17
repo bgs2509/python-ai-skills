@@ -1,0 +1,59 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "meeting": [
+      "record",
+      "Owner and vacancy evidence, next round, time budget and requested mode."
+    ]
+  },
+  "evidence": {
+    "preparation": [
+      "record",
+      "One round with selected profiles, evidence, validation and release or hold."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized owner, vacancy and project records.",
+    "network-read": "Verify specific public facts within the authorized research scope.",
+    "write": "Only in a verified isolated worktree, prepare manifest.yaml, issue the local HTML pair in direct mode and register successful releases in §10. Separate research writes require explicit authority. Read-only mode changes no files.",
+    "subprocess": "Run the project validator, renderer and checks in their approved scope."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Report ambiguity or blocking evidence before release and keep the last verified pair.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "inline",
+      "target": "round.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-prepare-screening/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-prepare-technical/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-prepare-behavioral/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-prepare-final/SKILL.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

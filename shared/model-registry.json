@@ -78,6 +78,8 @@
       "v-find-targets": ["collection"],
       "v-handle-assessment": ["analysis"],
       "v-intake": ["implementation", "discovery", "reply-draft"],
+      "v-prepare-behavioral": ["presentation"],
+      "v-prepare-interview": ["coordination"],
       "v-prepare-final": ["presentation"],
       "v-prepare-materials": ["presentation"],
       "v-prepare-screening": ["presentation"],
@@ -92,6 +94,7 @@
       "v-set-status": ["implementation"],
       "v-transcribe": ["collection"],
       "v-update": ["implementation"],
+      "v-validate-preparation": ["verification"],
       "v-update-all": ["coordination"]
     },
     "vacancy_operations": {

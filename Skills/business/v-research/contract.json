@@ -22,7 +22,9 @@
     "user",
     "v-prepare-final",
     "v-prepare-screening",
-    "v-prepare-technical"
+    "v-prepare-technical",
+    "v-prepare-behavioral",
+    "v-prepare-interview"
   ],
   "on_failure": "Return unverified claims as gaps while keeping inaccessible source details private.",
   "dependencies": [

@@ -361,6 +361,10 @@ def test_explain_requires_its_reference(safe_tmp_path):
     [
         ("v-transcribe", "write", ("raw/media/", "raw/")),
         ("v-fetch-description", "write", ("raw/", "§11.2")),
+        ("v-prepare-interview", "write", ("§10", "manifest.yaml", "HTML")),
+        ("v-prepare-behavioral", "write", ("§10", "manifest.yaml", "HTML")),
+        ("v-validate-preparation", "subprocess", ("--check",)),
+        ("v-rebuild-html", "subprocess", ("build_call_prep.py", "--check")),
         ("v-prepare-final", "write", ("§10", "HTML")),
         ("v-prepare-screening", "write", ("§10", "HTML")),
         ("v-prepare-technical", "write", ("§10", "HTML")),
@@ -481,3 +485,32 @@ def test_completion_order_is_a_suffix_of_permitted_invocations(safe_tmp_path, sk
         path.write_text(json.dumps(contract | {"completion_order": bad}))
         with pytest.raises(ValueError, match="nonempty suffix"):
             validate_contracts(safe_tmp_path)
+
+
+def test_interview_profiles_share_the_same_round_and_release_checks():
+    root = Path(__file__).resolve().parents[1]
+    report = validate_contracts(root)
+    directory = root / "Skills/business"
+    general = directory / "v-prepare-interview"
+    common = general / "round.md"
+    workflow = common.read_text()
+    for profile in ("screening", "technical", "behavioral", "final"):
+        name = f"v-prepare-{profile}"
+        entry = directory / name / "SKILL.md"
+        contract = json.loads(entry.with_name("contract.json").read_text())
+        assert {"user", general.name} <= set(contract["callers"])
+        assert f"../{name}/SKILL.md" in (general / "SKILL.md").read_text()
+        assert "../v-prepare-interview/round.md" in entry.read_text()
+        assert "30–60" not in entry.read_text()
+    assert "stage: mixed" in (general / "SKILL.md").read_text()
+    assert "§10 alone" in workflow and "read-only mode" in workflow
+    assert "../v-rebuild-html/SKILL.md" in workflow
+    rebuild = (directory / "v-rebuild-html/SKILL.md").read_text()
+    assert rebuild.index("../v-validate-preparation/SKILL.md") < rebuild.index("--correct")
+    validation = (directory / "v-validate-preparation/SKILL.md").read_text()
+    assert "uv run" not in validation
+    assert "python -B scripts/validate_call_prep.py" in validation
+    assert "python -B scripts/build_call_prep.py PATH/manifest.yaml --check" in validation
+    assert set(report["skills"]["v-validate-preparation"]["effects"]) == {
+        "read", "subprocess"
+    }

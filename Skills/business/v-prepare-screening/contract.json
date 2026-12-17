@@ -14,22 +14,24 @@
     ]
   },
   "effects": {
-    "read": "Use authorized owner and vacancy records.",
-    "network-read": "Read approved public facts when needed.",
-    "write": "In a verified isolated worktree, record the confirmed preparation in the resolved vacancy master §10 and update required HTML in direct mode only. Save separate research only with explicit authorization."
+    "read": "Inspect authorized owner, vacancy and project records.",
+    "network-read": "Verify specific public facts within the authorized research scope.",
+    "write": "Only in a verified isolated worktree, prepare manifest.yaml, issue the local HTML pair in direct mode and register successful releases in §10. Separate research writes require explicit authority. Read-only mode changes no files.",
+    "subprocess": "Run the project validator, renderer and checks in their approved scope."
   },
   "callers": [
-    "user"
+    "user",
+    "v-prepare-interview"
   ],
   "on_failure": "Identify missing or contradictory evidence without inferring completion.",
   "dependencies": [
     {
-      "kind": "inline",
-      "target": "../v-research/SKILL.md"
-    },
-    {
       "kind": "policy",
       "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../v-prepare-interview/round.md"
     }
   ],
   "legacy": [

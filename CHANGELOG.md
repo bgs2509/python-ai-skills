@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Prepare a single interview or mixed round with `v-prepare-interview` and four direct profiles including `v-prepare-behavioral`. Check evidence with `v-validate-preparation` and release verified, dated preparation and correspondence pages through `v-rebuild-html`. The project owns the full spoken introduction and rehearsal rules.
 - Highlight working hours and required overlap in every `v-intake` report. Forecast missing or ambiguous time zones from role evidence and show seasonal equivalents in Istanbul.
 - Link screening pages to a detailed Russian correspondence timeline in a new tab, with references to original messages.
 - Forecast candidate pay independently in every v-intake analysis and explain differences from disclosed rates.

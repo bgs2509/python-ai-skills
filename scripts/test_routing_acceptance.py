@@ -37,7 +37,9 @@ LEGACY_ENTRIES = (
     "v-find-targets",
     "v-handle-assessment",
     "v-intake",
+    "v-prepare-behavioral",
     "v-prepare-final",
+    "v-prepare-interview",
     "v-prepare-materials",
     "v-prepare-screening",
     "v-prepare-technical",
@@ -52,6 +54,7 @@ LEGACY_ENTRIES = (
     "v-transcribe",
     "v-update",
     "v-update-all",
+    "v-validate-preparation",
 )
 SOL = "gpt-6.2-sol"
 LUNA = "gpt-6-luna"

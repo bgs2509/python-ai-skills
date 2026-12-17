@@ -39,7 +39,11 @@ RELEASE_INPUTS = (
     "GNUmakefile",
 )
 # A move requires one removal and one addition. Keep reviewed release changes here.
-ADDED: set[tuple[str, str]] = set()
+ADDED: set[tuple[str, str]] = {
+    ("v-prepare-behavioral", "Skills/business/v-prepare-behavioral/SKILL.md"),
+    ("v-prepare-interview", "Skills/business/v-prepare-interview/SKILL.md"),
+    ("v-validate-preparation", "Skills/business/v-validate-preparation/SKILL.md"),
+}
 REMOVED: set[tuple[str, str]] = {
     ("docworkflow", "Skills/development-workflows/docworkflow/SKILL.md"),
     ("grace-ask", "Skills/grace/grace-ask/SKILL.md"),
