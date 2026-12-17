@@ -15,7 +15,7 @@
   },
   "effects": {
     "read": "Check approved sources and duplicate evidence.",
-    "network-read": "Read authorized exact description sources only.",
+    "network-read": "Read authorized exact descriptions and public compensation benchmarks within the approved source and privacy scope.",
     "write": "Write only approved records for the resolved new role.",
     "git": "Commit direct-mode changes subject to project gates."
   },

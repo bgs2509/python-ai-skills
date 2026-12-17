@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Forecast candidate pay independently in every v-intake analysis and explain differences from disclosed rates.
 - Try the existing OpenAI `complex` binding after `independent` and before `external` in standard review previews. Keep contributor, prior reviewer and provider exclusions for every candidate.
 - [Reconcile negative code reviews](shared/codex-qwen.md#reconcile-a-rejected-change) on a new revision with evidence for every repair. Preserve earlier rejections and require a fresh independent review of the full change.
 - Allow opt-in provisional review previews with verified contributor exclusions. Require [independent execution proof](shared/codex-qwen.md#verify-a-delivered-review) and a separately pinned verification digest for every offline `READY` review, including reserves and re-verification.

@@ -128,6 +128,13 @@ The vacancy text stays verbatim in `raw/`. Record the original time zones and pa
 4. **Gross or net, with or without taxes, employer contributions** — as stated; not stated → «не названо». The conversion is arithmetic on the posted figure, not an estimate of take-home pay.
 5. A range stays a range (both ends converted). A bonus, share of sales or other variable pay is not folded into the monthly figure; it is listed beside it.
 
+#### Independent pay forecast (every intake)
+
+1. Estimate the candidate-facing base rate before comparing any stated amount. Exclude this vacancy and its reposts, candidate expectations and client billing rates from benchmarks. Infer the hiring market from eligibility and contract terms. Flag uncertain geography and seniority. Consider duties, stack, industry, ownership, hours, duration and intermediary.
+2. Follow the shared public lookup procedure within authorized scope. Search with generic public role attributes only. Prefer at least two recent independent comparable vacancies with explicit pay. Cite dated links or verified local sources, amounts, differences and why they support each bound. Separate employment from contracting and gross from net. With sparse evidence, state assumptions and lower confidence. If no defensible numeric range exists, explain the missing evidence.
+3. Show «Прогноз» with a rounded range, a most likely rate justified by the closest benchmark, confidence and reasoning in the natural unit and EUR per 160-hour month using the conversion rules above. For phased work separate expected billable days and conditional totals. Keep the forecast in block 2 and as labeled analysis under §5.1 when writing. Never populate reported pay fields or analytics with estimates. Pay does not affect technical fit.
+4. Without a stated budget, show only the forecast. A request for expectations is not a budget. Otherwise add «Указано» with the original terms and «Сравнение» on a common basis. Report below, within, above or partial overlap. Report signed deviations (stated minus most likely) for each available endpoint in both units, including inside the range. Quantify gaps to the nearest boundary, or the overlap for ranges. Preserve one-sided limits. For differences explain documented factors separately from plausible hypotheses, and say when the cause is unknown. If bases cannot be reconciled, show both and explain why a numerical comparison is unavailable.
+
 ### 5. Technical fit in `00_master.md` §7
 
 1. Compare every numbered requirement and duty with `docs/owners/<owner>/legends/` for the owner named in the master header. Cite the item number and the legend file and section. Use «прямое», «частично», «пробел» or «превышение уровня».
@@ -143,7 +150,7 @@ Record the decision and its technical basis in §11 using the assessment in §7.
 ### 7. Answer to the user (Russian, in this order)
 
 1. Duplicate check result and any cross-profile overlap alert, including when the roles are distinct. Then show **«Компания в списке спамеров вакансиями»** for each confirmed list match, with the company’s role and a link to the list entry. Report an unavailable list explicitly. In caller mode include this result in the handoff so the caller reports it in the original chat.
-2. Conditions: location, pay, contract type, visa, time zone — with the conversions from step 4 (Turkish time, euro per month at 160 hours), original values beside them.
+2. Conditions: location, pay, contract type, visa, time zone — with the conversions from step 4 (Turkish time, euro per month at 160 hours), original values beside them. Always include the independent pay forecast and any applicable comparison from step 4.
 3. Client and recruiting company: size, place, main services.
 4. The work itself.
 5. Unusual requirements and non-standard terms.
@@ -174,7 +181,7 @@ End the user-facing result of every invocation with the [shared token savings re
 
 ## Extensions — only on request
 
-Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, salary range, company research, hidden client hypothesis, technology-to-project hypotheses, test task → [Inline procedure: requested intake extensions](reference.md).
+Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, negotiation advice, company research, hidden client hypothesis, technology-to-project hypotheses, test task → [Inline procedure: requested intake extensions](reference.md).
 
 ## Rules
 
