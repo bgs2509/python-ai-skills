@@ -52,6 +52,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Require a best-effort attempt to select a different model from the planner for native Codex reviews. Keep offline identity checks and review verdict requirements intact.
 - Move reusable Git helpers, statistics readers and policy resources to `shared/`. Require explicit archive inputs. Preserve temporary model exclusions in the bounded adapter after provider failures.
 - Retain the audit lock until its owning process exits. Check the installed prompt version and require fresh evidence before and after each round.
 - Install [shared instructions](shared/AGENTS.md) for Codex and optional Pi, retaining release-specific evidence for rollback. Scope Beads Git authority to this repository, verify startup and compaction in isolated profiles, and enforce Git command checks with a Codex hook. See the [startup and recovery procedure](docs/reports/20261216-codex-startup-report.md) for changes that require separate machine authorization.

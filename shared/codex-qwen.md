@@ -100,8 +100,32 @@ EOF
 
 ### Review, locality and approvals
 
+**Native Codex review.** For a review run directly by Codex, independence means making a
+good-faith attempt to launch a separate read-only reviewer on a different model from the
+planner. This also applies to work already awaiting review.
+
+1. Use available planning records and the model registry. Request a different model
+   family when possible, accounting for known aliases. Changing only effort or profile
+   does not count as trying another model. If the planner is unknown, request the
+   designated independent reviewer. If a distinct model is unavailable, try an
+   authorized alternative within the existing attempt budget.
+2. Actually request the review. Record the requested model, launch outcome and any
+   observed model or reroute with the reviewed revision. Label unknown values as
+   unknown. A launch request alone satisfies the model-selection requirement. Missing
+   contributor history, an unconfirmed model, or a reported fallback to the same family
+   never blocks native acceptance on identity grounds. Disclose any overlap. Never claim
+   verified separation based on a request.
+3. Judge the review itself by the applicable coverage, checks and verdict. An unsuccessful
+   launch supplies no verdict. Preserve unresolved findings, retry limits, read-only
+   boundaries, scope and locality. Do not send private material to an unapproved provider.
+
+**Offline route preview and adapter.** The following identity checks apply to
+`resolve_route.py` and the bounded offline adapter. Native reviews do not require
+this preview or an execution attestation. Never relabel an offline attempt as native
+or use a native request as proof for the adapter.
+
 - Supply the authoritative `review` current base and plan revisions and, for review of changes, the current change revision. A plan-only review declares `reviewed_material: "plan"`. The history repeats the applicable revisions and declares completeness across the coordinator, every material planner and, for changes, every author. Include aliases, inline contributions, late changes and contributions across retries. Each contributor and prior reviewer attempt carries its actual observed identity. An identity attestation names the canonical family, attestation kind, source and its own `identity.catalog_revision`, which must match the revision of the corresponding observation. Model, profile and effort spellings remain selection coordinates. Supply `review.attempts` as an empty array for the first review and include later attempts when resuming. A prospective reviewer's observation and any supplied attestation must match the current revision in `catalog_revisions.<provider>`. Historical contributor evidence retains its original observed revision. Unverified identities, stale history and an exhausted independent set leave review pending. A negative independent verdict requires investigation before continuation.
-- Strict review is the default. Only for `operation=review`, the caller can set
+- Strict review is the default for offline previews. Only for `operation=review`, the caller can set
   `review.provisional` to boolean `true` when a future reviewer has no attestation.
   Omit the observation's `identity` field entirely in that case. An invalid or
   conflicting claim still fails. The registry must establish a candidate family
@@ -117,6 +141,14 @@ EOF
 The JSON result reports the requested and proposed selection, reason, policy digest, scope, fallback conditions and rejections. An eligible route yields `preview`. An unresolved constraint yields `hold` or `review_pending`. Each result carries `launch_allowed: false`. A malformed policy or invalid JSON exits with a validation error. Run `python3 -m pytest scripts/test_routing_acceptance.py -q` for the offline acceptance scenarios.
 
 ### Reconcile a rejected change
+
+**Native Codex review.** Preserve the rejection and investigate every finding and
+unproven requirement. Verify each repair on the revised candidate. Request a fresh
+read-only review of the entire updated change under the [same selection rule](#review-locality-and-approvals).
+Require a complete new verdict. Missing provider confirmation does not block a recheck.
+
+**Offline route preview and adapter.** Apply the remaining steps in this section only
+to offline operations.
 
 Keep every prior attempt in `review.attempts` with its observed identity. Preserve
 each rejected operation and its answer unchanged. For code changes only, a trusted

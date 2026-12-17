@@ -26,7 +26,9 @@ Use JSON objects for operation handoffs. The request names `skill`, `operation`,
 
 - Permitted roots, effects, authority, required evidence and output limits.
 - User model constraints and their scope, available tools and providers, network policy and privacy limits.
-- The current run's deadline, attempt budget and material planner identities.
+- The current run's deadline, attempt budget and material planner identities. For
+  [native Codex reviews](../shared/codex-qwen.md#review-locality-and-approvals), record
+  unavailable identities and effort as unknown.
 - Base and approved plan revisions, relevant verification commands and expected output.
 
 The result returns typed `evidence` or `hold` with reasons, along with requested and observed model identity and effort, provenance of the observation, affected paths, checks and their actual results, outstanding approvals, usage and reasons for any switch. Keep inferred effects separate from effects independently observed by the coordinator. Inline execution inherits the same boundaries and evidence requirements. The graph checker reads definitions and files. Request materialization, route selection and runtime effect validation belong to the subsequent implementation packages.

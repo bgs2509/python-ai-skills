@@ -103,7 +103,8 @@ required by the project. Get separate authority for destructive actions, push an
 4. **Review (formerly Step 12).** Use [Inline procedure: code review](../../python-development/code-quality/reference/review.md)
    and the [reviewer task template](reviewer-prompt.md). Require independent review of the
    authorized change and current verification of cross-phase interactions and late edits.
-   Hold if independence, coverage or a complete verdict cannot be established. Follow the
+   Apply the [shared review policy](../../../shared/codex-qwen.md#review-locality-and-approvals).
+   Hold for missing coverage or an incomplete verdict. Follow the
    [review checkpoint](reference.md#review) to verify fixes before accepting the revised result.
 5. **Finish.** Verify the final result and applicable checks, then record the Git and issue
    outcomes within the assigned authority.

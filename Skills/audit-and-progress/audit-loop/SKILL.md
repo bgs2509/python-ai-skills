@@ -120,14 +120,16 @@ of commits.
 Apply the [shared independent-review policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
 and the [Inline procedure: review a change](../../python-development/code-quality/reference/review.md).
 Choose a reviewer using eligible coordinates from the [model registry](../../../shared/model-registry.json).
-Record actual identity and provenance for material planning and authorship of the reviewed
-changes. Exclude overlapping model families across aliases, retries and fallbacks. Hold if
-independence, required read-only tools or authorized locality cannot be verified. An audit
+For native Codex, record the attempt to select a different model from the planner and
+any observed outcome. Apply strict identity checks to offline adapters. Hold if required
+read-only tools or authorized locality cannot be verified. An audit
 request supplies no additional authority for source disclosure or network tools.
 
 Prepare a private directory before each attempt. Compare the snapshot revision to the
 current baseline receipt before launching. If the revision changed, rerun the gate.
-Preserve the path, snapshot, reviewer identity, effective model and effort, and status in the checkpoint. Reuse the round's original hard deadline.
+Preserve the path, snapshot, requested reviewer, available model and effort observations,
+and status in the checkpoint. Mark missing observations as unknown. Reuse the round's
+original hard deadline.
 
 ```bash
 SNAPSHOT=$(python3 "$AUDIT_PARSER" snapshot) || exit 2

@@ -156,7 +156,9 @@ model work use Codex within the scoped permission and data limits.
   [public web lookup procedure](codex-qwen.md#public-web-lookup) when its
   permissions and capabilities apply. Verify important claims against opened sources.
 - Resolve model and effort per operation using the [model registry](model-registry.json)
-  and applicable scoped procedure. Observe actual execution identity for independent reviews.
+  and applicable scoped procedure. For native Codex reviews, try to launch a separate
+  reviewer on a different model from the planner. Missing model confirmation never
+  blocks native acceptance. Follow the [review policy](codex-qwen.md#review-locality-and-approvals).
 - Use the [explanation guidance](instructions-reference.md#explanations) and the project's
   `## Glossary` for established terminology. Keep durable project guidance in its owning
   instructions or configured tracker. Keep temporary observations in the current session.

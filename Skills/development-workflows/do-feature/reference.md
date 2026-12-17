@@ -46,8 +46,8 @@ Record the intended boundaries, dependency order, allowed paths, rollback and ex
 for each material requirement. Use source references, examples and test intent. Write the actual
 test and implementation in their source files during execution. Record remaining gaps and hold
 on uncovered requirements or unsupported required tools. Record the immutable plan revision and
-the observed identities of all material contributors. The plan gate approves implementation
-against that plan and scope.
+the available model information for material contributors. Mark unknowns explicitly.
+The plan gate approves implementation against that plan and scope.
 
 In lite mode, keep the short approach, affected paths, checks, rollback and risk justification
 in the issue. Capture enough of the current behavior to show that the selected checks can detect
@@ -119,15 +119,13 @@ Quality, destructive-operation, push and external-effect authority remain separa
 ## Review
 
 1. Freeze the authorized change and identify the complete range from its base through the
-   candidate revision. Enumerate the affected paths and identify the approved plan. Bind
-   review independence to this base, plan and change, including the observed identities and
-   aliases of the coordinator, material planners, authors and prior reviewer attempts.
-   Rebuild that history after material edits, resumptions or retries. Use the review operation
-   of the read-only preview to check current identity evidence and exclusions.
-   When the prospective attestation alone is unavailable, the coordinator may
-   [preview a provisional candidate](../../../shared/codex-qwen.md#review-locality-and-approvals).
-   Require verified contributor and prior attempt identities. Keep the candidate
-   separate from permission to share material and from acceptance of its result.
+   candidate revision. Enumerate the affected paths and identify the approved plan.
+   For native Codex, apply the [shared review policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
+   to the launch attempt. Record available planning and reviewer model information.
+   For the offline adapter, rebuild contributor and prior attempt history after edits,
+   resumptions or retries. Use the review operation of the read-only preview to verify
+   identities and exclusions. Only a prospective reviewer may be provisional.
+   Selection alone grants no permission to share material or accept a result.
 2. Compare the entire authorized range with the union of current, verified phase receipts.
    A phase receipt must identify the applicable base, plan and candidate revision, covered
    paths and evidence. If coverage is missing, stale or uncertain, give the reviewer the
@@ -143,10 +141,11 @@ Quality, destructive-operation, push and external-effect authority remain separa
    overall requirements and late edits against the frozen change. When any receipt is
    unproven, the adapter requires coverage of the full declared path list.
 4. Accept only a complete `READY` result with verified findings, current coverage,
-   reviewer independence and required checks. For the offline adapter, require
+   the applicable reviewer selection procedure and required checks. For the offline
+   adapter, require
    [independent execution proof](../../../shared/codex-qwen.md#verify-a-delivered-review)
    for the actual prepared attempt and exact answer, including a reserve. Hold when
-   provenance is unavailable or conflicts with the selection. A simulation qualifies
+   offline provenance is unavailable or conflicts with the selection. A simulation qualifies
    only its synthetic case.
    Keep unresolved blockers with the file
    and line, evidence, impact and next check specified by the reviewer template. A
@@ -155,9 +154,9 @@ Quality, destructive-operation, push and external-effect authority remain separa
    and final answer. After a negative code review, retain the original rejection and
    [reconcile all issues](../../../shared/codex-qwen.md#reconcile-a-rejected-change)
    on a new revision. Require a distinct read-only operation and full coverage of
-   every current change path even when phase receipts are current. Exclude prior
-   reviewers and require a fresh independent verdict. A malformed or missing
-   answer remains held when the authorized attempts end.
+   every current change path even when phase receipts are current. Require a fresh
+   verdict under the shared review policy. The offline adapter excludes prior reviewers.
+   A malformed or missing answer remains held when the authorized attempts end.
    Retain the last verified checkpoint, blockers and next check for resumption.
 5. Run the project lint and full test suite against the final revision. Resolve new lint
    failures and run all other applicable project checks.

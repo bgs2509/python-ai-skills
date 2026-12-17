@@ -27,7 +27,7 @@ Versioned in git. SSoT for the cycle.
       "codex_log": "docs/audit-loop/.round-1-XXXXXX/codex.log",
       "codex_exit_code": 0,
       "codex_failure": null,
-      "reviewer_identity": {"family": "<attested family>", "source": "<evidence reference>", "catalog_revision": "<revision>"},
+      "reviewer_identity": {"family": "<family with source>", "source": "<evidence reference>", "catalog_revision": "<revision>"},
       "decisions_report": "docs/audit-loop/round-1.md",
       "codex_summary": {"critical": 8, "medium": 7, "minor": 5},
       "auto_applied": [
@@ -70,6 +70,10 @@ Versioned in git. SSoT for the cycle.
 - Freeze `prompt_version` on the first round from the installed review template's version
   guard. An existing `[prompt].codex_prompt_version` config key is an assertion only.
   A mismatch holds the active cycle and preserves its history.
+- For native Codex reviews, use the requested family in `reviewer_identity` and identify
+  the launch request as its source when actual identity is unavailable. Use `unknown`
+  for missing values. Follow the [shared review policy](../../../../shared/codex-qwen.md#review-locality-and-approvals)
+  and keep any observed reroute distinct from the requested model.
 - `codex_report` marks an accepted answer. Create that checkpoint only after the final-answer
   capture and snapshot validation succeed. Record the attempt's revision, tree, answer and log
   paths and exit code before advancing. Preserve a failed attempt and its failure reason for

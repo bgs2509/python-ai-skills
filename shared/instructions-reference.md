@@ -79,8 +79,9 @@ scanning provide different protections. Verify which boundaries the current clie
 
 Use the [read-only route preview](codex-qwen.md#read-only-route-preview)
 when the skill's contract calls for it. Scope any authorized delegation by inputs,
-working paths, effects, and expected evidence. Select verification separately from planning,
-and exclude the actual planner across aliases and fallbacks when review must be independent.
+working paths, effects, and expected evidence. Select verification separately from planning.
+Apply the [shared review policy](codex-qwen.md#review-locality-and-approvals) to initial
+reviews, retries and fallbacks.
 The coordinating agent verifies the current artifacts and tool results before accepting
 a claim from another agent. Follow the [shared worktree procedure](worktree-lifecycle.md)
 when assignments use linked checkouts.
