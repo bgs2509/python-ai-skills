@@ -1,0 +1,37 @@
+{
+  "role": "worker",
+  "operation": "implementation",
+  "inputs": {
+    "send_evidence": [
+      "record",
+      "Actual previously sent body, bytes, identity and confirmed date."
+    ]
+  },
+  "evidence": {
+    "archive_receipt": [
+      "record",
+      "Exact archived paths, evidence of duplicate check and affected records."
+    ]
+  },
+  "effects": {
+    "read": "Inspect confirmed actual sent data.",
+    "write": "Archive confirmed sent evidence without replacing originals."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unauthenticated, ambiguous or partial send evidence.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

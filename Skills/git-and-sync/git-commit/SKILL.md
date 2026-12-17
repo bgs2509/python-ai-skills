@@ -13,24 +13,24 @@ argument-hint: "[--all to skip interactive classification]"
 
 # /git-commit — Interactive Smart Commit
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes) and [Git operation boundary](../../../shared/codex-qwen.md#git-skill-operations). Resolve the [staged commit helper](lib/commit.py) from this skill's real source.
 
 > Analyze uncommitted files, classify, group into logical commits, commit with detailed messages.
 
 ## Phase 1: Collect Data
 
-Run these commands in parallel:
+Verify the checkout root and clear repository-local Git environment overrides. Run read-only inspection with optional locks and configured filesystem monitoring disabled. Collect the following in parallel:
 
-1. `git status --porcelain` — all untracked, modified, staged files
-2. `git diff --stat` — scale of changes (staged + unstaged)
+1. `git status --porcelain=v1 -z` — all untracked, modified, staged files, including both paths of a rename
+2. `git diff --stat` and `git diff --cached --stat` — the unstaged and staged change sizes
 3. `git log --oneline -10` — recent commit style for this project
 4. Check if `.gitignore` exists in the project root
 
 Run each git command as a **standalone call** — no pipe, chain, `cd`, `git -C <dir>` or `/usr/bin/git`.
-Only a standalone `git ...` matches `sandbox.excludedCommands`; any other call runs in
-the Bash sandbox, where its mount points (`.bashrc`, `.gitconfig`, `.mcp.json`,
-`.claude/skills`, ...) show up as `??` files that do not exist on disk. Never stage such
-paths (see `CLAUDE.md` → "RTK — Rust Token Killer" → "`git` — excluded from rewriting").
+Compare unexpected paths with an independent filesystem check. Never stage unverified
+mount points or paths introduced by the execution environment.
 
 Parse `git status --porcelain` output:
 - `??` = untracked
@@ -44,25 +44,23 @@ If there are NO uncommitted changes — say "Nothing to commit" and stop.
 
 ## Phase 2: Classify Files
 
-For each file, read its diff (`git diff <file>` for modified, or file contents for untracked) to understand what it contains.
+Apply the project security exclusions and automatic classifications first. For each remaining path, read only the authorized changes (`git diff -- <file>` and `git diff --cached -- <file>` for modified, or authorized file contents for untracked). Never send a complete status listing, checkout, or unrelated diff to a draft executor.
 
 ### Auto-classification (do NOT ask user about these):
 - `.env`, `*.pem`, `*.key`, `credentials*`, `*.secret` → **ignore** (security)
 - `__pycache__/`, `*.pyc`, `.DS_Store`, `node_modules/`, `.venv/`, `*.egg-info/` → **ignore** (generated)
 
 ### Interactive classification:
-Present ALL remaining files to the user using AskUserQuestion (multiSelect).
+Show every remaining file with its literal path, status and a one-line change summary.
+Give each file a stable list number. Ask for the user's explicit selection with a
+supported multiple-choice control or in plain text. Accept a list of numbers or exact
+paths. Resolve ambiguous answers before staging anything.
 
-Format the question as a list showing each file with:
-- File path
-- Status (new/modified/deleted)
-- Brief description of changes (1 line, from diff analysis)
+1. Ask which files to include in the commit. State any recommendations separately.
+2. For the remaining files, ask which to add to the project's ignore rules.
 
-Ask 2 questions:
-1. "Which files to COMMIT?" (multiSelect) — list all non-auto-ignored files, pre-recommend based on analysis
-2. "Which files to add to .gitignore?" (multiSelect) — list remaining files not selected for commit
-
-Files not selected in either question → **skip** (left as-is).
+Until the plan is approved, keep the index and working tree unchanged. After approval,
+leave unselected paths untouched. Preserve any pre-existing staging.
 
 If argument `--all` was passed — skip interactive classification, commit all non-ignored files.
 
@@ -84,6 +82,8 @@ Take the files marked for commit and group them into logical commits:
 - `refactor:` — code restructure without behavior change
 - `test:` — test-only changes
 - `style:` — formatting, whitespace, linting
+
+When useful, the [Git operation boundary](../../../shared/codex-qwen.md#git-skill-operations) permits a bounded message draft for one group. Pass the approved paths and necessary change summaries for the group. Verify the draft's technical claims and use it in the plan shown to the user. Commit message drafting leaves the checkout and index untouched.
 
 ## Phase 4: Dry-Run Plan
 
@@ -135,19 +135,16 @@ Ask user: "Execute this plan? (yes / edit / cancel)"
 - Do NOT commit .gitignore changes separately — include in the most relevant commit, or as a separate `chore: update .gitignore` commit
 
 ### Step 2: Commit each group
-For each commit in the plan:
+For each approved group, recheck the checkout identity, starting revision and approved staged or working-tree bytes. Preserve existing partial staging unless the user approved adding the unstaged changes. Use literal paths and stage only work the group requires:
 
 ```bash
-git add <file1> <file2> ...
-git commit -m "$(cat <<'EOF'
-type(scope): short description
-
-- Detail line 1
-- Detail line 2
-- Why this change was needed
-EOF
-)"
+git --literal-pathspecs add -- <paths-to-stage>
+python3 -B "$commit_helper" seal "$checkout_root" -- <all-approved-group-paths>
 ```
+
+The seal's paths and staged digest come from the complete Git index comparison, including the source and destination of a rename and any staged Git submodule reference. It rejects missing and unrelated staged paths. If the index already contains paths from another group, keep them staged and hold until the user resolves the grouping. An ongoing merge, rebase or other Git operation must be finished under the authority for that operation.
+
+Pass the exact seal and approved message as a JSON object with fields `seal` and `message` to `python3 -B "$commit_helper" apply "$checkout_root"` on stdin. The helper rechecks the seal immediately before native `git commit` with the active hooks. It then verifies the output commit's parent and literal staged tree changes. Keep the Git exit code and hook diagnostics. A rejection leaves the group staged and stops the remaining groups. When resuming, check the actual revision and staged contents. A commit with unexpected effects, a lost result or changed authority requires reconciliation before any repeat. Fix the gate and verify the current seal before retrying an authorized group whose earlier attempt is confirmed not to have committed.
 
 ### Step 3: Summary
 After all commits, show:
@@ -165,7 +162,7 @@ Remaining uncommitted: M files
 2. **NEVER commit secrets** — .env, *.pem, *.key → always suggest .gitignore
 3. **Conventional commits** — type(scope): description, English only
 4. **Detailed body** — each commit message MUST have a body explaining WHY, not just WHAT
-5. **HEREDOC for messages** — always use HEREDOC syntax for multi-line commit messages
+5. **Literal message** — when passing multiline message JSON through a shell, use a quoted heredoc or an exact input file
 6. **Dry-run first** — ALWAYS show the plan before executing
 7. **.gitignore = project-level** — add to repo's `.gitignore`, not global
 8. **Preserve staging** — if files were already staged (`git add`), respect that grouping unless user overrides

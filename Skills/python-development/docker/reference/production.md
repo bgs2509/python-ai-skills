@@ -9,7 +9,7 @@
 - Endpoint `/health` returns HTTP 200 when healthy, 503 when there are issues
 - Checks connectivity to DB, Redis, external dependencies
 - Response format: `{"status": "healthy", "checks": {"database": "ok", "redis": "ok"}}`
-- Used by the orchestrator for restarts (see skill `docker` (~/.claude/skills/docker/reference/docker.md))
+- Used by the orchestrator for restarts (see skill `docker` (docker.md))
 
 ---
 
@@ -19,14 +19,14 @@
 - Completing current HTTP requests before stopping
 - Closing DB and cache connections
 - Timeout for shutdown (30 seconds)
-- Logging the start and completion of shutdown (see skill `logging` (~/.claude/skills/logging/reference.md))
+- Logging the start and completion of shutdown (see skill `logging` (../../logging/reference.md))
 
 ---
 
 ## Configuration Management (SSoT)
 
 - All settings via Pydantic Settings (single configuration point)
-- All secrets via environment variables (see skill `security` (~/.claude/skills/security/reference/secrets-management.md))
+- All secrets via environment variables (see skill `security` (../../security/reference/secrets-management.md))
 - Configuration validation at startup (Fail Fast): required fields without defaults
 - Default values only for optional parameters
 - dev/staging/prod separation via the `ENVIRONMENT` variable
@@ -35,7 +35,7 @@
 
 ## Error Handling
 
-- Centralized exception handling (see skill `error-handling` (~/.claude/skills/error-handling/reference.md) — DRY)
+- Centralized exception handling (see skill `error-handling` (../../error-handling/reference.md) — DRY)
 - Standardized error format: `{error: {code, message, request_id}}`
 - Stack trace only in dev (settings.DEBUG)
 - All unhandled exceptions are logged
@@ -60,7 +60,7 @@ On application startup, log (INFO):
 - feature_flags
 - dependencies (versions)
 
-> Logging format — see skill `logging` (~/.claude/skills/logging/reference.md).
+> Logging format — see skill `logging` (../../logging/reference.md).
 
 ---
 

@@ -3,17 +3,21 @@ name: full-audit
 description: >
   Read-only, deterministic full audit of code AND documentation in a dev-project.
   Aggregates exit codes / JSON from project tooling (make lint, mypy, pytest --cov,
-  grace lint, pre-commit, gitleaks, sentrux, bd doctor, radon, vulture, pip-audit,
+  adopted project governance checks, pre-commit, gitleaks, sentrux, bd doctor, radon, vulture, pip-audit,
   SSoT-drift checks) into a single markdown report under docs/reports/. AI is used
   ONLY for residual semantic gaps after objective metrics are collected.
   TRIGGER: user invokes /full-audit (or asks "сделай полный аудит кода и документации").
-  SKIP: life-projects (no project_type=dev), no pyproject.toml/Makefile detected.
+  SKIP: life-projects. Detect supported checks from the repository's actual targets.
 argument-hint: "[--ai] [--quick] [--no-tests] [--cli-only|--no-ai] [--no-sentrux] [--no-trends] [--out=docs/reports/YYYYMMDD-audit.md]"
 ---
 
 # /full-audit — Full deterministic code+docs audit
 
-> **Apply only to dev-projects.** Refuse with a clear message in life-projects (no `project_type: dev` in CLAUDE.md, no `pyproject.toml`).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+The [local audit runner](lib/run.sh) runs the selected project checks.
+
+> **Apply only to dev-projects.** Read the project classification in its root instructions.
 
 ## Принципы
 
@@ -29,7 +33,7 @@ Skill различает **три режима**:
 
 | Флаг           | AI deep analysis | Enforcement |
 |----------------|------------------|-------------|
-| `--ai`         | **обязателен**   | **HARD GATE**: после AI-стадии запускается `lib/check_ai_section.py`; если в отчёте нет валидной секции `## AI deep code analysis` — skill exit 1. Никакие отговорки («pipeline чистый», «недавно был аудит», «low-effort run») не принимаются. |
+| `--ai`         | **обязателен**   | **HARD GATE**: после AI-стадии запускается [lib/check_ai_section.py](lib/check_ai_section.py); если в отчёте нет валидной секции `## AI deep code analysis` — skill exit 1. Никакие отговорки («pipeline чистый», «недавно был аудит», «low-effort run») не принимаются. |
 | (без флага)    | рекомендован     | soft — агент может пропустить с явным обоснованием. Используется только для черновых прогонов. |
 | `--cli-only` / `--no-ai` | пропущен | разрешённый явный skip; `check_ai_section.py` не запускается. |
 
@@ -37,11 +41,7 @@ Skill различает **три режима**:
 2. **Read-only.** Никаких `--fix`, никаких коммитов, никаких записей в код. Skill пишет только в `docs/reports/<date>-audit.md` и временные файлы в `.full_audit_tmp/`.
 3. **Idempotent.** Повторный запуск перезаписывает отчёт того же дня. Старые отчёты не трогает.
 4. **No bypass.** Если у проекта есть `make total-test` / pre-commit hooks — запускаются как есть, без `--no-verify`/`SKIP=`.
-5. **No-skip, no-reuse — ABSOLUTE RULE.**
-   - **Все CLI checks (1–19, 21) и все MCP-проверки (20a–20e) обязательны на каждом запуске.** Они образуют ground truth аудита.
-   - **Запрещено переиспользовать `.full_audit_tmp/results.jsonl` от предыдущего прогона.** Каждый `/full-audit` начинается с `rm -rf .full_audit_tmp/` и полным повторным запуском `lib/run.sh` + sentrux MCP suite. Старый отчёт не является источником данных — это анти-паттерн «перепечатывания» вместо аудита.
-   - **Если инструмент не установлен — это HARD FAIL, не SKIPPED.** Skill завершается exit 1 с инструкцией поставить (`uv tool install <tool>` / `pip install pre-commit gitleaks` / `npm i -g …`). Статус `SKIPPED` допустим **только** для одного класса случаев: явный пользовательский opt-out флагом (`--no-tests`, `--no-sentrux`). Опций «тихо пропустить из-за отсутствия» больше нет.
-   - **Флаги `--quick` и `--no-tests` — opt-out, не default.** Без них pipeline идёт на полную, включая integration-тесты, pip-audit и `make total-test`. Quick-режим помечается в Summary отдельной плашкой `⚠ PARTIAL RUN — <skipped>` чтобы reviewer видел, что аудит неполный.
+5. **Fresh checks and scope.** Run each applicable check for the current audit. Record a skipped check with its specific reason, including a missing target, an unsupported diagnostic, an unavailable optional tool or an explicit opt-out. Keep failed required checks visible even when other checks are skipped. Do not reuse `.full_audit_tmp/results.jsonl` as evidence for another run.
 
 ## Output
 
@@ -71,27 +71,29 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 …
 ```
 
-В конце — раздел **AI deep code analysis** (если не `--cli-only` / `--no-ai`): Claude по чек-листу из `lib/ai_review_prompt.md` находит то, что детерминированные проверки не ловят — конфликты между модулями, расхождения spec↔code, архитектурный drift, тонкие security/concurrency дефекты, semantic gaps в тестах. Каждая находка имеет `file:line`, `severity`, `evidence`, `why`, `fix`.
+Use the [semantic review checklist](lib/ai_review_prompt.md) for cross-module behavior,
+requirements, architecture, test assertions, security, concurrency and documentation gaps.
+Record the evidence location, severity, observation, impact and proposed fix.
 
 ## Pipeline (фиксированный порядок)
 
-Запускать через `bash ~/.claude/skills/full-audit/lib/run.sh [--quick] [--no-tests]`. Он сам определяет, какие инструменты доступны.
+Run `bash lib/run.sh [--quick] [--no-tests]` using the skill's script from the audited repository root. See [check applicability and status semantics](references/checks.md).
 
 | # | Группа       | Команда                                                       | Источник истины                       |
 |---|--------------|---------------------------------------------------------------|---------------------------------------|
-| 1 | lint         | `uv run ruff check . --output-format=json`                    | exit + JSON                           |
-| 2 | lint         | `uv run ruff format --check .`                                | exit + stderr                         |
-| 3 | types        | `uv run mypy <dirs> --no-error-summary` — `<dirs>` from `lib/source_dirs.py`: `src/` if present, else the first non-empty of `[tool.mypy] files`, `[tool.coverage.run] source`, `[tool.interrogate] paths`, `[tool.vulture] paths` (existing paths only), else top-level packages with `__init__.py` (not `tests`, `docs`, `data`, `_output`, `scripts`, `.venv`); none — bare `uv run mypy` | exit + stdout                         |
+| 1 | lint         | `ruff check . --output-format=concise`                        | exit and findings                     |
+| 2 | lint         | `ruff format --check .`                                       | exit and list of files                |
+| 3 | types        | `mypy <targets> --no-error-summary` using [lib/source_dirs.py](lib/source_dirs.py) | exit and diagnostics |
 | 4 | secrets      | `uv run pre-commit run gitleaks --all-files` (или `gitleaks detect`) | exit                                  |
 | 5 | secrets-fs   | grep policy: `*.env`, `*.pem`, `*.key`, `id_rsa*` outside `.env.example`/`tests/test.env` | поиск через `git ls-files`            |
-| 6 | tests        | `uv run pytest tests/unit -q --cov=<dir> ... --cov-report=json:.full_audit_tmp/cov.json` — one `--cov` per `<dirs>` entry without `tests`; none — SKIPPED | exit + cov.json                       |
-| 7 | tests-int    | `uv run pytest tests/integration -q` (если `--quick` — skip) | exit                                  |
-| 8 | grace        | `grace lint --format=json`                                    | exit + JSON                           |
-| 9 | grace        | `grace status`                                                | stdout                                |
-| 10| docs-ssot    | `python lib/check_ssot.py` — md/xml drift, knowledge-graph vs `*.py` in `<dirs>` (row 14; none — this part skipped) | self-test                              |
+| 6 | tests        | `make test` once for a segmented skills collection, or pytest against the detected test target | exit and coverage when collected |
+| 7 | tests-int    | `pytest tests/integration -q` for a separate integration test target when applicable | exit |
+| 8 | grace        | `grace lint --format=text` for an adopted project             | exit and diagnostics                  |
+| 9 | grace        | `grace status` for an adopted project                         | stdout                                |
+| 10| docs-ssot    | `python lib/check_ssot.py` for an available graph/source pair or managed spec/XML pair | self-test |
 | 11| docs-anchors | `python lib/check_anchors.py <dirs>` — `START_BLOCK_*`/`END_BLOCK_*` paired & unique (`<dirs>` — row 14; none — SKIPPED) | self-test                              |
 | 12| docs-contracts| `python lib/check_contracts.py` — каждый `*.py` в `<dirs>` (row 14; none — SKIPPED; кроме `__init__.py`, alembic/versions) имеет `START_MODULE_CONTRACT` | self-test                              |
-| 13| beads        | `bd doctor`, `bd preflight`, `bd stale`, `bd orphans`         | exit + stdout                         |
+| 13| beads        | `bd doctor`, `bd stale`, `bd orphans` when Beads is available | exit and diagnostic support           |
 | 14| complexity   | `uvx radon cc <dirs> -n C -a` (если доступен `uvx`; `<dirs>` as in row 3 without `tests`; none — SKIPPED) | stdout (CC > C = warn)                |
 | 15| complexity   | `uvx radon mi <dirs> -n B` (`<dirs>` — row 14)            | stdout                                |
 | 16| dead-code    | `uvx vulture` + args from `lib/source_dirs.py --vulture`: with `[tool.vulture] paths` — none (the project config decides); `[tool.vulture]` without `paths` — `<dirs>` only; no `[tool.vulture]` — `<dirs> --min-confidence 80` (`<dirs>` — row 14) | exit + stdout                         |
@@ -100,105 +102,62 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
 | 19| deps-pinned  | `python lib/check_pins.py` — все runtime зависимости через `==` | self-test                              |
 | 20a| sentrux     | `mcp__sentrux__scan` (полный архитектурный скан)                       | JSON в `.full_audit_tmp/sentrux/scan.json`        |
 | 20b| sentrux     | `sentrux check .` — **CLI, запускает `lib/run.sh`**. Правила границ/слоёв. `mcp__sentrux__check_rules` для этого НЕ использовать: бесплатная редакция проверяет часть правил и отвечает `pass: true` за остальные (замер Sensedar 2026-08-21: MCP `rules_checked: 3` из 39, 0 нарушений — против CLI `32 rules checked, 5 violation(s)`). Статус WARN, не FAIL: в проекте могут быть осознанно принятые нарушения — сравнивать **список**, а не число | excerpt `20-sentrux-rules.txt` |
-| 20c| sentrux     | `mcp__sentrux__test_gaps` (модули без тестов)                          | JSON в `.full_audit_tmp/sentrux/test_gaps.json`   |
+| 20c| sentrux     | `mcp__sentrux__test_gaps` (file-level test discovery heuristic)        | JSON in `.full_audit_tmp/sentrux/test_gaps.json` |
 | 20d| sentrux     | `mcp__sentrux__dsm` (dependency structure matrix — циклы/слои)         | JSON в `.full_audit_tmp/sentrux/dsm.json`         |
 | 20e| sentrux     | `mcp__sentrux__git_stats` (churn / hotspot модулей)                    | JSON в `.full_audit_tmp/sentrux/git_stats.json`   |
 | 21| project      | `make total-test` (если есть и не `--quick`) — финальный e2e gate | exit                                   |
 | 22| trends       | `aggregate_findings.py` + `history_store.py append` (best-effort)        | `.audit-history.jsonl` (append-only)  |
 
-`--quick` пропускает 7, 14–18, 21 — **только при явном указании пользователем**. Без флага все эти секции обязательны.
+`--quick` skips the separate integration suite, dependency audit and `make total-test` when explicitly requested.
 `--no-tests` пропускает 6, 7, 21 — только при явном указании.
-`--no-sentrux` пропускает 20a–20e — только при явном указании; в обычном прогоне sentrux MCP suite **обязателен**, статус `SKIPPED (MCP not available)` запрещён, отсутствие MCP = exit 1.
-`--no-trends` пропускает aggregator+history append (шаг 22) и секцию `## Trends` в отчёте. Используется для bootstrap-прогонов или когда `.audit-history.jsonl` не должен расти. Без флага — trend detection всегда включена (best-effort, никогда не валит pipeline).
+`--no-sentrux` excludes the Sentrux checks. Otherwise report missing optional diagnostic capabilities and any gaps in architecture rule coverage.
+`--no-trends` skips the runner's history write. The renderer can use previously recorded history.
 
-## Algorithm (для агента)
-
-Использовать checklist через TaskCreate (по одной задаче на каждый шаг ниже).
+## Procedure
 
 1. **Pre-flight.**
-   - Прочитать `CLAUDE.md`/`AGENTS.md` корня проекта. Если `project_type: life` — отказать.
-   - Проверить наличие `pyproject.toml` + `Makefile`. Если нет — отказать.
+   - Read the project's root `AGENTS.md` and applicable instructions. Decline a
+     project classified as `life`.
+   - Inspect the supplied capabilities with `python3 <skill-directory>/lib/source_dirs.py --capabilities` from the audited repository root. Use installed or project-managed tools for the supported targets.
    - **Очистить старые артефакты прогона**: `rm -rf .full_audit_tmp/` (НЕ переиспользовать `results.jsonl` от предыдущего запуска — это даст устаревшие данные и превратит аудит в перепечатку отчёта).
    - `mkdir -p docs/reports .full_audit_tmp`.
    - Зафиксировать `git rev-parse HEAD` и `git status --porcelain` в отчёт.
-   - **Tool inventory check**: проверить, что доступны все обязательные инструменты — `uv`, `pre-commit`, `gitleaks`, `bd`, `uvx` (для radon/vulture/interrogate/pip-audit), `grace` (если проект GRACE-managed), MCP `mcp__sentrux__*`. Любое отсутствие = HARD FAIL: skill печатает список недостающего и `exit 1` с инструкцией установки. **Запрещено** молча помечать SKIPPED и продолжать.
+   - Report any missing tool needed for an applicable required check. Unsupported optional diagnostics and absent project targets carry explicit reasons in the report.
 
-2. **Run CLI pipeline.** Запустить `bash lib/run.sh <flags>` **на каждом запуске** (никогда не пропускать «потому что есть свежий `results.jsonl`»). Он пишет:
+2. **Run CLI pipeline.** Run `bash lib/run.sh <flags>` on every audit. If semantic analysis is planned, pass `--no-trends` to the runner so the journal is written once after semantic verification. A CLI-only run keeps its normal journal step unless the user opted out.
    - `.full_audit_tmp/results.jsonl` — по строке на check (`{id, name, status, exit, metric}`)
-   - `.full_audit_tmp/excerpts/<id>.txt` — последние 50 строк каждой команды
-   - В конце сам печатает colored brief с classification (CRITICAL/MIDDLE/MINOR) + remediation hints (через `lib/summarize.py`).
+   - `.full_audit_tmp/excerpts/<id>.txt` — complete Ruff, mypy and Gitleaks diagnostics and complete output for failed project and integration test targets. Other checks retain their last 50 output lines.
+   - В конце сам печатает colored brief с classification (CRITICAL/MIDDLE/MINOR) + remediation hints (через [lib/summarize.py](lib/summarize.py)).
 
-3. **Run Sentrux MCP suite — ОБЯЗАТЕЛЬНО** (кроме явного `--no-sentrux` от пользователя).
-   Агент запускает **все пять последовательно** и сохраняет JSON в `.full_audit_tmp/sentrux/`:
+3. **Run Sentrux MCP diagnostics** unless the user requested `--no-sentrux`. Save the results in `.full_audit_tmp/sentrux/`.
    - `mcp__sentrux__scan` → `scan.json`
-   - `mcp__sentrux__check_rules` → `check_rules.json` — **только как справка, НЕ как проверка правил.**
-     Бесплатная редакция проверяет часть правил и отвечает `pass: true` за остальные, сообщая об
-     усечении лишь внутри поля `truncated`. Настоящая проверка границ — `sentrux check .`, её
-     запускает `lib/run.sh` (id `20-sentrux-rules`). При расхождении верить CLI.
-     `pass: true` из этого файла НИКОГДА не пересказывать в отчёте как «архитектурные правила
-     проходят» — писать «проверено N правил из M» ровно теми числами, что лежат в `truncated`.
    - `mcp__sentrux__test_gaps` → `test_gaps.json`
    - `mcp__sentrux__dsm` → `dsm.json`
    - `mcp__sentrux__git_stats` → `git_stats.json`
 
-   **Запрет**: Если хоть один MCP-вызов не отработал — это HARD FAIL, не SKIPPED. Skill завершается exit 1 с сообщением «sentrux MCP недоступен — установите/подключите MCP-сервер либо запустите с `--no-sentrux` (получите неполный аудит)». Молчаливое продолжение со `SKIPPED` запрещено.
-
-   Для каждого вызова добавить строку в `results.jsonl` через `python lib/append_result.py <id> <name> <status> <metric>`:
-   - status `PASS` если возвращён JSON без `errors`/`violations`
-   - status `FAIL` если есть violations критичной категории (security, contract, missing tests on critical path)
-   - status `WARN` для остальных нарушений
-   - status `SKIPPED` **только** при явном `--no-sentrux`
+   Append a row for each diagnostic with `python lib/append_result.py <id> <name> <status> <metric>`. Mark unavailable or unsupported results `SKIPPED` and invalid or failed results `WARN`. A successful scan, import matrix or file-level test heuristic describes only that diagnostic. Use the actual project suites and collected test identities for procedure coverage. Architecture rule evidence comes from row `20-sentrux-rules`. Name the missing evidence when the project defines no rules.
 
 4. **Render markdown.** `python lib/render.py .full_audit_tmp/results.jsonl > docs/reports/<date>-audit.md`.
 
-5. **AI deep code analysis** — запускается **всегда**, кроме случая `--cli-only` / `--no-ai`.
+5. **Semantic review.** Follow the requested mode. With `--ai`, inspect every category
+   using the current scoped requirements, actual source layout, applicable project
+   architecture and check receipts. Record missing inputs and coverage. Use the
+   [Inline procedure: review a change](../../python-development/code-quality/reference/review.md)
+   when the audit is acceptance evidence for a change and independent review applies.
+   Apply the [shared reviewer eligibility policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
+   when selecting an independent reviewer. A missing required review remains pending.
 
-   **При флаге `--ai` стадия обязательна и enforced**. Агент НЕ имеет права её пропустить ни по одной из эвристик:
-   - НЕ пропускать «потому что pipeline чистый»
-   - НЕ пропускать «потому что недавно был audit»
-   - НЕ пропускать «потому что HEAD не менялся» (нет такого правила в skill'е)
-   - НЕ пропускать «low-effort run», «и так понятно», «нет смысла»
-
-   Открыть `lib/ai_review_prompt.md` и пройти **все 7 категорий** чек-листа:
-   1. Spec ↔ code conflicts (`discovery.md`/`design.md` vs реализация)
-   2. Cross-module logical conflicts (дубликаты domain logic, shared state без owner'а)
-   3. Architectural drift (слои DDD, модули вне `development-plan.xml`)
-   4. Test semantic gaps (тесты есть, но проверяют не то)
-   5. Security & concurrency anti-patterns (injection, race conditions, async-блокировки, утечки secrets в логи)
-   6. Doc accuracy (примеры в docstring устарели, ADR противоречит коду)
-   7. Operational hygiene (correlation_id, magic numbers, TODO без id)
-
-   Каждая находка — `file:line`, `severity` (critical/middle/minor), `evidence` (цитата), `why`, `fix`.
-   Append результат в `docs/reports/<date>-audit.md` как раздел `## AI deep code analysis` с подразделами `### Critical / ### Middle / ### Minor / ### Open questions`.
-
-   **Жёсткие правила:**
-   - Не дублировать находки CLI/MCP (если ruff/sentrux уже сказали — не повторять).
-   - Не выдумывать. Без уверенности → `Open questions` с явной неопределённостью.
-   - Без воды («возможно стоит», «было бы хорошо»). Только конкретные дефекты.
-   - Минимум для качественного прогона — прочитать последний `discovery.md` целиком и обойти `src/` через `Glob`+`Grep` по доменным глаголам (calibration, ~5 мин).
-
-   **Если по итогам обхода НЕ найдено ни одной находки** — это валидный результат, но нужно зафиксировать его явно:
-   ```markdown
-   ## AI deep code analysis
-
-   _No findings after full pass through 7 categories._
-   _Modules inspected: src/ingestor/persistence.py, src/processor/scorer.py,
-    src/notifier/dispatcher.py, src/shared/normalize.py, … (≥3 путей)._
-   ```
-   Без этой формулировки `check_ai_section.py` упадёт.
+   Use the [findings format](lib/ai_review_prompt.md#required-machine-readable-output) for both findings and an explicitly inspected empty result. Put the finding bullets or clean statement and inspection scope in visible prose. Cite committed files in the audited revision. Use the report's dirty-tree context to identify working-tree changes outside those coordinates.
 
 5b. **HARD GATE** (только при `--ai`).
 
-   После того как agent дописал секцию `## AI deep code analysis` в отчёт, выполнить:
+   Run the evidence gate from the audited repository root with the full commit captured at the start of the audit.
    ```bash
-   python3 ~/.claude/skills/full-audit/lib/check_ai_section.py docs/reports/<date>-audit.md
+   python3 <skill-directory>/lib/check_ai_section.py <report-path> --revision <audited-commit>
    ```
-   Скрипт проверяет:
-   - заголовок `## AI deep code analysis` присутствует;
-   - под ним есть **либо** ≥1 находка с file:line под `### Critical/Middle/Minor/Open questions`,
-     **либо** explicit empty-sentinel (`No findings after full pass through 7 categories` + `Modules inspected: …` с минимум 3 путями).
+   A failed evidence check blocks completion. For a historical report, the gate can use the full commit from its `Snapshot` line.
 
-   Если check падает (exit 1) — skill завершается с exit 1 и сообщением, что AI-секция не была сделана честно.
+   If semantic analysis ran and the user requested trend tracking or left it enabled, [record the verified report](references/checks.md#recording-semantic-findings) after this check. Use the report rendered in the current run.
 
 6. **AI brief append.** После AI-анализа — пересчитать общий severity и допечатать в stdout краткий блок:
    ```
@@ -207,11 +166,9 @@ Total: <N pass> / <M total>, <K critical>, <L warnings>
    ```
 
 7. **Exit code.**
-   - `0` — все обязательные CLI checks PASS, **все** MCP Sentrux вызовы PASS/WARN, **И** нет critical AI findings, **И** (при `--ai`) `check_ai_section.py` прошёл.
-   - `1` — есть хоть один FAIL в обязательных CLI checks, **ИЛИ** хоть один отсутствующий обязательный инструмент (CLI или MCP) без явного opt-out флага, **ИЛИ** хоть один critical AI finding, **ИЛИ** (при `--ai`) AI-секция не была сделана / сделана пусто без sentinel'а.
-   - `2` — pre-flight отказ (life-project / no pyproject).
-
-   Skill **HARD FAIL** при отсутствии любого обязательного инструмента (CLI 1–19,21 + MCP 20a–20e). SKIPPED допустим **только** при явном opt-out флаге пользователя (`--quick`, `--no-tests`, `--no-sentrux`). «Инструмент не установлен» — это не SKIPPED, это setup defect → exit 1 с сообщением как установить.
+   - `0` — no failed applicable required checks, no critical semantic findings, and valid evidence when `--ai` was requested. Report every skipped check and its reason.
+   - `1` — a required check failed, a tool for an applicable required check was missing, a critical semantic finding remains, or the required semantic evidence is invalid.
+   - `2` — the project classification excludes the audit.
 
 8. **Report path.** Печатает `Report: docs/reports/<date>-audit.md` финальной строкой.
 
@@ -286,10 +243,10 @@ Run, выдавший 0 findings, всё равно пишет sentinel-стро
 
 ## References
 
-- `references/checks.md` — детальное описание каждой проверки и как её интерпретировать.
+- [references/checks.md](references/checks.md) — детальное описание каждой проверки и как её интерпретировать.
 - `lib/run.sh` — оркестратор CLI pipeline.
-- `lib/check_ssot.py`, `lib/check_contracts.py`, `lib/check_pins.py`, `lib/check_anchors.py`, `lib/check_secret_files.py` — self-checks.
-- `lib/append_result.py` — добавление Sentrux/MCP результатов в общий JSONL.
+- [lib/check_ssot.py](lib/check_ssot.py), [lib/check_contracts.py](lib/check_contracts.py), [lib/check_pins.py](lib/check_pins.py), [lib/check_anchors.py](lib/check_anchors.py), [lib/check_secret_files.py](lib/check_secret_files.py) — self-checks.
+- [lib/append_result.py](lib/append_result.py) — добавление Sentrux/MCP результатов в общий JSONL.
 - `lib/summarize.py` — colored brief в stdout с classification + advice.
-- `lib/render.py` — рендер markdown-отчёта из JSONL.
+- [lib/render.py](lib/render.py) — рендер markdown-отчёта из JSONL.
 - `lib/ai_review_prompt.md` — чек-лист AI deep code analysis (7 категорий).

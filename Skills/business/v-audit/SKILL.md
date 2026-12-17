@@ -1,12 +1,14 @@
 ---
 name: v-audit
 description: >-
-  Use when the user requests a two-way data audit in ML_CAREER_2026: compare raw intake, outbox, user-confirmed notes, legends, and other allowed evidence against the vacancy master and master back to those sources, then verify the derived snapshot. No broad trigger outside ML_CAREER_2026.
+  Use when the user requests a two-way data audit in ML_CAREER_2026: compare raw intake, outbox, user-confirmed notes, legends, and other allowed evidence against the vacancy master and master back to those sources, then verify the derived snapshot. No broad trigger outside ML_CAREER_2026. Rebuilding derived outputs alone uses v-rebuild-html.
 ---
 
 # v-audit — two-way data audit (ML_CAREER_2026)
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 ## Runtime procedure
 
@@ -26,4 +28,4 @@ Split findings into two groups: consistent (no changes) and discrepancies found.
 
 ## Correction policy
 
-Default is read-only. Correct and re-render only confirmed affected artifacts, only with explicit user request, and only in a verified separate worktree. When invoked as the final step of v-update-all, inspect the refreshed data first and rebuild only affected items if correction requires it. No external actions.
+Default is read-only. Correct and re-render only confirmed affected artifacts, only with explicit user request, and only in a verified separate worktree. When invoked as the final step of v-update-all, verify the refreshed data and report any required correction for explicit follow-up. No external actions.

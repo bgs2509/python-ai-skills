@@ -1,4 +1,5 @@
 """Shared pytest fixtures for full-audit skill tests."""
+
 from __future__ import annotations
 
 import sys

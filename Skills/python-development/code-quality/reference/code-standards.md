@@ -8,7 +8,7 @@
 
 - Type hints are MANDATORY for all parameters, return values, and class attributes (Explicit > Implicit)
 - Modern syntax: `list[User]`, `dict[str, Any]`, `str | None` (not `Optional[str]`)
-- Mypy configuration — see skill `linters` (~/.claude/skills/linters/reference/linters.md)
+- Mypy configuration — see skill `linters` (../../linters/reference/linters.md)
 
 ---
 
@@ -25,7 +25,7 @@
 - Only absolute imports (no relative imports)
 - Grouping: standard library → third-party → local
 - Alphabetical order within groups
-- Automatic sorting — ruff (isort) — see skill `linters` (~/.claude/skills/linters/reference/linters.md)
+- Automatic sorting — ruff (isort) — see skill `linters` (../../linters/reference/linters.md)
 
 ---
 

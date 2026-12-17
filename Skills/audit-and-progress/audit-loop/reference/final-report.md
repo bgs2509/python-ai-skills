@@ -1,8 +1,8 @@
 # Final report template — `docs/reports/YYYYMMDD_audit-loop.md`
 
-Produced on round 5 or `--finish`.
+Produced at the configured round limit or on `--finish`.
 
-```markdown
+````markdown
 # Audit Loop — Final Report
 
 ## Cycle metadata
@@ -25,27 +25,22 @@ Produced on round 5 or `--finish`.
 - Context7 libraries seen
 
 ## Why errors didn't end (if applicable)
-Stagnation episode analysis from sequential-thinking trace.
+Stagnation episode analysis and the recorded decision about continuation.
 
-## GRACE skills usage
-- grace-fix: N invocations
-- grace-refactor: N
-- grace-refresh: N
-- best-questions: N (batched)
-
-## Hooks history
-- pre-commit failures by round
-- grace lint failures by round
+## Review and verification history
+- Observed reviewer identities and checked revisions
+- Applicable gate results and receipts by round
+- Missing coverage and next checks
 
 ## Auto-applied decisions for review (manual git revert if needed)
-Full list of all ≥70% decisions with breakdown, fingerprint, and commit SHA.
-User reviews, runs `git revert <sha>` if any decision turns out wrong.
+List authorized auto-applied decisions with evidence, fingerprint and commit SHA.
+To inspect a possible reversal, set `FINGERPRINT` to the recorded finding fingerprint.
+The helper prints a newest-first plan. Obtain separate authorization before executing
+any proposed revert.
 
-To revert all commits sharing one fingerprint (e.g. fix that turned out wrong across rounds):
 ```bash
-python3 ~/.claude/skills/audit-loop/lib/revert_finding.py <fingerprint>
+python3 "$AUDIT_SKILL_DIR/lib/revert_finding.py" "$FINGERPRINT"
 ```
-Prints a `git revert` plan (newest-first) without executing — user confirms manually.
 
 ## Open issues — Beads creation
 After printing the list, the skill prompts:
@@ -64,4 +59,4 @@ If no — print ready-to-paste `bd create` commands instead.
 ## Recommendations
 - next steps
 - bug patterns worth preventing via lint/hook rules
-```
+````

@@ -1,0 +1,35 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "sync_roots": [
+      "record",
+      "Authorized discovery root, original flags, verified checkout identities and separately authorized repository and artifact effects."
+    ]
+  },
+  "evidence": {
+    "repository_receipts": [
+      "records",
+      "Independent report, result and errors for each discovered repository."
+    ]
+  },
+  "effects": {
+    "git": "Apply authorized per-repository changes.",
+    "network-read": "Inspect approved remote discovery roots and refs.",
+    "remote-write": "Apply confirmed per-repository transfers."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Isolate each repository failure and hold unauthorized transfers.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "../project-sync/lib/sync.py"
+    },
+    {
+      "kind": "inline",
+      "target": "../project-sync/SKILL.md"
+    }
+  ]
+}

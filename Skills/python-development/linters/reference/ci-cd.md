@@ -1,13 +1,13 @@
 # CI/CD
 
-> Automated checks pipeline. Fast checks first. Tool details — see skill `linters` (~/.claude/skills/linters/reference/linters.md) (DRY).
+> Automated checks pipeline. Fast checks first. Tool details — see skill `linters` (linters.md) (DRY).
 
 ---
 
 ## Mandatory Pipeline
 
 ```
-lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead code (vulture) → tests (pytest --cov) → coverage (≥90%) → security (bandit)
+lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead code (vulture) → tests (pytest --cov) → project coverage gate → security (bandit)
 ```
 
 **Order is mandatory**: fast checks first — saving time on failures.
@@ -19,15 +19,15 @@ lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead
 | Typecheck | mypy | 0 errors | ~10s |
 | Dead code | vulture | 0 findings outside `vulture_whitelist.py` | ~3s |
 | Tests | pytest | All pass | ~30s+ |
-| Coverage | pytest --cov | ≥90% | (together with tests) |
+| Coverage | pytest --cov | Project threshold | With tests |
 | Security | bandit | 0 high/critical | ~5s |
 
 ---
 
 ## Coverage Gate
 
-- Threshold: ≥90%
-- Pipeline fails if coverage is below the threshold
+- Use the coverage threshold defined by the project.
+- Pipeline fails if the result is below that threshold
 - Command: `pytest --cov=src --cov-report=xml --cov-fail-under=90`
 - Report: XML for CI, HTML for local development
 
@@ -35,7 +35,7 @@ lint (ruff check) → format (ruff format --check) → typecheck (mypy) → dead
 
 ## Docker Build in CI
 
-- Multi-stage build (see skill `docker` (~/.claude/skills/docker/reference/docker.md))
+- Multi-stage build (see skill `docker` (../../docker/reference/docker.md))
 - Layer caching — dependencies separate from code
 - Build + healthcheck as the final pipeline step
 
@@ -54,6 +54,6 @@ Before push — run all checks locally:
 make ci
 ```
 
-> The `make ci` command and tool configuration — see skill `linters` (~/.claude/skills/linters/reference/linters.md).
+> The `make ci` command and tool configuration — see skill `linters` (linters.md).
 
-> Testing details (levels, fixtures, coverage) — see skill `testing` (~/.claude/skills/testing/reference.md).
+> Testing details (levels, fixtures, coverage) — see skill `testing` (../../testing/reference.md).

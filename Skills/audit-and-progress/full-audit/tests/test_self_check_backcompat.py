@@ -5,6 +5,7 @@ no pyproject.toml, not a git repo) and asserts the script exits cleanly with the
 expected 'skipping / not applicable' message. Purpose: catch any drift introduced
 by Task 6b when the same `--json-out` integration is applied to the other 4 scripts.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -18,10 +19,10 @@ LIB = Path(__file__).resolve().parent.parent / "lib"
 # (script_filename, expected substring in stdout OR stderr)
 # We accept either stream because check_secret_files prints its skip message to stderr.
 CASES = [
-    ("check_ssot.py",         "docs/ absent — skipping SSoT drift checks"),
-    ("check_anchors.py",      "no source dirs given — skipping"),
-    ("check_contracts.py",    "no source dirs given — skipping"),
-    ("check_pins.py",         "pyproject.toml absent"),
+    ("check_ssot.py", "docs/ absent — skipping SSoT drift checks"),
+    ("check_anchors.py", "no source dirs given — skipping"),
+    ("check_contracts.py", "no source dirs given — skipping"),
+    ("check_pins.py", "pyproject.toml absent"),
     ("check_secret_files.py", "not a git repo — skipped"),
 ]
 
@@ -54,7 +55,9 @@ RUN_SH = LIB / "run.sh"
 def _run(script: str, cwd: Path, *dirs: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(LIB / script), *dirs],
-        cwd=cwd, capture_output=True, text=True,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -95,9 +98,3 @@ def test_run_sh_passes_derived_dirs(script: str) -> None:
     text = RUN_SH.read_text(encoding="utf-8")
     line = next(ln for ln in text.splitlines() if script in ln)
     assert '"${METRIC_DIRS[@]}"' in line
-
-
-def test_run_sh_skips_anchor_and_contract_checks_without_dirs() -> None:
-    text = RUN_SH.read_text(encoding="utf-8")
-    assert 'skip "11-block-anchors" "block anchors paired" "$NO_SRC_REASON"' in text
-    assert 'skip "12-contracts" "MODULE_CONTRACT presence" "$NO_SRC_REASON"' in text

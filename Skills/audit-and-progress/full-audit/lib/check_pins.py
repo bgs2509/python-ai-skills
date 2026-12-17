@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify all runtime deps in pyproject.toml [project].dependencies use '==' pin."""
+
 from __future__ import annotations
 
 import argparse
@@ -44,8 +45,12 @@ def main() -> int:
             for b in bad:
                 print(f"  {b}")
                 emit_finding(
-                    sidecar, "19-pins",
-                    "pyproject.toml", 0, "middle", "not-pinned",
+                    sidecar,
+                    "19-pins",
+                    "pyproject.toml",
+                    0,
+                    "middle",
+                    "not-pinned",
                     f"runtime dep not pinned with '==': {b}",
                 )
         return 1

@@ -1,84 +1,19 @@
 ---
 name: best-questions
 description: >
-  Walk through a set of clarifying questions one by one, analyzing each through
-  the best-research engine, and STOP after each for the user's choice unless the auto-select threshold of the
-  global CLAUDE.md section "Questions and Numbers" is met. Thin wrapper over
-  best-research — its specialization is iterating a queue of questions with a
-  hard stop after every one that is not auto-selected.
-  TRIGGER when: user calls /best-questions, user has clarifying questions to
-  resolve, brainstorming produced open questions, user needs to decide options
-  before implementation.
-  SKIP when: a single task needs approaches generated (use /best-approach) or an
-  existing list re-ranked (use /best-rank).
-argument-hint: "[список вопросов ИЛИ описание задачи для генерации вопросов]"
+  Work through unresolved decisions one at a time after a direct /best-questions
+  request or when the authorized coordinator supplies a queue of questions.
+  Use best-approach for generating alternatives to one problem and best-rank
+  for reassessing a supplied list of alternatives.
+argument-hint: "[unresolved questions or a task with decisions to resolve]"
 ---
 
-# /best-questions — Интерактивный разбор вопросов
+# Resolve a queue of questions
 
-> Разбираю вопросы по одному движком `best-research`, СТОП после каждого (кроме автоматического выбора по порогу — глобальный CLAUDE.md → Questions and Numbers), жду ответ.
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-## Вход
+Take a supplied queue or identify the unresolved decisions in the task. For the current question, apply the [Inline procedure: decision analysis](../best-research/SKILL.md) using the known context and options. Apply the [Inline procedure: recommendation presentation](../best-recommend/SKILL.md) to the result and retain its evidence. When an orchestrator has already gathered sufficient evidence, use it and investigate only gaps that could change the choice.
 
-Аргумент — список вопросов ИЛИ описание задачи (сгенерирую вопросы сам). Без аргумента → спроси: «Какую задачу или список вопросов разбираем?». Количество вопросов НЕ ограничено — столько, сколько нужно для полного понимания.
+Follow the [governing preference policy](../../../shared/AGENTS.md#questions-and-numbers) and display one question at a time. In a user-facing run, pause for each answer unless the policy permits recording a preference automatically. In a delegated run, return the question and hold to the coordinator for user interaction. Approval gates always follow their own policy regardless of scores.
 
-## Что делает (тонкая обёртка)
-
-1. **Сформируй очередь вопросов** — из аргумента или из анализа задачи.
-2. **Для КАЖДОГО вопроса прогони движок `best-research`** — следуй его спецификации (`~/.claude/skills/best-research/SKILL.md`): исследование (код + Context7 + WebSearch + правила CLAUDE.md, уже загруженные в контекст) → мета-анализ → варианты + pros/cons → рекомендация по формату `best-recommend` (оценки `X% / Y%`). Это **переиспользование общего ядра по ссылке**, не передача управления.
-3. **Один вопрос за раз, СТОП после каждого** — это специализация скила: не показывай два вопроса сразу, жди ответ.
-
-## Интерактивный цикл (ЯДРО)
-
-Для каждого вопроса `i` из `N`:
-
-```
----
-{шапка вопроса — глобальный CLAUDE.md → Questions and Numbers}
-## Вопрос i/N: {текст вопроса}
-
-{разбор по формату best-research: Контекст → Что сейчас в коде → Что нужно решить → Варианты (pros/cons) → Рекомендация (`X% / Y%` по формату best-recommend, со строкой «Свой вариант / ни один»)}
-
-Твой выбор? (номер, свой вариант, "пропустить", "подробнее")
----
-```
-
-**СТОП** — жди ответ, НЕ переходи к следующему вопросу. Исключение — автоматический выбор по порогу (глобальный CLAUDE.md → Questions and Numbers): показать разбор, пометить выбранный вариант «[выбран автоматически]» и идти дальше.
-
-### Обработка ответа
-- **Номер** → записать решение, к следующему вопросу.
-- **Автоматический выбор** → записать как решение с пометкой «[выбран автоматически]», к следующему вопросу.
-- **Свой вариант** → записать как пользовательское решение.
-- **"пропустить"** → отметить пропущенным, дальше.
-- **"подробнее"** → развернуть варианты с деталями, примерами кода, ссылками.
-- **Ответ порождает новые вопросы** → добавить в очередь, обновить N.
-
-## Итоги
-
-После всех вопросов:
-
-```
-## Итоги: N решений принято
-1. **{Вопрос}** → Вариант {k}: {решение} [автоматический выбор | выбор пользователя]
-2. **{Вопрос}** → Пользовательский / Пропущен
-...
-### Следующие шаги
-- {действия на основе решений; результаты можно передать в /best-approach, /best-rank, brainstorming или plan}
-```
-
-## Правила специфичные для best-questions
-
-1. **Один вопрос за раз** — никогда два одновременно.
-2. **СТОП после каждого** — жди ответ; единственное исключение — автоматический выбор по порогу из глобального CLAUDE.md → Questions and Numbers.
-3. **Без лимита вопросов** — 3 или 30, адаптируйся.
-4. **Пропуск допустим** — пользователь может пропустить любой.
-5. **Не реализовывать** — только анализ и решения, не писать код.
-
-Всё остальное (исследование, Context7, объективность, формат варианта, оценки `X% / Y%`) — по спецификации `best-research`.
-
-## Роль в семье best-*
-
-- `best-questions` = **процесс** (итеративный разбор набора вопросов).
-- НЕ управляет workflow transitions, НЕ вызывает process-skills (worker — не авто-переходит).
-- Отличие: `best-questions` ведёт по **набору вопросов**; `best-approach` строит варианты **с нуля**; `best-rank` ранжирует **готовый список**.
-- Движок разбора — `best-research`; формат рекомендации — `best-recommend`.
+Record the user choice, automatically selected preference, skipped item, or unresolved question for each item. Expand the current question if asked, update the queue if an answer changes it, and return the evidence and decision list without starting another operation.

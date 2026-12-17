@@ -1,0 +1,41 @@
+{
+  "role": "worker",
+  "operation": "collection",
+  "inputs": {
+    "research_target": [
+      "record",
+      "One resolved vacancy, fact to check, privacy boundary and read-only or save mode."
+    ]
+  },
+  "evidence": {
+    "source_evidence": [
+      "record",
+      "Dated findings, citations, supporting excerpts and uncertainty."
+    ]
+  },
+  "effects": {
+    "read": "Inspect only authorized project evidence.",
+    "network-read": "Read approved public sources.",
+    "write": "Save only separately authorized research in the resolved role."
+  },
+  "callers": [
+    "user",
+    "v-prepare-final",
+    "v-prepare-screening",
+    "v-prepare-technical"
+  ],
+  "on_failure": "Return unverified claims as gaps while keeping inaccessible source details private.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

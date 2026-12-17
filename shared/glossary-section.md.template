@@ -1,0 +1,14 @@
+## Glossary
+
+Use one canonical term per concept. Record each group of forbidden forms on one line.
+The checker skips the examples in this code block.
+
+```text
+- «запрещённая форма», «ещё форма» → **канонический термин** — определение (источник: документ или дата)
+- **термин без синонимов** — определение (English: term)
+- Исключение: «форма в законном контексте» — источник: откуда разрешение
+```
+
+Add an entry when you introduce a concept and use the canonical term throughout the project.
+If an inline glossary grows beyond 200 lines or 8,000 characters, put the glossary in a
+separate file and point to it from the project instructions.

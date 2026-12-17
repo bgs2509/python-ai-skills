@@ -1,0 +1,48 @@
+{
+  "role": "worker",
+  "operation": "implementation",
+  "inputs": {
+    "existing_role_evidence": [
+      "record",
+      "Confirmed existing vacancy with new dated evidence and owner scope."
+    ]
+  },
+  "evidence": {
+    "update_receipt": [
+      "record",
+      "Changed paths, preserved original evidence, conflicts and pending checks."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized earlier records.",
+    "network-read": "Read authorized exact description sources only.",
+    "write": "Edit only confirmed vacancy data and related authorized artifacts."
+  },
+  "callers": [
+    "user",
+    "v-review-round",
+    "v-update-all"
+  ],
+  "on_failure": "Hold ambiguous identity or contradictory evidence and require proof of any completed round.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../v-fetch-description/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../v-intake/SKILL.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

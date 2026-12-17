@@ -1,122 +1,62 @@
-# AI deep code analysis — checklist
+# AI deep code analysis
 
-> Используется агентом на шаге 4 SKILL.md. Цель: найти то, что **детерминированные инструменты в принципе не ловят** — смысловые конфликты, drift между документацией и реализацией, архитектурные нарушения, тонкие баги. Без воды, без догадок, file:line обязательно.
+Use this checklist for the [semantic review](../SKILL.md#procedure).
+Work within the authorized read-only scope and identify the audited Git commit.
 
-## Входные данные
+## Inputs
 
-1. `.full_audit_tmp/results.jsonl` + `excerpts/` — итоги CLI/MCP проверок.
-2. `.full_audit_tmp/sentrux/*.json` — Sentrux scan/check_rules/test_gaps/dsm.
-   **Осторожно с `check_rules.json`:** бесплатная редакция MCP проверяет часть правил и
-   отвечает `pass: true` за остальные (числа — в поле `truncated`). Авторитетный источник по
-   нарушениям границ — excerpt `excerpts/20-sentrux-rules.txt` (вывод `sentrux check .`).
-   Не писать «архитектурных нарушений нет» на основании `check_rules.json`.
-3. `docs/superpowers/specs/*-discovery.md` (последний) — бизнес-требования.
-4. `docs/superpowers/specs/*-design.md` (последний) — технические решения.
-5. `docs/knowledge-graph.xml` — граф модулей.
-6. `docs/development-plan.xml` — approved декомпозиция.
-7. `src/**/*.py` — собственно код (читать по нужным модулям, не весь сразу).
-8. `tests/**/*.py` — тесты.
+1. Read the current run's `.full_audit_tmp/results.jsonl` and relevant excerpts.
+2. Use available Sentrux diagnostics for discovery. The CLI receipt
+   `excerpts/20-sentrux-rules.txt` is architecture rule evidence when its result
+   confirms which project rules it checked. File and import graph diagnostics
+   supply observations for source inspection, including test gap hypotheses.
+3. Identify the applicable requirements, accepted decisions and interfaces from
+   project instructions and supplied scope. Application-owned XML can supply evidence
+   of requirements or architecture when the project still maintains it. Record
+   missing documents and limits in the inspection coverage.
+4. Identify source and tests through the project's actual layout and selected test
+   targets. Inspect modules along the behavior described by each requirement.
 
-## Чек-лист (выполнять в порядке)
+## Checklist
 
-Использовать TaskCreate, по задаче на каждую категорию. Каждая находка имеет:
-- `file:line`
-- `severity`: `critical` | `middle` | `minor`
-- `evidence`: 1–3 строки кода/spec, цитата
-- `why`: почему это проблема (не пересказ кода)
-- `fix`: конкретное действие (команда / правка / ADR)
+Record exact committed evidence locations and short observations, the effect of
+each verified finding, and a concrete correction or next check. Avoid repeating
+findings already recorded by the deterministic checks. Record uncertainty as an
+open question with the evidence needed to resolve it.
 
-### 1. Spec ↔ code conflicts (critical если меняет поведение)
+1. **Requirements and implementation.** Trace user-visible requirements and
+   operational limits through implementation paths. Check missing or contradictory
+   behavior, including timeouts, retention, throughput and retry limits.
+2. **Cross-module behavior.** Trace shared state, duplicated invariants and dependencies
+   across actual call sites. Check whether equivalent domain operations agree and whether
+   responsibility for writing shared state is explicit.
+3. **Architecture drift.** Compare actual module boundaries and dependency directions
+   against applicable architecture decisions and rules. Check introduced modules and
+   direct access to infrastructure governed by an interface.
+4. **Test semantics.** Inspect assertions, mocks and uncovered cases against the
+   requirement. Verify that targeted tests exercise the normal entry point and fail
+   for the relevant regression. Record untested behavior and failure conditions.
+5. **Security and concurrency.** Inspect parameterization, path validation,
+   resource lifetime, concurrent state updates, blocking calls in asynchronous
+   paths and handling of confidential data. Use the same evidence rules and report
+   reproducible impact without exposing confidential contents.
+6. **Documentation accuracy.** Check actual commands, file paths and configuration
+   against examples and applicable decisions. Trace contradictions to source lines.
+7. **Operational hygiene.** Verify required trace information and project conventions
+   for constants, configuration and outstanding work wherever they affect operation.
 
-Сравнить `discovery.md` (FR/NFR) и `design.md` с реализацией:
-- FR-N описывает X, а код делает Y или вообще не имеет этого пути
-- NFR-N (latency/throughput/retention) — есть ли в коде соответствующий механизм (timeout, batch size, TTL)?
-- Допущения spec'а противоречат коду (например spec: "rate-limit 60 req/min", код: без лимита)
+## Visible findings
 
-### 2. Cross-module logical conflicts (critical/middle)
-
-Поиск **дублирующейся бизнес-логики с расхождением**:
-- Один и тот же домен-инвариант реализован в двух местах (валидация, нормализация, хеширование) — сравнить алгоритмы
-- Два модуля владеют одним состоянием (например, оба пишут в одну таблицу без чёткого owner'а)
-- Циклические импорты/dependency loops (если grace lint не поймал)
-
-Подсказки: `Grep` по ключевым доменным глаголам (normalize, hash, validate, dedupe, score) — есть ли несколько реализаций?
-
-### 3. Architectural drift (middle)
-
-- Модули, появившиеся в `src/`, но отсутствующие в `development-plan.xml` / `knowledge-graph.xml` (cross-check со списком из шага CLI)
-- Нарушения слоёв (DDD / hexagonal): infrastructure импортирует domain — ок; domain импортирует infrastructure — нарушение
-- Прямой SQL/HTTP в domain-слое в обход repository/gateway
-
-### 4. Test semantic gaps (middle)
-
-CLI ловит «тест упал» и «coverage <X%». ИИ должен ловить:
-- Тест есть, но проверяет **не то** — assert'ы на поверхностные свойства (например `assert result is not None` вместо проверки значения)
-- Тест замоканен так, что не проверяет реальный invariant модуля
-- Edge cases из spec не покрыты ни одним тестом (None, empty, max int, негативные значения, concurrency)
-- Бросаются исключения, которые тестируются как «не упало», но не проверяется тип/сообщение
-
-### 5. Security & concurrency anti-patterns (critical)
-
-Не дублировать gitleaks/pip-audit. Искать:
-- SQL/shell/HTML injection в обход параметров (f-string в SQL, `subprocess(shell=True)` с user input)
-- Race conditions: read-modify-write без блокировки (особенно в counters/state machines)
-- Async-блокирующие вызовы (sync IO внутри async без `to_thread`)
-- Утечки secrets в логи (logger пишет объект-конфиг с паролем целиком)
-- Path traversal: открытие файлов по user-controlled пути без валидации
-- Незакрытые ресурсы (file/connection handlers без `with`)
-
-### 6. Doc accuracy (middle/minor)
-
-- README/CLAUDE.md называет команду/файл/энвайр, которого больше нет
-- Примеры в docstring выдают другой результат, чем сейчас даёт код
-- ADR-NNN отмечен `accepted`, но реализация уже отклоняется от него
-- `discovery.md` упоминает модуль, который удалён или переименован
-
-### 7. Operational hygiene (minor)
-
-- Логи без `correlation_id` / без `[BLOCK_NAME]` тэга в критичных ветках
-- Magic numbers / hardcoded URLs / duplicated env keys
-- TODO/FIXME без даты или Beads-id
-
-## Что НЕ делать
-
-- Не дублировать находки CLI-проверок (если ruff уже сказал — не повторять)
-- Не комментировать стиль / переименование переменных без поведенческого риска
-- Не «возможно стоит» / «было бы хорошо» — только конкретные дефекты
-- Не выдумывать — если нет уверенности, отдельный раздел `Open questions` с явным указанием неопределённости
-
-## Формат вывода
-
-Append в конец `docs/reports/<date>-audit.md`:
+After the JSON fence, place each finding under its severity heading. Use the same rule
+identifier and committed evidence location in the prose and the corresponding object.
 
 ```markdown
-## AI deep code analysis
-
-_Coverage: <N> findings (critical: <C>, middle: <M>, minor: <Min>)._
-_Files inspected: <N>; modules cross-checked: <N>._
-
 ### Critical
-1. **[Spec↔code] FR-12 not implemented in `src/processor/scorer.py:142`**
-   - Evidence: spec — "score must be clamped to [0,1]"; code — `return raw_score` (no clamp).
-   - Why: downstream `notifier` assumes 0..1, will misbehave for negative inputs.
-   - Fix: add `min(1.0, max(0.0, raw_score))` and unit test for boundary.
-
-### Middle
-…
-
-### Minor
-…
-
-### Open questions
-- `src/ingestor/persistence.py:55` использует `asyncio.gather(..., return_exceptions=False)` — не ясно, преднамеренно ли
-  свалить весь батч при первом исключении. Уточнить с автором / в design.md.
+1. **[fr-12-missing-clamp]** Behavior conflict at `src/processor/scorer.py:142`
+   - Evidence: the requirement clamps the score to [0,1] and the return expression leaves it unchanged.
+   - Impact: the downstream notifier receives invalid negative scores.
+   - Next check: verify boundary values through the notifier's normal input path after correcting the return value.
 ```
-
-## Calibration
-
-При первом прогоне на новом проекте — потратить ~5 минут на чтение `discovery.md` целиком и беглый обход `src/` через `Glob` + `Grep` по доменным глаголам. Без этой калибровки секции 1–2 невозможно сделать качественно.
-
 
 ## Required machine-readable output
 
@@ -129,8 +69,25 @@ Directly under `## AI deep code analysis` (BEFORE the `### Critical` / `### Midd
     ]
     ```
 
-Rules:
-- One object per finding. The human-readable subsections below MUST list the same findings — no findings in subsections that are absent from the JSON block, and vice versa.
-- `check_id` MUST start with `ai-` (e.g. `ai-spec-conflict`, `ai-arch-drift`, `ai-test-gap`, `ai-security`, `ai-doc-drift`, `ai-hygiene`).
-- `severity` ∈ `critical|middle|minor|open`.
-- If no findings: emit `[]` AND the existing empty-sentinel ("No findings after full pass through 7 categories" + "Modules inspected: ...").
+Use one JSON object per finding. The same finding must appear in one text bullet under its severity heading. Put **[rule_id]** and the first evidence location on the bullet's first line. Use a backticked `path:line` or `path:start-end`, with a matching optional integer `end_line` in JSON. Put additional evidence and proposed fixes on indented lines.
+
+Use the `check_id` values in checklist order.
+
+1. `ai-spec-conflict`
+2. `ai-logic-conflict`
+3. `ai-arch-drift`
+4. `ai-test-gap`
+5. `ai-security`
+6. `ai-doc-drift`
+7. `ai-hygiene`
+
+Use a severity from `critical`, `middle`, `minor` or `open`, and the corresponding heading `Critical`, `Middle`, `Minor` or `Open questions`. Avoid duplicate findings at the same evidence coordinates for the same rule.
+
+Keep the report's audited Git commit in its Context or historical Snapshot. Cite regular tracked files in that commit using repository-relative paths and inclusive line numbers starting at one. Use the audited commit when inspecting evidence.
+
+For an explicitly empty result, emit `[]` in the same JSON fence. Follow it with the two lines below. Replace the sample paths with at least three distinct tracked files that were inspected.
+
+```markdown
+No findings after full pass through 7 categories.
+Modules inspected: src/app.py, docs/design.md, Makefile
+```

@@ -6,7 +6,9 @@ description: >-
 
 # v-prepare-screening
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Prepare for an **upcoming recruiter screening call** in ML_CAREER_2026. The screening has not happened yet — keep all text in future tense; never write as if the call already took place.
 
@@ -23,7 +25,7 @@ Read the current project `AGENTS.md` before using these inputs. Use only a verif
 
 1. Extract from the invitation: date and time, format (phone/video), who is on the call, and any agenda the recruiter stated. Preserve this contact/action context verbatim in the draft.
 2. Draft a short pitch (30–60 seconds spoken) strictly from legend-confirmed experience; anything not confirmed by a legend is marked as a hypothesis, never stated as fact.
-3. Draft 3–6 tailored questions for the recruiter (process steps, decision timeline, conditions such as compensation and work format), each grounded in the master's time and conditions sections. If a question needs a specific missing fact (company, context), research it through `v-research` only, read-only in this call, unless saving the research separately is explicitly authorized.
+3. Draft 3–6 tailored questions for the recruiter (process steps, decision timeline, conditions such as compensation and work format), each grounded in the master's time and conditions sections. If a question needs a specific missing fact (company, context), apply the [Inline procedure: research the vacancy](../v-research/SKILL.md) in read-only mode unless saving the research separately is explicitly authorized.
 4. Link every draft item to its source: the related correspondence items and §10 entries.
 5. Record the preparation in §10 of the master document. In direct mode, also update the required HTML call-prep page exactly per the shared rules file.
 6. In direct mode, follow the shared page rules for detailed correspondence. Use both HTML templates to link the Russian chronology from the call summary and contact history. Verify that each link opens the correct section in a new tab and that the dated bullet points link back to the original messages.

@@ -1,0 +1,81 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "batch_request": [
+      "record",
+      "Explicit full update of authorized profiles and inherited source, time and write limits."
+    ]
+  },
+  "evidence": {
+    "batch_receipt": [
+      "record",
+      "Source windows and coverage, each placement and alert, verified master revision, ordered derived receipts, open alarms and any authorized commit."
+    ]
+  },
+  "effects": {
+    "read": "Read approved source data.",
+    "network-read": "Read authorized sources under the inherited restrictions.",
+    "write": "Apply confirmed scoped updates through leaves.",
+    "git": "Apply only an authorized consolidated commit gate.",
+    "subprocess": "Use the authorized local renderer and verification tools. Use local transcription only when an in-scope review has a confirmed recording and no suitable transcript."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold ambiguous items and uncertain effects. Check the last confirmed state and resume only pending authorized work.",
+  "dependencies": [
+    {
+      "kind": "invoke",
+      "target": "v-check-sources"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-intake"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-update"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-review-round"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-refresh-analytics"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-rebuild-html"
+    },
+    {
+      "kind": "invoke",
+      "target": "v-audit"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../v-intake/SKILL.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/vacancy_workflow.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ],
+  "completion_order": [
+    "v-refresh-analytics",
+    "v-rebuild-html",
+    "v-audit"
+  ]
+}

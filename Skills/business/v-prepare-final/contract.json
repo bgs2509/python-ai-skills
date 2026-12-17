@@ -1,0 +1,42 @@
+{
+  "role": "worker",
+  "operation": "presentation",
+  "inputs": {
+    "final_meeting": [
+      "record",
+      "Confirmed final or manager meeting, vacancy identity and approved preparation context."
+    ]
+  },
+  "evidence": {
+    "meeting_preparation": [
+      "record",
+      "Role-specific preparation with verified facts and outstanding questions."
+    ]
+  },
+  "effects": {
+    "read": "Use authorized owner and vacancy materials.",
+    "network-read": "Read approved public facts when needed.",
+    "write": "In a verified isolated worktree, record the confirmed preparation in the resolved vacancy master §10 and update required HTML in direct mode only. Save separate research only with explicit authorization."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unconfirmed rounds and retain missing facts as unknown.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../v-research/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

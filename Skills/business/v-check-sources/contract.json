@@ -1,0 +1,42 @@
+{
+  "role": "worker",
+  "operation": "collection",
+  "inputs": {
+    "source_window": [
+      "record",
+      "Authorized profiles, source types and date range."
+    ]
+  },
+  "evidence": {
+    "source_findings": [
+      "records",
+      "Dated candidate findings, coverage, overlap evidence and accessible sources."
+    ]
+  },
+  "effects": {
+    "read": "Inspect approved project data without ingestion.",
+    "network-read": "Read only explicitly approved mailbox or calendar sources."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Continue independent sources and report partial or unavailable coverage.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../v-intake/SKILL.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Security
 
-> Security at all levels — from input to logs. Secrets via environment variables (SSoT). For more on secrets management — see skill `security` (~/.claude/skills/security/reference/secrets-management.md).
+> Security at all levels — from input to logs. Secrets via environment variables (SSoT). For more on secrets management — see skill `security` (secrets-management.md).
 
 ---
 
@@ -8,17 +8,17 @@
 
 | Rule | Details |
 |------|--------|
-| Secrets only via environment variables | No hardcoded passwords, tokens, or API keys in code or git. SSoT — see skill `security` (~/.claude/skills/security/reference/secrets-management.md). |
+| Secrets only via environment variables | No hardcoded passwords, tokens, or API keys in code or git. SSoT — see skill `security` (secrets-management.md). |
 | .gitignore contains .env, *.pem, *.key, credentials.json | Checked automatically. Violation = blocker. |
 | .env.example without real secrets | Only placeholders (CHANGE_ME). |
-| Sensitive data sanitization in logs | Automatic masking via structlog processor (SSoT). See skill `logging` (~/.claude/skills/logging/reference.md). |
+| Sensitive data sanitization in logs | Automatic masking via structlog processor (SSoT). See skill `logging` (../../logging/reference.md). |
 | Validation at system boundaries | Input validation via Pydantic. Do not trust input data (Fail Fast). |
-| Parameterized DB queries | SQL injection — blocker. See skill `database` (~/.claude/skills/database/reference.md). |
+| Parameterized DB queries | SQL injection — blocker. See skill `database` (../../database/reference.md). |
 | CORS configured (not `*` in production) | Explicit list of allowed origins. |
 | Rate limiting for public endpoints | Protection against abuse. |
 | HTTPS only in production | Unencrypted traffic is unacceptable. |
 | Principle of least privilege | Each component has only the permissions it needs. |
-| Pre-commit hooks | Automatic secret leak checking. See skill `linters` (~/.claude/skills/linters/reference/linters.md). |
+| Pre-commit hooks | Automatic secret leak checking. See skill `linters` (../../linters/reference/linters.md). |
 | Fail-fast configuration validation at startup | Required fields without defaults, format validation during Settings initialization. |
 
 ---
@@ -38,10 +38,10 @@ Check for the absence of the following during every review:
 | 7 | Cross-Site Scripting (XSS) | Output escaping, Content-Security-Policy |
 | 8 | Insecure Deserialization | Do not deserialize untrusted data, use Pydantic for validation |
 | 9 | Using Components with Known Vulnerabilities | Regular dependency updates, safety check |
-| 10 | Insufficient Logging | Centralized logging of all security events. See skill `logging` (~/.claude/skills/logging/reference.md). |
+| 10 | Insufficient Logging | Centralized logging of all security events. See skill `logging` (../../logging/reference.md). |
 
 ---
 
 ## Docker Security
 
-> See skill `docker` (~/.claude/skills/docker/reference/docker.md) section "Security".
+> See skill `docker` (../../docker/reference/docker.md) section "Security".

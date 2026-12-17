@@ -47,13 +47,44 @@ run() {
   echo "▶ [$id] $name" >&2
   ( "$@" ) >"$out" 2>&1
   local code=$?
-  local status
+  local status reason=""
   if [[ $code -eq 0 ]]; then status=PASS
   elif [[ $required -eq 1 ]]; then status=FAIL
   else status=WARN
   fi
-  # last 50 lines kept; trim file
-  tail -n 50 "$out" > "${out}.tail" && mv "${out}.tail" "$out"
+  if [[ $code -eq 0 ]]; then
+    case "$id" in
+      05-secret-files)
+        if grep -Fq 'not a git repo — skipped' "$out"; then
+          reason="no Git repository for tracked filename policy"
+        fi
+        ;;
+      13-bd-doctor)
+        if grep -Eiq 'unsupported|not([[:space:]]+yet)?[[:space:]]+supported' "$out"; then
+          reason="Beads doctor reported unsupported operation"
+        fi
+        ;;
+      20-sentrux-rules)
+        if ! grep -Eiq '(^|[^0-9])[1-9][0-9]* rules? checked|rules checked:[[:space:]]*[1-9][0-9]*' "$out"; then
+          reason="Sentrux reported no evidence of rules checked"
+        fi
+        ;;
+      19-pins)
+        if grep -Eq '^pyproject\.toml absent$|^no \[project\]\.dependencies block$' "$out"; then
+          reason="no runtime dependency declarations to check"
+        fi
+        ;;
+    esac
+  fi
+  # Keep findings and complete output from failed test targets.
+  case "$id:$code" in
+    01-ruff-check:*|03-mypy:*|04-gitleaks:*|06-pytest-unit:[1-9]*|07-pytest-int:[1-9]*) ;;
+    *) tail -n 50 "$out" > "${out}.tail" && mv "${out}.tail" "$out" ;;
+  esac
+  if [[ -n "$reason" ]]; then
+    emit "$id" "$name" "SKIPPED" "$code" "$reason"
+    return
+  fi
   local metric
   metric=$(wc -l < "$out" | tr -d ' ')
   emit "$id" "$name" "$status" "$code" "${metric} lines"
@@ -68,44 +99,79 @@ skip() {
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+python_tool() {
+  if [[ -f uv.lock ]] && have uv; then
+    uv run "$@"
+  elif have "$1"; then
+    "$@"
+  elif [[ -f pyproject.toml ]] && have uv; then
+    uv run "$@"
+  elif [[ "$1" == pytest ]]; then
+    python3 -m "$@"
+  else
+    "$@"
+  fi
+}
+
 # ── 0. context
+AUDITED_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo none)"
 {
-  echo "commit: $(git rev-parse HEAD 2>/dev/null || echo none)"
+  echo "commit: $AUDITED_COMMIT"
   echo "branch: $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo none)"
   echo "dirty:"
   git status --porcelain 2>/dev/null | head -50
 } > "${EXCERPTS}/00-context.txt"
 emit "00-context" "git context" "PASS" 0 "captured"
 
-# ── source dirs: derived once, used by mypy (03), coverage (06) and checks 10-12, 14-17
-# SRC_DIRS: src/ if present, else paths declared in pyproject.toml, else top-level packages.
-# METRIC_DIRS: SRC_DIRS without tests/ (a declared mypy list may include it).
-NO_SRC_REASON="no target dirs: no src/, no [tool.mypy|coverage.run|interrogate|vulture] paths, no top-level package"
-SRC_OUT="$(python3 "${LIB_DIR}/source_dirs.py")" || {
-  NO_SRC_REASON="lib/source_dirs.py failed (exit $?)"
-  SRC_OUT=""
+# ── repository capabilities: determine targets before checking tool availability
+NO_SRC_REASON="no source directory target"
+CAPABILITY_OUT="$(python3 "${LIB_DIR}/source_dirs.py" --capabilities)" || {
+  echo "lib/source_dirs.py failed (exit $?)" >&2
+  exit 1
 }
-SRC_DIRS=()
-[[ -n "$SRC_OUT" ]] && mapfile -t SRC_DIRS <<< "$SRC_OUT"
+declare -A CAPABILITIES=()
+MYPY_TARGETS=()
+MYPY_PROBLEMS=()
 METRIC_DIRS=()
-for d in "${SRC_DIRS[@]}"; do [[ "${d%%/*}" == tests ]] || METRIC_DIRS+=("$d"); done
+while IFS=$'\t' read -r capability d; do
+  case "$capability" in
+    source) [[ "${d%%/*}" == tests ]] || METRIC_DIRS+=("$d") ;;
+    mypy) MYPY_TARGETS+=("$d") ;;
+    mypy-incomplete) MYPY_PROBLEMS+=("$d") ;;
+    "") ;;
+    *) CAPABILITIES["$capability"]=1 ;;
+  esac
+done <<< "$CAPABILITY_OUT"
+supports() { [[ -n "${CAPABILITIES[$1]-}" ]]; }
+
+mypy_check() {
+  local code=0
+  if ((${#MYPY_TARGETS[@]})); then
+    python_tool mypy "${MYPY_TARGETS[@]}" --no-error-summary || code=$?
+  fi
+  if ((${#MYPY_PROBLEMS[@]})); then
+    printf '<audit>:0: error: mypy target selection incomplete: %s  [audit-incomplete]\n' "${MYPY_PROBLEMS[@]}"
+    ((code)) || code=1
+  fi
+  return "$code"
+}
 
 # ── 1-3. ruff + mypy
-run "01-ruff-check"  "ruff check"          1 uv run ruff check . --output-format=concise
-run "02-ruff-format" "ruff format --check" 1 uv run ruff format --check .
-# mypy: run on the derived source dirs; with none, bare `mypy` reads the
-# pyproject config itself.
-if ((${#SRC_DIRS[@]})); then
-  run "03-mypy"      "mypy ${SRC_DIRS[*]}" 1 uv run mypy "${SRC_DIRS[@]}" --no-error-summary
+run "01-ruff-check"  "ruff check"          1 python_tool ruff check . --output-format=concise
+run "02-ruff-format" "ruff format --check" 1 python_tool ruff format --check .
+if ((${#MYPY_PROBLEMS[@]})); then
+  run "03-mypy" "mypy (incomplete target selection)" 1 mypy_check
+elif ((${#MYPY_TARGETS[@]})); then
+  run "03-mypy" "mypy (${#MYPY_TARGETS[@]} targets)" 1 mypy_check
 else
-  run "03-mypy"      "mypy (pyproject)"    1 uv run mypy --no-error-summary
+  skip "03-mypy" "mypy" "no project-owned type-check target"
 fi
 
 # ── 4. secrets via gitleaks (pre-commit hook OR direct binary)
 if have gitleaks; then
   run "04-gitleaks" "gitleaks detect" 1 gitleaks detect --no-banner --redact --source .
 elif [[ -f .pre-commit-config.yaml ]] && grep -q gitleaks .pre-commit-config.yaml; then
-  run "04-gitleaks" "pre-commit gitleaks" 1 uv run pre-commit run gitleaks --all-files
+  run "04-gitleaks" "pre-commit gitleaks" 1 python_tool pre-commit run gitleaks --all-files
 else
   skip "04-gitleaks" "gitleaks" "binary and pre-commit hook not found"
 fi
@@ -119,51 +185,62 @@ run "05-secret-files" "secret-file policy" 1 \
   python3 "${LIB_DIR}/check_secret_files.py" --json-out="${SIDECARS_DIR}/05-secret-files.jsonl"
 
 # ── 6. tests + coverage
-if [[ $NO_TESTS -eq 0 ]]; then
-  if ((${#METRIC_DIRS[@]})); then
-    COV_ARGS=("${METRIC_DIRS[@]/#/--cov=}")
-    run "06-pytest-unit" "pytest unit + coverage" 1 \
-      uv run pytest tests/unit -q "${COV_ARGS[@]}" --cov-report=json:"${TMP}/cov.json" --cov-report=term
-  else
-    skip "06-pytest-unit" "pytest unit + coverage" "$NO_SRC_REASON"
+if [[ $NO_TESTS -eq 1 ]]; then
+  skip "06-pytest-unit" "project tests" "--no-tests"
+elif supports make-test; then
+  run "06-pytest-unit" "make test (segmented project suite)" 1 make test
+elif supports pytest-unit || supports pytest; then
+  TEST_ARGS=(tests --ignore=tests/integration)
+  if supports pytest-unit; then
+    TEST_ARGS=(tests/unit)
   fi
+  COV_ARGS=()
+  if ((${#METRIC_DIRS[@]})); then
+    COV_ARGS=("${METRIC_DIRS[@]/#/--cov=}" --cov-report=json:"${TMP}/cov.json" --cov-report=term)
+  fi
+  run "06-pytest-unit" "pytest ${TEST_ARGS[0]}" 1 python_tool pytest "${TEST_ARGS[@]}" -q "${COV_ARGS[@]}"
 else
-  skip "06-pytest-unit" "pytest unit" "--no-tests"
+  skip "06-pytest-unit" "project tests" "no supported test target"
 fi
 
 # ── 7. integration tests
-if [[ $NO_TESTS -eq 0 && $QUICK -eq 0 ]]; then
-  if [[ -d tests/integration ]]; then
-    run "07-pytest-int" "pytest integration" 0 uv run pytest tests/integration -q
-  else
-    skip "07-pytest-int" "pytest integration" "tests/integration absent"
-  fi
-else
+if [[ $NO_TESTS -eq 1 || $QUICK -eq 1 ]]; then
   skip "07-pytest-int" "pytest integration" "quick/no-tests"
+elif supports make-test; then
+  skip "07-pytest-int" "pytest integration" "project selects make test; no separate test entry point detected"
+elif supports pytest-integration; then
+  run "07-pytest-int" "pytest integration" 0 python_tool pytest tests/integration -q
+else
+  skip "07-pytest-int" "pytest integration" "no integration test target"
 fi
 
 # ── 8-9. grace
-if have grace; then
+if supports grace; then
   run "08-grace-lint" "grace lint" 1 grace lint --format=text
   run "09-grace-status" "grace status" 0 grace status
 else
-  skip "08-grace-lint"   "grace lint"   "grace CLI not installed"
-  skip "09-grace-status" "grace status" "grace CLI not installed"
+  skip "08-grace-lint"   "grace lint"   "no GRACE governance artifacts"
+  skip "09-grace-status" "grace status" "no GRACE governance artifacts"
 fi
 
 # ── 10-12. docs/SSoT/contracts/anchors
-# 10 also checks docs freshness, so it runs without source dirs; 11-12 need them.
-run "10-ssot-drift" "docs SSoT drift" 1 \
-  python3 "${LIB_DIR}/check_ssot.py" --json-out="${SIDECARS_DIR}/10-ssot-drift.jsonl" "${METRIC_DIRS[@]}"
+if supports ssot; then
+  run "10-ssot-drift" "docs SSoT drift" 1 \
+    python3 "${LIB_DIR}/check_ssot.py" --json-out="${SIDECARS_DIR}/10-ssot-drift.jsonl" "${METRIC_DIRS[@]}"
+else
+  skip "10-ssot-drift" "docs SSoT drift" "no graph/source or managed spec/XML pair"
+fi
 
-if ((${#METRIC_DIRS[@]})); then
+if supports grace && ((${#METRIC_DIRS[@]})); then
   run "11-block-anchors" "block anchors paired" 1 \
     python3 "${LIB_DIR}/check_anchors.py" --json-out="${SIDECARS_DIR}/11-block-anchors.jsonl" "${METRIC_DIRS[@]}"
   run "12-contracts" "MODULE_CONTRACT presence" 1 \
     python3 "${LIB_DIR}/check_contracts.py" --json-out="${SIDECARS_DIR}/12-contracts.jsonl" "${METRIC_DIRS[@]}"
 else
-  skip "11-block-anchors" "block anchors paired" "$NO_SRC_REASON"
-  skip "12-contracts" "MODULE_CONTRACT presence" "$NO_SRC_REASON"
+  MARKUP_SKIP="$NO_SRC_REASON"
+  supports grace || MARKUP_SKIP="no GRACE governance artifacts"
+  skip "11-block-anchors" "block anchors paired" "$MARKUP_SKIP"
+  skip "12-contracts" "MODULE_CONTRACT presence" "$MARKUP_SKIP"
 fi
 
 # ── 13. beads
@@ -259,10 +336,10 @@ run "19-pins" "runtime deps pinned (==)" 1 \
 # A count is unchanged when one violation is fixed and another introduced.
 if [[ $NO_SENTRUX -eq 1 ]]; then
   skip "20-sentrux-rules" "sentrux check . (architectural rules)" "--no-sentrux"
+elif [[ ! -f .sentrux/rules.toml ]]; then
+  skip "20-sentrux-rules" "sentrux check . (architectural rules)" "no architecture rules (.sentrux/rules.toml absent)"
 elif ! have sentrux; then
   skip "20-sentrux-rules" "sentrux check . (architectural rules)" "sentrux CLI not installed"
-elif [[ ! -f .sentrux/rules.toml ]]; then
-  skip "20-sentrux-rules" "sentrux check . (architectural rules)" "no .sentrux/rules.toml (project not onboarded)"
 else
   run "20-sentrux-rules" "sentrux check . (architectural rules — compare the LIST vs the project baseline)" 0 \
     sentrux check .
@@ -282,27 +359,20 @@ fi
 # ── 22. aggregate findings + append to history (best-effort, opt-out via --no-trends)
 if [[ $NO_TRENDS -eq 0 ]]; then
   echo "▶ [22-aggregate] finding-level aggregation" >&2
-  AI_REPORT_ARG=""
-  if compgen -G "docs/reports/*-audit.md" > /dev/null; then
-    LATEST_AI_REPORT=$(ls -1t docs/reports/*-audit.md | head -1)
-    AI_REPORT_ARG="--ai-report ${LATEST_AI_REPORT}"
-  fi
-  SIDECAR_ARGS=""
+  SIDECAR_ARGS=()
   for f in "${SIDECARS_DIR}"/*.jsonl; do
-    [ -e "$f" ] && SIDECAR_ARGS+=" --self-check-sidecar $f"
+    [ -e "$f" ] && SIDECAR_ARGS+=(--self-check-sidecar "$f")
   done
 
-  python3 "${LIB_DIR}/aggregate_findings.py" \
-    --excerpts "${EXCERPTS}" \
-    --out      "${TMP}/findings.jsonl" \
-    $AI_REPORT_ARG \
-    $SIDECAR_ARGS \
-    || echo "(aggregate failed — trend section will be empty)" >&2
-
-  python3 "${LIB_DIR}/history_store.py" append \
-    --history docs/reports/.audit-history.jsonl \
-    --findings "${TMP}/findings.jsonl" \
-    || echo "(history append failed — non-fatal)" >&2
+  if python3 "${LIB_DIR}/aggregate_findings.py" \
+      --excerpts "${EXCERPTS}" --out "${TMP}/findings.jsonl" "${SIDECAR_ARGS[@]}"; then
+    python3 "${LIB_DIR}/history_store.py" append \
+      --history docs/reports/.audit-history.jsonl \
+      --findings "${TMP}/findings.jsonl" --commit "$AUDITED_COMMIT" \
+      || echo "(history append failed — non-fatal)" >&2
+  else
+    echo "(aggregate failed — history was not updated)" >&2
+  fi
 fi
 
 END_TS=$(date +%s)

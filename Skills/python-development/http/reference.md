@@ -8,7 +8,7 @@
 
 - One base class for all HTTP clients
 - Built-in logging for every call (DRY — do not duplicate in each client)
-- Built-in error handling (DRY — see skill `error-handling` (~/.claude/skills/error-handling/reference.md))
+- Built-in error handling (DRY — see skill `error-handling` (../error-handling/reference.md))
 - Concrete clients inherit from the base
 
 ---
@@ -40,7 +40,7 @@ Without a timeout — blocker. Infinite waiting = application hang.
 
 The base HTTP client automatically applies retry strategies.
 
-> Table of retryable/non-retryable errors, backoff parameters — see skill `error-handling` (~/.claude/skills/error-handling/reference.md) section "Retry Strategies".
+> Table of retryable/non-retryable errors, backoff parameters — see skill `error-handling` (../error-handling/reference.md) section "Retry Strategies".
 
 ---
 
@@ -59,7 +59,7 @@ Every HTTP call is automatically logged by the base client:
 | error_type | Error type (if any) |
 | is_retryable | Whether it can be retried |
 
-> Logging format — see skill `logging` (~/.claude/skills/logging/reference.md).
+> Logging format — see skill `logging` (../logging/reference.md).
 
 ---
 
@@ -68,7 +68,7 @@ Every HTTP call is automatically logged by the base client:
 - HTTP errors are mapped to `ExternalServiceError` (from the `AppException` hierarchy)
 - Handling is in the base client, not in each individual call
 
-> Exception hierarchy — see skill `error-handling` (~/.claude/skills/error-handling/reference.md).
+> Exception hierarchy — see skill `error-handling` (../error-handling/reference.md).
 
 ---
 
@@ -82,5 +82,5 @@ For critical external dependencies:
 | **Open** | Error threshold exceeded, requests are not sent (fallback) |
 | **Half-Open** | Probe request to check recovery |
 
-- Logging of state transitions (see skill `logging` (~/.claude/skills/logging/reference.md) — state transitions)
+- Logging of state transitions (see skill `logging` (../logging/reference.md) — state transitions)
 - Fallback: cached data, default value, or an error with a clear message

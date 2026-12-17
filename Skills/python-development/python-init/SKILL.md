@@ -1,85 +1,48 @@
 ---
 name: python-init
 description: >
-  Initialize a new Python project for Claude Code. Creates AGENTS.md (plus a `CLAUDE.md -> AGENTS.md` symlink), CHANGELOG.md,
-  docs/ structure. Invoke when starting a new project.
+  Initialize a new Python project. Creates project instructions, a glossary, a changelog,
+  documentation directories, and a local pre-commit configuration. Invoke when starting a new project.
 disable-model-invocation: true
 ---
 
 # Project Initialization
 
-> Setting up a new Python project for use with Claude Code and python-ai-skills.
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-## Required Questions for the User
+Use the [bootstrap program](bootstrap.py) with the verified project target.
 
-Before creating files, ask these questions:
+Collect the project name, a one-line description, the architecture type, the framework, the database, and the cache.
+Use `none` for an unused database or cache.
 
-1. **Project name** — what is the project called?
-2. **Architecture type** — monolith or microservices?
-3. **Framework** — FastAPI, Django, CLI, library?
-4. **Database** — PostgreSQL, SQLite, no database?
-5. **Cache** — Redis, no cache?
-6. **Description** — 1-2 sentences: what does the project do?
+Run the bootstrap from this installed skill. Pass an existing target directory and the values agreed with the user.
 
-## Files to Create
-
-### 1. AGENTS.md (in project root) + `CLAUDE.md` symlink
-
-```markdown
-# {Project Name}
-
-## Description
-{Description from user's answer}
-
-## Architecture
-- Type: {monolith/microservices}
-- Framework: {FastAPI/Django/...}
-- DB: {PostgreSQL/SQLite/none}
-- Cache: {Redis/none}
-
-## Standards
-This project follows python-ai-skills standards (global skills).
+```bash
+python3 /absolute/path/to/skills/python-init/bootstrap.py /absolute/path/to/project \
+  --name Example --description 'An example Python project.' \
+  --architecture monolith --framework CLI --database none --cache none
 ```
 
-Append `~/.claude/skills/grace-init/assets/glossary-section.md.template` verbatim to `AGENTS.md` (the `## Glossary` skeleton; one template for both generators). Then `ln -s AGENTS.md CLAUDE.md`. Claude Code reads the file through the link (a `CLAUDE.md` above the project, the user profile, otherwise hides a bare `AGENTS.md`); Codex reads `AGENTS.md`. Edit `AGENTS.md`, never the link. If `CLAUDE.md` already exists: a link to `AGENTS.md` stays as is; a regular file or any other link — stop and ask the user to merge it into `AGENTS.md` first.
+The script resolves the physical skill source and reads `shared/glossary-section.md.template` and
+`shared/glossary_check.py` from the same release before writing. It creates:
 
-### 2. CHANGELOG.md
+- `AGENTS.md` with `project_type: dev` and a reference to `glossary.md`.
+- `CLAUDE.md` as the compatibility link to `AGENTS.md`.
+- `glossary.md`, `CHANGELOG.md` and the documentation directories.
+- `.pre-commit-config.yaml` and a project-local copy of the glossary checker at `tools/glossary_check.py`.
 
-```markdown
-# Changelog
+The bootstrap preserves existing regular files. It reports conflicting paths before writing and keeps an
+existing `CLAUDE.md` link to `AGENTS.md`. A regular `CLAUDE.md` or a different link requires resolving
+the project instructions before retrying. Before creating `AGENTS.md`, the bootstrap validates an existing
+`glossary.md` with the same parser as the commit check. Resolve any glossary error before retrying.
+Review any existing hook configuration before integrating the new checks. Repeating the bootstrap after
+editing project files preserves the edits.
 
-Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## Activate project checks
 
-## [Unreleased]
+Use the [local and CI checks procedure](../linters/reference/linters.md#project-glossary-and-local-checks)
+to activate the generated configuration. Run the Git hook installation as an explicit project setup step
+after checking the repository's effective hooks. The bootstrap does not initialize Git, install dependencies
+or register hooks.
 
-### Added
-- Project initialization
-```
-
-### 3. docs/ Structure
-
-```
-docs/
-├── backlog/     # Tasks (TASK-NNN)
-├── plans/       # Implementation plans
-├── adr/         # Architecture Decision Records
-└── reports/     # Completion reports
-```
-
-### 4. .claude/settings.local.json (if it doesn't exist)
-
-```json
-{
-  "permissions": {
-    "allow": []
-  }
-}
-```
-
-## After Creation
-
-Inform the user:
-- Which files were created
-- Which skills are available globally (list the main ones)
-- How to invoke a skill: `/code-quality`, `/adr`, etc.
+Report created files, preserved files and any outstanding hook setup.

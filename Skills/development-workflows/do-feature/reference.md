@@ -1,374 +1,186 @@
-# do-feature — Reference (Step Details)
-
-> Full version per the repo convention (ADR-001: SKILL.md short + reference.md full).
-> Control logic — flags, risk × evidence matrix, Model Routing Matrix, Pre-dispatch Protocol,
-> orchestrator rules — lives in `SKILL.md`. This file holds per-step execution details.
-> Read the section for the step you are executing; do not load the whole file into a worker prompt.
-
-## Step 1: bd create
-
-**Dispatch:** inline (no subagent)
-
-Invoked with an existing bd id (`/do-feature <bd-id>`, e.g. after the fresh-session offer) →
-`bd show <bd-id>` and `bd update <bd-id> --claim` instead of creating a new epic; continue
-from the first step whose artifact (spec, plan, commit) is missing. Otherwise:
-
-```bash
-bd create --title="Feature: {name}" --type=epic --priority=2 \
-  --description="<the user's request, verbatim, plus any decisions already stated in this conversation>"
-```
-
-The description is what a fresh session resumes from (the fresh-session offer in SKILL.md
-Pre-dispatch), so it carries the request itself, not a generic label.
-
-## Step 2: DISCOVERY
-
-**Goal:** Understand the REAL intent, find blind spots, extract FR/NFR.
-
-### Pre-dispatch (orchestrator, inline — MUST complete before the subagent dispatch)
-
-Runs at the orchestrator per the Pre-dispatch Protocol in `SKILL.md`. The research subagent
-NEVER executes this part — its STOP gates require user interaction, which subagents cannot do.
-
-1. **Preliminary risk triage** — classify `risk: low|medium|high` per the criteria in
-   `SKILL.md ## Flags`, from the feature request + `knowledge-graph.xml` (no research needed).
-   This value drives Adaptive Depth below. Discovery later confirms or raises it in the
-   artifact's `risk:` line. Escalation is upward-only (see Pre-dispatch Protocol).
-2. **Pre-commit infrastructure check:**
-   - `git config --get core.hooksPath` returns a path AND that path/pre-commit is executable,
-     OR `.pre-commit-config.yaml` exists at repo root with `pre-commit` binary available.
-   - If neither — STOP and prompt user: "Pre-commit hooks are not configured for this repo
-     (Pre-commit Policy in ~/.claude/CLAUDE.md). Set up before continuing? (yes / skip with reason)".
-   - Skip this check entirely if a previous do-feature run in this repo already verified it
-     (recorded in epic notes) and the hooks config is unchanged.
-3. **Lint baseline:** run the project's lint target (`make lint`, or `uv run ruff check`) and
-   record the current error count in Discovery notes. Drift in lint count during the feature
-   must be addressed in the same PR.
-4. **Sentrux quality baseline (mandatory if `.sentrux/rules.toml` exists in repo):**
-   - **Rule violations — use the CLI, NOT the MCP tool.** Run `sentrux check .` (no flags exist;
-     exit 1 on any violation; ~3 s on a 1600-file repo). Record the full violation LIST, not just
-     the count.
-     `mcp__sentrux__check_rules` MUST NOT be used as the gate: the free edition checks only a
-     handful of the rules defined in `.sentrux/rules.toml` and reports `pass: true` regardless of
-     the rest, disclosing the limit only inside a `truncated` sub-object. Measured on Sensedar
-     2026-08-21 at one commit: MCP `{"pass": true, "rules_checked": 3, "total_rules_defined": 39,
-     "violation_count": 0}` against CLI `32 rules checked, 5 violation(s) found`. A gate that
-     cannot fail is not a gate.
-   - **Metrics baseline.** Run `mcp__sentrux__scan` and persist its JSON to
-     `.sentrux/baselines/{bd_id}.json` (gitignored, per-clone — local evidence only, never cite
-     the path to someone on another machine). There is NO CLI equivalent that writes that file:
-     `sentrux scan` takes no flags and opens a GUI. The nearest CLI is `sentrux gate --save`,
-     which writes its own `.sentrux/baseline.json` of aggregate metrics only (quality_signal,
-     coupling_score, cycle_count, god_file_count, hotspot_count, complex_fn_count, max_depth,
-     total_import_edges, cross_module_edges) — it carries no rule violations, so it cannot serve
-     the hard gate above.
-   - Record in Discovery notes: `quality_signal_before`, top bottleneck (e.g. `modularity Q=...`),
-     and the violation LIST from `sentrux check .`. If you also record `rules_pass / rules_fail`
-     from the MCP scan, label them as the truncated sample they are.
-   - **Hard gate:** if `sentrux check .` reports any violation — STOP and prompt user: "Sentrux
-     rule violation already present: <full list>. Known regression — allow as starting baseline?
-     (yes / fix-first / cancel)". If the user allows it, record the accepted LIST, because a
-     later count comparison cannot tell "fixed one, introduced another" from "nothing changed".
-   - If `.sentrux/rules.toml` is absent — skip Sentrux preflight silently (project not onboarded).
-
-### Dispatch (research subagent)
-
-**Dispatch:** per Model Routing Matrix; interaction per Research Subagent Pattern.
-
-**Tools:** `mcp__sequential-thinking__sequentialthinking` + WebSearch
-
-**Scope note:** Discovery researches the PROBLEM space only (best practices, common mistakes,
-requirements) — it does NOT generate solution approaches. Generating and comparing 2–3 architecture
-approaches is Step 4 Brainstorming's job (via `/best-approach`'s engine indirectly, through
-`superpowers:brainstorming`). Running solution-space research twice — once here, once in Step 4 —
-duplicates the most expensive work and, worse, happens before the Step 3 requirements gate, so a
-scope change at that gate throws it away. If Discovery surfaces an obvious prior-art pattern already
-in the project, cite it (`file:line`) as evidence — don't design around it yet.
-
-**Adaptive depth** (driven by the preliminary risk from Pre-dispatch; steps are never skipped —
-only their depth scales, per global rule "lightweight content per step"):
-- `low` → ST 3–4 thoughts; skip WebSearch when the pattern already exists in the project (cite `file:line` as evidence)
-- `medium` → ST 6–8 thoughts; WebSearch only for unfamiliar areas
-- `high` → full protocol: ST up to 12 thoughts + WebSearch
-
-**Process:**
-1. **Phase 1 — Intent Analysis** (sequential-thinking):
-   - What user said literally
-   - What they MEAN (real business goal)
-   - What assumptions they make unconsciously
-   - What they DIDN'T say but should have
-   - Blind spots — what could go wrong
-   - Stakeholders — who is affected
-
-2. **Phase 2 — Best Practices Research** (WebSearch, depth per risk):
-   - WebSearch: "best practices for [task type]"
-   - WebSearch: "common mistakes when implementing [task type]"
-   - Industry patterns and anti-patterns (problem-space only — no solution comparison here)
-
-3. **Phase 3 — Requirements Extraction** (sequential-thinking):
-   - FR — what system MUST do
-   - NFR — performance, security, scalability, observability. Every FR and NFR names its source
-     (the user's request, a measured risk, an existing contract); one without a source goes to LATER —
-     a best practice found by research is not a source on its own (YAGNI)
-   - Constraints — what CANNOT change
-   - Dependencies — what it affects, what it breaks
-   - Risks — what could go wrong + mitigations
-   - Scope boundaries — IN / OUT / LATER
-
-**Output:**
-- `docs/superpowers/specs/YYYYMMDD-{feature}-discovery.md` (markdown for human)
-- `docs/requirements.xml` (auto-generated from frontmatter — do NOT write manually)
-- Structured `open_questions` returned to the orchestrator (resolved with the user before the Step 3 gate)
-- Beads: `bd update <epic> --notes="Discovery done. N FR, N NFR, N risks. See docs/..."`
-
-## Step 3: [USER APPROVAL]
-
-**Dispatch:** inline (no subagent)
-
-Present Discovery Report to user. Ask: "Approve FR/NFR and scope? (yes / changes needed)"
-- If changes → update Discovery Report + requirements.xml → re-present
-- If approved → proceed to Step 4
-
-**Auto-approve handling:** if `--auto-approve` is active (flag or memory) → run risk × evidence matrix (see `SKILL.md ## Flags`). On `auto-approve` outcome — announce decision + log to Beads notes + proceed. On `fallback to ask` — write the fallback reason and ask interactively.
-
-## Step 4: BRAINSTORMING
-
-**Goal:** Design the solution for approved requirements.
-
-**Dispatch:** per Model Routing Matrix; interaction per Research Subagent Pattern.
-
-**Tools:** `superpowers:brainstorming` + `sequential-thinking` + `Context7`
-
-**Process:**
-1. Subagent reviews Discovery Report and compiles remaining Open Questions → orchestrator resolves them with the user (one at a time, light Q&A)
-2. Subagent reads `~/.claude/skills/code-quality/principles.md` and designs the solution with ST (2–3 architecture approaches, trade-offs) and returns options with a recommendation. KISS and YAGNI first: at least one approach is the smallest change that meets the approved FR/NFR, and every layer, option or abstraction beyond it names the requirement that needs it
-3. Orchestrator presents options to user inline, user chooses
-4. Re-dispatch: subagent details the chosen approach — data model sketch, API sketch, UX flow, module map
-5. Context7 — verify library APIs if involved (inside the subagent). Append each confirmed
-   `library==version` to the `context7_verified:` frontmatter list in `design.md` — this is the
-   artifact the Step 10 evidence check reads (see SKILL.md Auto-Generated XML Rule).
-6. Remaining questions → orchestrator light Q&A; genuine ADR-candidates → `/best-questions`
-
-**Output:**
-- `docs/superpowers/specs/YYYYMMDD-{feature}-design.md` (markdown for human, `context7_verified:` frontmatter)
-- `docs/technology.xml` (auto-generated from frontmatter — do NOT write manually)
-- Beads: `bd update <epic> --notes="Design done. Approach: [name]. See docs/..."`
-
-**NOT in Design Document (lives in Discovery Report):** FR/NFR, risks, scope — reference only.
-
-## Step 5: [USER APPROVAL]
-
-**Dispatch:** inline (no subagent)
-
-Present Design Document. Ask: "Approve design? (yes / changes needed)"
-
-**Auto-approve handling:** same matrix as Step 3. Note: any new ADR-candidate in the design (architectural fork) automatically makes `evidence = weak` and — combined with `risk ≥ medium` — forces fallback to ask.
-
-## Step 6: GRACE ASK
-
-**Goal:** Understand current project state before planning.
-
-**Dispatch:** per Model Routing Matrix (`general-purpose` — the step writes graph updates during refresh, so a read-only agent type does not fit).
-
-**Tools:** `grace-refresh` (targeted or full, by actual drift) → `grace-ask`
-
-**Process:**
-1. `grace-refresh` — sync knowledge-graph.xml with actual code
-2. `grace-ask` — "What modules will feature X affect? What contracts exist? Any similar logic?"
-
-**Output:** Context for GRACE Plan (no new documents).
-
-## Step 7: GRACE PLAN
-
-**Goal:** Formalize design into contracts, graph, verification plan.
-
-**Dispatch:** per Model Routing Matrix.
-
-**Tools:** `grace-plan` + `Context7` + `~/.claude/skills/code-quality/principles.md` + `logging`
-
-**Process:**
-1. `grace-plan` — creates/updates MODULE_CONTRACTs, knowledge-graph.xml, development-plan.xml, verification-plan.xml
-2. `Context7` — verify library APIs for contract INPUTS/OUTPUTS. Append each confirmed
-   `library==version` to `design.md`'s `context7_verified:` frontmatter list (same key Step 4 writes).
-3. Validate contracts against `~/.claude/skills/code-quality/principles.md` — read the file; do not invoke the `code-quality` skill (it forks into a subagent). A contract field, parameter or dependency no FR needs is removed
-4. `logging` — plan log anchors in each contract (events, correlation IDs, decision points)
-
-**Output:**
-- Updated MODULE_CONTRACTs in source files
-- Updated `docs/knowledge-graph.xml`
-- Updated `docs/development-plan.xml`
-- Updated `docs/verification-plan.xml`
-
-## Step 8: Q&A CONTRACTS
-
-**Goal:** User validates contracts, resolves architectural decisions.
-
-**Dispatch:** per Model Routing Matrix; interaction per Research Subagent Pattern.
-
-**Tools:** analysis subagent + `adr` (if significant); `/best-questions` only for ADR-candidates
-
-**Process:**
-1. Subagent produces a compact summary of ALL contracts and identifies ambiguities / trade-offs → returns a structured question list
-2. Orchestrator runs Q&A **only on architectural forks** (not every contract). Default — light inline Q&A (question + 2–4 options + one-line why, no re-research: context was gathered in Steps 2/4/7). Full `/best-questions` ONLY for genuine ADR-candidates.
-3. ADR for significant decisions → `docs/adr/ADR-NNN-*.md`
-4. Update contracts based on decisions (re-dispatch)
-5. `grace-refresh` (targeted) — **only if contracts actually changed** in this step
-
-**Output:** Updated contracts, ADR files (if any).
-
-## Step 9: WRITING PLANS
-
-**Goal:** Translate contracts into step-by-step implementation tasks.
-
-**Dispatch:** per Model Routing Matrix.
-
-**Tools:** `superpowers:writing-plans`
-
-**Process:**
-1. writing-plans reads contracts from development-plan.xml + Design Document
-2. Creates step-by-step tasks (2-5 min each) with TDD, exact code, commands — per the writing-plans convention the plan is written for an executor with zero context: each task carries complete test code (RED) and implementation code (GREEN)
-3. Self-review checklist:
-   - [ ] Every MODULE_CONTRACT → has task(s)
-   - [ ] Every FR from Discovery → covered by task
-   - [ ] Every NFR → has verification step
-   - [ ] Verification plan → every test/trace reflected
-   - [ ] Log anchors from logging → included in tasks
-   - [ ] ADR decisions → implemented in plan
-   - [ ] Task order respects DEPENDS
-   - [ ] No placeholders (scan)
-   - [ ] Reverse traceability: every task, function, parameter and config key traces to a named FR, NFR or contract item — no trace, no task
-   - [ ] Excess-code check of `~/.claude/skills/code-quality/principles.md` passes on the plan's GREEN code: the minimal implementation that makes each RED test pass, no speculative options, single-implementation abstractions or guards against states internal callers cannot produce
-
-**Output:**
-- `docs/superpowers/plans/YYYYMMDD-{feature}-plan.md` (SSoT for execution)
-- Beads: `bd update <epic> --notes="Plan ready. N tasks. See docs/..."`
-
-## Step 10: [USER APPROVAL]
-
-**Dispatch:** inline (no subagent)
-
-Present implementation plan. Ask: "Approve plan and start coding? (yes / changes needed)"
-
-**Auto-approve handling:** same matrix. Risk inherits from the design (Step 5). Evidence = `strong` only if the plan's self-review checklist (FR/NFR coverage, no placeholders, every contract has tasks) passes and every external library in the plan was Context7-verified during Steps 4 or 7.
-
-## Step 11: EXECUTION
-
-**Goal:** Implement the plan with TDD discipline.
-
-**Ownership:** the orchestrator **is the controller** per `grace-execute`: it parses the plan + XML artifacts once, builds the execution queue and an ExecutionPacket per step, and applies graph/verification deltas returned by workers. Workers never own the queue. For independent task groups → `grace-multiagent-execute` (parallel waves, same controller model).
-
-**Dispatch:** per Model Routing Matrix — one mid-tier worker per **phase batch** (a GRACE phase, or a sub-stage split per the Plan Sizing rule (`~/.claude/CLAUDE-APPENDIX.md` → Dev-project rules): one coherent file set within 40–60% of the model's effective window). The worker receives the ExecutionPackets of all steps in the batch and executes them sequentially. Escalation and cheap-tier downgrade — per `### Escalation rule` in `SKILL.md`.
-
-**CRITICAL:** the markdown plan is the SSoT for execution; XML artifacts serve structural integrity checks.
-
-**TDD discipline:** each step executes the plan's pre-written RED → GREEN cycle with REAL runs: write the failing test from the plan → run it, verify it fails → implement from the plan → run, verify it passes → refactor. The executor *executes and verifies* the plan's TDD cycle — design discovery already happened at plan time; any divergence goes through the deviation gate.
-
-**Context7 triggers in Execution** (4 triggers requiring `resolve-library-id` + `query-docs`):
-- First contact with a library in current session
-- Version bump vs design-phase decision
-- Unknown / unfamiliar method name
-- Library error in tests
-
-When following an approved plan with pre-verified APIs — Context7 not required.
-
-**Advisory gate — deviation detection:**
-If any step diverges from the approved plan (new module not in plan, different approach than designed, unexpected dependency, code beyond the plan's GREEN — an extra function, parameter, option or layer), the worker MUST NOT proceed silently and MUST NOT ask the user directly (it can't) — it pauses that step and returns the deviation to the controller. The controller classifies it via the risk × evidence matrix:
-- `low + strong` (e.g. rename within one module, add log anchor matching `logging` rules) → auto-approve, one-line flag in commit body: `Deviation auto-approved: <reason>`.
-- `low + weak` → auto-approve + log open question.
-- `medium / high` → **always ask the user**, regardless of flag. Destructive deviations (delete module not in plan, change DB schema, drop API) are `high` by definition.
-
-**Process:**
-1. Controller reads plan, builds execution queue + ExecutionPackets (each carries the path `~/.claude/skills/code-quality/principles.md`), presents the queue (per grace-execute)
-2. Worker, for each step in its batch:
-   - TDD cycle from the plan: RED → verify fail → GREEN → verify pass → REFACTOR
-   - Context7 check on any of the 4 library triggers (see above)
-   - Deviation check vs plan — return to controller if diverged
-   - Implement log anchors per contract
-   - **Self-check against the packet (no extra dispatch):** matches contract? within write scope? log anchors present? tests pass? nothing beyond the plan's GREEN code (excess-code check of `~/.claude/skills/code-quality/principles.md`)?
-   - Commit: `<type>(<MODULE_ID>): <description>`
-   - Return graph/verification delta proposals to the controller
-3. Controller, at each phase boundary: apply accumulated graph/verification deltas + dispatch a scoped `grace-reviewer` review of the phase
-4. Stuck steps (2 consecutive TDD fails) → controller extracts and escalates per `### Escalation rule` in `SKILL.md`
-
-**Commit format:** Conventional Commits + GRACE MODULE_ID as scope. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `perf`, `build`, `ci`. Example: `feat(M-VOICE-STT): add Whisper transcription pipeline`.
-
-## Step 12: REVIEW
-
-**Goal:** Verify quality before finalizing.
-
-**Dispatch:** outward, per Model Routing Matrix — the code review runs on a non-Anthropic model through `model-run.sh --role reviewer` (registry order: GPT first, GLM on failure, Anthropic last as a logged fallback). Plans and designs stay on Anthropic; only the review leaves. Decision and evidence: `docs/adr/ADR-003-external-review-step-12.md` (supersedes the Step 12 part of ADR-002).
-
-**Tools:** `grace-reviewer` (full-integrity) + `~/.claude/skills/do-feature/reviewer-prompt.md` + `~/.claude/scripts/model-run.sh --role reviewer` + `superpowers:verification-before-completion`
-
-**Code review procedure (orchestrator, inline):**
-1. Create a throwaway tree at the reviewed commit: `git worktree add --detach <tmp>/review-wt HEAD` — the reviewer's Bash may write in its working directory, so only a separate tree guarantees the real one stays untouched.
-2. Fill `~/.claude/skills/do-feature/reviewer-prompt.md` into a task file: `{RANGE}` (the feature's commits), `{FEATURE}`, `{BD_ID}`, `{FILES}`, `{DISCOVERY}`/`{DESIGN}`/`{PLAN}` paths, `{PHASE_VERDICTS}` (Step 11 phase-review summary), `{PRINCIPLES}` (the content of `~/.claude/skills/code-quality/principles.md`, inlined — the external reviewer does not read `~/.claude`).
-3. From inside the worktree run `~/.claude/scripts/model-run.sh --role reviewer --task <task> --out <review.md> --expect '^(READY|READY WITH FIXES|NOT READY)$'` (runs up to 30 min; run it in the background and WAIT for it to finish before step 4 — removing the worktree under a running reviewer breaks the review). Exit 0 = a review was delivered to `<review.md>`; exit 1 = every reviewer failed (stop and tell the user); exit 2 = usage error. A codex reviewer's answer is its final message only (the runner's answer file), not its log.
-4. After the runner has exited: `git worktree remove --force <tmp>/review-wt` (always, whatever the exit code).
-5. If the journal line of the answering attempt names an Anthropic model, log it as a routing exception (`bd update <epic> --notes`).
-6. Verify EVERY finding yourself (read the code or reproduce) before fixing it — Trust = 0% applies to the external reviewer exactly as to any delegate. Unverifiable findings stay labelled HYPOTHESIS and are not acted on silently.
-
-**Scope (tiered review — do not re-review what phase reviews already covered):** Step 11 already
-runs a scoped `grace-reviewer` at each phase boundary — small-diff review catches more defects and
-is the industry-validated model (Google, Linux kernel tiered review). Step 12 does NOT re-review
-code already passed by a phase review. Its scope is:
-1. `grace-reviewer` full-integrity — contracts match code? Graph synced? Verification plan fulfilled?
-   (This is an artifacts/graph check, not a code re-review — always runs in full.)
-2. Code review via the external reviewer (procedure above), scoped to:
-   - deltas since the last phase-boundary review (e.g. Step 12-time fixes, review responses)
-   - cross-phase integration seams (interfaces between phase batches)
-   - FR/NFR coverage across the whole feature (a phase review can't see this)
-3. `verification-before-completion` — a discipline, not a separate agent: run ALL tests, read the output, prove it works. Evidence before claims.
-
-**Sentrux postflight (mandatory if baseline was captured in Step 2):**
-- Run `mcp__sentrux__scan` and persist to `.sentrux/results/{bd_id}.json` (gitignored, per-clone).
-  `sentrux scan --json` does not exist — `scan` takes no flags and opens a GUI.
-- Run `sentrux check .` again and diff its violation LIST against the list recorded in Step 2.
-  This is the authoritative rule comparison; the MCP tool's `rules_fail` is a truncated sample
-  (see Step 2 pt 4) and cannot be used here.
-- Compare to `.sentrux/baselines/{bd_id}.json`:
-  - `Δ quality_signal = signal_after − signal_before`
-  - `new_rule_violations` = entries present in the CLI list now and absent in Step 2's list.
-    Compare LISTS, never counts: a count is unchanged when one violation is fixed and another
-    introduced, which is the case you most need to catch.
-  - `Δ modularity_Q`, `Δ cohesion`, top movers (file/module level)
-- **Hard gate (rule violations):** any new entry in the CLI violation list → STOP. Two paths to proceed:
-  - Fix the violation in this feature (preferred), then re-scan.
-  - Document via ADR (`adr` skill) explaining why the new architectural coupling is intentional, AND mark the accepted regression: `bd label add <epic> regression-accepted` — the epic is then closed in Step 13 with `--reason="see ADR-NNN"`.
-- **Soft gate (signal drop):** `Δ quality_signal < −100` → WARNING. Two paths to proceed:
-  - Address the regression in this feature.
-  - Document via ADR + `bd label add <epic> regression-accepted` (close reason in Step 13: `see ADR-NNN`). The Δ MUST appear in the completion report (Step 13).
-- **No gate (improvement / minor drift):** `Δ quality_signal ≥ −100` AND `new_rule_violations == 0` → proceed silently, but include the Δ in the Step 13 completion report.
-- If a hard or soft gate fired, append the full Sentrux diff (signal, rules, top movers) to `docs/reports/YYYYMMDD-{feature}-report.md`; otherwise a one-line Δ summary in the report suffices.
-
-## Step 13: FINISH
-
-**Goal:** Commit remaining changes, update docs, close task.
-
-**Dispatch:** inline (no subagent) — mechanical commit + refresh + close
-
-**Tools:** `git-commit` + `grace-refresh` + `adr` (if new decisions) + `report` (if major) + `bd close`
-
-**Process:**
-1. `grace-refresh` (targeted, scoped to modules touched since the last Step 11 phase-boundary sync
-   — typically just the Step 12 review fixes, since Step 11 already applied per-phase deltas as it
-   went. Run `grace-refresh` **full** only if wider drift is suspected, e.g. review fixes touched
-   modules outside the original plan scope.) — final sync of graph and verification plan
-2. `adr` — if new architectural decisions were made during coding
-3. `report` (if major feature) — completion report to `docs/reports/`
-4. Update the project changelog (`CHANGELOG.md` per Keep a Changelog, or the path configured in the project's CLAUDE.md) — if the project maintains one (major features)
-5. `git-commit` — commit remaining meta files (ADR, report, changelog, graph updates)
-   - Commit format: `<type>(<short-name>):` Conventional Commits. Examples: `docs(changelog): add voice feature section`, `chore(knowledge-graph): refresh after M-VOICE changes`, `docs(adr): ADR-042 Whisper model selection`
-6. `bd close <epic> --reason="Feature complete"` — or, when a Sentrux regression was accepted in Step 12: verify the `regression-accepted` label is set and close with `--reason="see ADR-NNN"`
-
-## Quick Reference: What Creates What
-
-| Step | Skill | Creates/Updates |
-|------|-------|-----------------|
-| 2 | Discovery | discovery.md, requirements.xml |
-| 4 | Brainstorming | design.md, technology.xml |
-| 7 | GRACE Plan | MODULE_CONTRACTs, knowledge-graph.xml, development-plan.xml, verification-plan.xml |
-| 8 | Q&A | Updated contracts, ADR files |
-| 9 | Writing Plans | plan.md (SSoT for execution) |
-| 11 | Execution | Source code, tests, grace commits |
-| 13 | Finish | Meta commits, report, changelog |
+# Single-change procedure details
+
+The [entry procedure](SKILL.md) owns route selection, risk and approval criteria. Read the
+section for the current stage. Keep current decisions and evidence in the issue or appropriately
+linked project artifacts.
+
+## Start and preflight
+
+1. Inspect the worktree and applicable instructions. Establish the base revision, allowed paths,
+   acceptance criteria, risk and ownership of tracker and Git writes. Reuse an existing assigned
+   Beads issue. Create and claim the issue when authorized and needed. Keep the request and its
+   constraints in the issue and note each accepted gate. If the caller owns issue or Git writes,
+   return the evidence and requested operation to that caller.
+2. Confirm the repository's commit-time hooks and required lint, tests and other validators. Record
+   the lint baseline and any authorized existing failures. Missing required checks or hooks stop
+   advancement until the project resolves the hold. Apply project-specific artifact, validation
+   and documentation requirements where they govern this change. Use existing requirements and
+   their maintained sources, including where the project generates artifacts.
+3. When `.sentrux/rules.toml` is present, collect the full violation list from `sentrux check .`
+   and the project's required metrics baseline. Ask before accepting an existing rule violation
+   as baseline. Use the CLI's actual rule results. A metrics scan or truncated rule sample alone
+   cannot establish a passing rule check.
+
+## Discovery
+
+Trace the request through the normal entry points and actual source. Record current behavior,
+user intent, functional and nonfunctional requirements, excluded scope, dependencies,
+constraints, risk and open questions. Reproduce a reported bug when possible and capture the
+observed behavior. Stop for unresolved intent, missing scope or conflicting authority. The
+discovery gate accepts the requirements, authorized scope and the inspected source revision.
+
+## Design
+
+Inspect actual contracts and callers within scope. Record the chosen boundary, material
+alternatives and their consequences, interfaces and constraints, representative input and output,
+compatibility and failure recovery. Preserve unaffected application requirements and keep traceable
+references to the maintained source for each changed requirement. Resolve changed requirements with
+the user before relying on them. Check current APIs for libraries touched by the design under the
+project's documentation policy. Create a decision record when a decision requires durable
+justification. The design gate accepts this decision and the assumptions that support it.
+
+## Plan
+
+Use the shared planning procedure and the [code principles](../../python-development/code-quality/principles.md).
+Record the intended boundaries, dependency order, allowed paths, rollback and expected evidence
+for each material requirement. Use source references, examples and test intent. Write the actual
+test and implementation in their source files during execution. Record remaining gaps and hold
+on uncovered requirements or unsupported required tools. Record the immutable plan revision and
+the available model information for material contributors. Mark unknowns explicitly.
+The plan gate approves implementation against that plan and scope.
+
+In lite mode, keep the short approach, affected paths, checks, rollback and risk justification
+in the issue. Capture enough of the current behavior to show that the selected checks can detect
+the intended change. Record the lite plan's revision and contributors. Approve this record at
+the single `lite-plan` gate before editing implementation files.
+
+## Gate decisions and resume
+
+Pass the active invocation's approval arguments and intent, current gate, risk, evidence
+classification, evidence reference, artifact revision and pending authorizations to the
+read-only preview.
+Use `comprehension` for discovery, `planning` for design and either plan gate, and
+`implementation` for a deviation. Supply scoped opt-in only after verifying its source,
+gate and revision. Unsupported or absent approval evidence cannot authorize a transition.
+Use the preview's approval decision only for the evaluated gate. A preview grants no launch
+authority. When the gate needs interaction, record the user's decision and the artifact it
+covers before continuing. For any subsequent route preview after a manual decision, retain
+that approval as a separate coordinator record. Never encode a manual receipt as automatic opt-in.
+
+On resume, compare the actual source, artifacts, scope, check evidence and any observed effects
+with the recorded decisions. Keep unaffected evidence. If a change raises risk or introduces
+a contract in lite mode, stop implementation and return to full discovery, design and plan.
+If a full-mode requirement, boundary or assumption changes, reopen the earliest affected gate
+and each dependent gate.
+
+For material expansion, including escalation from lite, stop implementation. Close the prior
+invocation and keep its arguments, typed intent and decisions in the issue history.
+Preserve restrictions and an active `--ask` when evaluating the new scope. Send only approval
+inputs authorized for the new invocation. Exclude retired approval flags, standing opt-in or
+manual approvals from the expanded-scope request, including `--auto-approve`, `-y` and their
+typed intent equivalents. Prepare the new scope and its evidence. At the first affected gate,
+hold until the user supplies fresh authority for the expanded scope. A fresh explicit decision
+can authorize that gate. Fresh opt-in authorized for the new scope is evaluated using the
+current gate, risk and evidence.
+
+Only a non-material deviation can use the advisory deviation gate. For a medium or high
+deviation, the coordinator requires interaction even if the preview matrix would allow
+automatic approval. Use an interactive preview when consistent with the invocation. Otherwise
+hold for the user and retain the original arguments. A low deviation may use the matrix
+with new evidence and valid opt-in.
+Quality, destructive-operation, push and external-effect authority remain separately enforced.
+
+## Execution
+
+1. Pin the approved change, base and plan revisions, criterion checks, deadline, attempt budget,
+   effect class and permitted paths. One writer owns each path at a time. When the work is
+   authorized inline, execute the shared verification procedure in the current session.
+   Delegate only with a verified capability, scoped authority and worktree registration where
+   applicable. Use the [offline operation procedure](../../../shared/codex-qwen.md#bounded-offline-operation)
+   only for the isolated provider and local effects it actually supports. Require separate
+   authority and observed capability for any other dispatch.
+2. For a reproducible flaw, run the assertion before applying the fix and confirm it fails for
+   the reported reason. For subtle invariants, changed public behavior or uncertain boundaries,
+   verify an appropriate failing test first. Follow any stricter project test-first policy.
+   For routine covered work, select checks with demonstrated sensitivity to the behavior.
+   Validate instructions and generated artifacts with their actual consumer. Record uncovered
+   behavior and whether required evidence is pending, failed or unavailable.
+3. Verify new or changed APIs under the project's documentation policy. Recheck on first
+   contact with a library, a version change, an unfamiliar method or a related test error.
+   Record each affected path, exact command and outcome, revisions, known gaps, uncertainties,
+   effects and any deviation. The coordinator inspects the actual changes and runs required
+   checks independently of a worker's claims.
+4. Stop on failure, an authorization boundary, unplanned effects or deviations. Before any
+   retry, verify the previous executor has stopped or is harmlessly isolated. Reconcile
+   uncertain effects against the authoritative system. Retry outstanding work only when
+   authorized and when evidence and progress justify it within both the deadline and attempt
+   budget. Continue from the last valid approval without restating unchanged work.
+
+## Review
+
+1. Freeze the authorized change and identify the complete range from its base through the
+   candidate revision. Enumerate the affected paths and identify the approved plan.
+   For native Codex, apply the [shared review policy](../../../shared/codex-qwen.md#review-locality-and-approvals)
+   to the launch attempt. Record available planning and reviewer model information.
+   For the offline adapter, rebuild contributor and prior attempt history after edits,
+   resumptions or retries. Use the review operation of the read-only preview to verify
+   identities and exclusions. Only a prospective reviewer may be provisional.
+   Selection alone grants no permission to share material or accept a result.
+2. Compare the entire authorized range with the union of current, verified phase receipts.
+   A phase receipt must identify the applicable base, plan and candidate revision, covered
+   paths and evidence. If coverage is missing, stale or uncertain, give the reviewer the
+   complete authorized range. In every case verify requirements across phases, their
+   interactions and edits made after any earlier review. Run checks that exercise the
+   combined result. Recompute both coverage and planning exclusions after late edits.
+3. Provide the bounded packet and the reviewer task template to an eligible independent
+   reviewer through a separately authorized capability. Require a read-only review and
+   preserve the packet and final result for independent verification. If the bounded offline
+   adapter is used, declare the full `review.paths` and verified `phase_evidence`. Supply
+   the structured answer and coverage required by that adapter. When all path receipts are
+   current, its uncovered path list can be empty, while the review still verifies interactions,
+   overall requirements and late edits against the frozen change. When any receipt is
+   unproven, the adapter requires coverage of the full declared path list.
+4. Accept only a complete `READY` result with verified findings, current coverage,
+   the applicable reviewer selection procedure and required checks. For the offline
+   adapter, require
+   [independent execution proof](../../../shared/codex-qwen.md#verify-a-delivered-review)
+   for the actual prepared attempt and exact answer, including a reserve. Hold when
+   offline provenance is unavailable or conflicts with the selection. A simulation qualifies
+   only its synthetic case.
+   Keep unresolved blockers with the file
+   and line, evidence, impact and next check specified by the reviewer template. A
+   `READY WITH FIXES` result holds completion. Include each next check in the required
+   verification for the new candidate revision and bind actual results to that revision
+   and final answer. After a negative code review, retain the original rejection and
+   [reconcile all issues](../../../shared/codex-qwen.md#reconcile-a-rejected-change)
+   on a new revision. Require a distinct read-only operation and full coverage of
+   every current change path even when phase receipts are current. Require a fresh
+   verdict under the shared review policy. The offline adapter excludes prior reviewers.
+   A malformed or missing answer remains held when the authorized attempts end.
+   Retain the last verified checkpoint, blockers and next check for resumption.
+5. Run the project lint and full test suite against the final revision. Resolve new lint
+   failures and run all other applicable project checks.
+   If a Sentrux baseline was required, repeat the CLI rule check and compare the complete
+   before and after violation lists. Record both lists, the change in quality signal and any
+   other required metrics. A new violation stops advancement. A quality signal drop greater
+   than 100 points requires remediation or documented acceptance. For either accepted
+   regression, obtain explicit approval, record the ADR reference, apply the
+   `regression-accepted` issue label, include the comparison in the completion report and
+   use the ADR reference in the issue close reason. Record the measured change in quality
+   signal in the completion report even if neither threshold is reached.
+
+## Finish
+
+1. Prepare required change records and project artifacts. If this or any later edit changes
+   the reviewed range, return to review for the new revision. Before committing, verify the
+   final candidate against the latest authorization, required checks and independent verdict.
+   Commit within the workflow's scoped local commit authority and project policy, with its
+   normal hooks.
+   A caller's restricted authority applies when it owns commits or issue updates.
+2. Close the issue only after the verified result and required Git effects are recorded. List
+   remaining gaps and separately authorized actions in the handoff. Leave a held issue open
+   with the specific blocker and last verified state.
+3. Reconcile the worktree inventory with Git and pass repository paths, run identifiers,
+   retained entries and reasons to the caller or an authorized finisher. Verify that assigned
+   workers and reviewers have stopped before releasing their worktrees. Require explicit
+   authority for additional Git effects, including push, and for external publication.

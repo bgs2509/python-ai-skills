@@ -5,6 +5,10 @@ description: Use when a customer (marketer, business owner, finance, analyst) pr
 
 # /customer-tz — Customer-Friendly TZ Builder
 
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Write for the customer in Russian. Use the project's [documentation language rules](../../../AGENTS.md#language-standards) for engineering artifacts prepared separately.
+
 ## Назначение
 
 Скил превращает сырой мультимодальный ввод заказчика (текст, переписка, voice, картинки, схемы) в **один Markdown-файл на русском** — френдли ТЗ, которое разработчик обсуждает с заказчиком ДО старта `do-feature` Discovery.
@@ -17,7 +21,7 @@ description: Use when a customer (marketer, business owner, finance, analyst) pr
 - Заказчик прислал переписку / док / голосовое / картинки / схемы про идею
 - Идея — новый проект или новая фича существующего проекта
 - Нужен артефакт для обсуждения С заказчиком, не ДЛЯ разработчика
-- Проект — dev (есть `project_type: dev` в CLAUDE.md или признаки кода)
+- Проект — dev (есть `project_type: dev` в AGENTS.md или признаки кода)
 
 **Do NOT use when:**
 - Life-проект (Health, Family, Budget, Hobby) — блок на старте
@@ -102,7 +106,11 @@ new-feature mode    otherwise
 
 В режиме `new-project` читаем только пункт 0 (если папка существует) — остальные источники отсутствуют.
 
-В режиме `new-feature` читаем все источники ниже по приоритету.
+In `new-feature` mode, use the authorized sources the project actually maintains,
+in priority order. Verify existing behavior against the project documentation,
+Git history, source and tests. XML is optional. Consult application-specific XML
+only where maintained. Its absence is no reason to stop or generate new files.
+Keep gaps as open questions and distinguish planned work from shipped behavior.
 
 ### Источники (по приоритету)
 
@@ -111,23 +119,21 @@ new-feature mode    otherwise
    - `same customer + status: round-N|draft` → **MEDIUM** (помечаем как «незакрытое»)
    - `different customer + status: final` → **LOW** (только стилистика + общепроектные термины)
    - `different customer + draft` → **SKIP**
-1. **Проектный `CLAUDE.md`** — стек, архитектура, правила, `project_type`
-2. **`docs/knowledge-graph.xml`** — карта модулей, контракты, зависимости
-3. **`docs/development-plan.xml`** + **`docs/verification-plan.xml`** — что в работе, что покрыто
-4. **`docs/superpowers/specs/*-discovery.md`** — существующие фичи (FR/NFR + статусы)
-5. **`docs/superpowers/specs/*-design.md`** — принятые технологические решения
-6. **`docs/adr/*.md`** — архитектурные решения (часто содержат «НЕ делаем X»)
-7. **`docs/reports/*-report.md`** — закрытые работы, lessons learned
-8. **`MODULE_CONTRACT` в исходниках** — публичные контракты
-9. **`Makefile` / `pyproject.toml`** — команды, версии зависимостей
-10. **Beads** — `bd list --status=open` + `bd list --status=in_progress` (если `.beads/` есть)
+1. **Project instructions and glossary** in `AGENTS.md` and its linked resources.
+2. **Architecture and public interfaces** in maintained guides, source declarations and tests.
+3. **Work in progress** in current plans, acceptance checks and verification records.
+4. **Existing requirements and approved designs** in the project's chosen document locations.
+5. **Architecture decisions** and recorded exclusions, including relevant ADRs.
+6. **Delivery evidence** in completion reports and the relevant Git history.
+7. **Build configuration and dependencies** in the project's own build files.
+8. **Beads** where present, including open and in-progress work in scope.
 
 ### Что собираем во внутренний context-packet
 
 ```
 - existing_features:           [список с краткой аннотацией]
 - in_flight_features:          [open/in_progress beads issues]
-- architectural_constraints:   [из ADR + technology.xml]
+- architectural_constraints:   [documented decisions and constraints]
 - canonical_glossary:          [из Term Aggregation]
 - overlaps_with_request:       [где запрос пересекается с существующим]
 - conflicts_with_request:      [где запрос противоречит]
@@ -206,7 +212,7 @@ unknown        — не удалось определить
 
 ### Шаг 2. Сбор канонических терминов из проекта
 
-Из источников Round 0.5 (knowledge-graph.xml, MODULE_MAP, past discovery.md, past customer-tz.md):
+Use the available project sources identified in Round 0.5 to extract these terms.
 - модули
 - сущности БД
 - экраны / разделы UI
@@ -344,7 +350,7 @@ Q-NN     открытый вопрос                 (раздел 13)
 
 ### 13 разделов
 
-См. `template.md` — там готовый шаблон с placeholder-ами всех разделов на русском.
+См. [template.md](template.md) — там готовый шаблон с placeholder-ами всех разделов на русском.
 
 Краткий состав:
 1. **Краткое описание** — что просим сделать + зачем (underlying job)
@@ -479,4 +485,4 @@ Q-NN     открытый вопрос                 (раздел 13)
 
 ## Anti-orchestration
 
-Скил не вызывает `do-feature`, не вызывает `brainstorming`, не вызывает `grace-*`. Переходы делает пользователь или внешний orchestrator.
+The worker returns its result to the user or orchestrator without starting another workflow.

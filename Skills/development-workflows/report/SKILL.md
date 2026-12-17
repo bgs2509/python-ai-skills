@@ -5,11 +5,13 @@ description: >
   Template with review and test results. Invoke after completing significant work.
   TRIGGER when: feature is implemented and ready to commit, refactoring is complete,
   critical bug is fixed, user says "done/ready/commit".
-  SKIP when: starting a task or mid-work documentation (use docworkflow),
+  SKIP when: starting a task or mid-work documentation,
   recording a single architectural decision (use adr), minor changes not worth a report.
 ---
 
 # Completion Report
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Report after completing a feature. Records what was done, what was verified, what doesn't work.
 
@@ -22,7 +24,7 @@ description: >
 
 ## Actions
 
-Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to format a draft from already verified changes, test results, and review outcomes. Resolve the installed skill's symlink before following the link. The calling agent confirms completion and verifies and saves the report.
+Use the verified changes, test results and review outcomes supplied by the caller. Link to the authorized task and design records, and retain every unresolved gap. The caller verifies the completed report before delivery.
 
 1. Ask the user for the Task ID (if not obvious)
 2. Gather data: changed files, tests, coverage
@@ -64,8 +66,6 @@ Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#backgr
 
 ## Rules
 
-| Rule | Description |
-|------|-------------|
-| Language | Russian |
+Write project reports under the [documentation language rules](../../../AGENTS.md#language-standards). An explicitly requested customer-facing report follows the audience and language of that request.
 
 Full version: see [reference.md](reference.md)

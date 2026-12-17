@@ -1,0 +1,119 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "audit_scope": [
+      "record",
+      "Authorized development repository, pinned base and scope, project checks, review constraints, audit limits and resume state."
+    ]
+  },
+  "evidence": {
+    "audit_result": [
+      "record",
+      "Independent reviewer identity, validated final answer and its round and pinned Git revision and tree, check receipts, authorized changes and unresolved findings."
+    ]
+  },
+  "effects": {
+    "write": "Write authorized round artifacts and fixes.",
+    "git": "Create recovery tags and scoped local commits only within repository policy and assigned authority.",
+    "subprocess": "Hold the checkout lock and run authorized review, validation and project checks.",
+    "tracker": "Record open findings only with explicit cycle opt-in."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Preserve attempt and recovery evidence, release the owned lock and hold at invalid or stagnant audit evidence, failed checks or missing approval.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "example",
+      "target": "test/fixture/README.md"
+    },
+    {
+      "kind": "data",
+      "target": "config.toml.template"
+    },
+    {
+      "kind": "data",
+      "target": "reference/state-schema.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/codex-prompt.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/round-summary.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/round-md-template.md"
+    },
+    {
+      "kind": "data",
+      "target": "reference/final-report.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/budget.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/lock.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/codex_parse.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/stagnation.py"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../development-workflows/do-feature/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/model-registry.json"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/worktree-lifecycle.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/revert_finding.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_round.sh"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "Historical audit-loop state, fingerprints and versioned round reports",
+      "reason": "Keep earlier rounds readable and allow authorized recovery only at a compatible validated checkpoint."
+    }
+  ]
+}

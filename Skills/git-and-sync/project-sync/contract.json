@@ -1,0 +1,32 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "repository_scope": [
+      "record",
+      "Verified checkout and GitHub identities, original flags and explicitly authorized refs and destinations."
+    ]
+  },
+  "evidence": {
+    "sync_receipt": [
+      "record",
+      "Report-first observations, current tracking and remote state, planned operations, approved ignored paths and verified effects."
+    ]
+  },
+  "effects": {
+    "git": "Apply authorized local Git operations.",
+    "network-read": "Diagnose approved remote refs.",
+    "remote-write": "Apply explicitly approved remote Git or ignored artifact transfers."
+  },
+  "callers": [
+    "user",
+    "projects-sync"
+  ],
+  "on_failure": "Stop on dirty or divergent state and preserve the report before asking.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "lib/sync.py"
+    }
+  ]
+}

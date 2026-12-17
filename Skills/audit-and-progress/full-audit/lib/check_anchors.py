@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Verify START_BLOCK_<NAME> / END_BLOCK_<NAME> markers are paired and unique.
 
-Per "Semantic Markup Is Load-Bearing Structure" (~/.claude/CLAUDE-APPENDIX.md -> Dev-project rules):
-markers MUST be uniquely named, paired, proportionally sized.
+The runner enables this check for application projects with adopted GRACE markup.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,7 +27,7 @@ def _extract_file(issue: str) -> str:
         # 'before' is the issue prefix followed by the path. Strip the prefix.
         for prefix in ("unpaired: ", "duplicate START anchor: ", "END without START: "):
             if before.startswith(prefix):
-                return before[len(prefix):].strip()
+                return before[len(prefix) :].strip()
         return before.strip()
     return "<aggregate>"
 
@@ -45,7 +45,9 @@ def _classify_anchor_issue(issue: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json-out", type=Path, default=None)
-    parser.add_argument("dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)")
+    parser.add_argument(
+        "dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)"
+    )
     args = parser.parse_args()
     if not args.dirs:
         print("no source dirs given — skipping")
@@ -80,9 +82,13 @@ def main() -> int:
             for i in issues[:50]:
                 print(i)
                 emit_finding(
-                    sidecar, "11-block-anchors",
-                    _extract_file(i), 0, "middle",
-                    _classify_anchor_issue(i), i,
+                    sidecar,
+                    "11-block-anchors",
+                    _extract_file(i),
+                    0,
+                    "middle",
+                    _classify_anchor_issue(i),
+                    i,
                 )
         if len(issues) > 50:
             print(f"... +{len(issues) - 50} more")

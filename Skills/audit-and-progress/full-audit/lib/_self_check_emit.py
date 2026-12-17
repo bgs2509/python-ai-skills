@@ -1,4 +1,5 @@
 """Shared helper: write finding JSON lines to a sidecar file from self-check scripts."""
+
 from __future__ import annotations
 
 import json
@@ -28,11 +29,16 @@ def emit_finding(
 ) -> None:
     if fp is None:
         return
-    fp.write(json.dumps({
-        "check_id": check_id,
-        "file": file,
-        "line": int(line),
-        "severity": severity,
-        "rule_id": rule_id,
-        "message_raw": message,
-    }) + "\n")
+    fp.write(
+        json.dumps(
+            {
+                "check_id": check_id,
+                "file": file,
+                "line": int(line),
+                "severity": severity,
+                "rule_id": rule_id,
+                "message_raw": message,
+            }
+        )
+        + "\n"
+    )

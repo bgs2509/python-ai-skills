@@ -1,4 +1,5 @@
 """Tests for fingerprint + normalize_message."""
+
 from fingerprint import (
     compute_fingerprint,
     compute_fingerprint_loose,
@@ -32,7 +33,7 @@ def test_normalize_message_replaces_hex_ids():
 def test_fingerprint_is_stable_across_line_shift():
     a = compute_fingerprint("03-mypy", "src/foo.py", 42, "missing return")
     b = compute_fingerprint("03-mypy", "src/foo.py", 44, "missing return")
-    assert a == b   # both fall into line_bucket 8
+    assert a == b  # both fall into line_bucket 8
 
 
 def test_fingerprint_changes_with_check_id():
@@ -44,7 +45,7 @@ def test_fingerprint_changes_with_check_id():
 def test_fingerprint_loose_ignores_file_within_module():
     a = compute_fingerprint_loose("03-mypy", "src/processor/m2.py", "missing return")
     b = compute_fingerprint_loose("03-mypy", "src/processor/m3.py", "missing return")
-    assert a == b   # same top-level module 'processor'
+    assert a == b  # same top-level module 'processor'
 
 
 def test_fingerprint_loose_differs_across_modules():

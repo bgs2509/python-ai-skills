@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted on 2026-12-15. Implementation is pending in Beads issue `python-ai-skills-eeo`.
+Accepted on 2026-12-15. [Candidate implementation and reversal](../reports/20261216-codex-retirement-report.md) are tracked in Beads issue `python-ai-skills-eeo`.
 
 ## Context
 

@@ -1,0 +1,94 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "audit_scope": [
+      "record",
+      "Repository, requested checks, output location and tool coverage."
+    ]
+  },
+  "evidence": {
+    "audit_report": [
+      "record",
+      "Actual check outcomes, findings, missing capabilities and report paths."
+    ]
+  },
+  "effects": {
+    "write": "Write report and authorized trend data.",
+    "subprocess": "Run available project checks."
+  },
+  "callers": [
+    "user",
+    "do-autopilot"
+  ],
+  "on_failure": "Record unsupported or failed checks explicitly and preserve their evidence.",
+  "dependencies": [
+    {
+      "kind": "executable",
+      "target": "lib/run.sh"
+    },
+    {
+      "kind": "data",
+      "target": "lib/ai_review_prompt.md"
+    },
+    {
+      "kind": "data",
+      "target": "references/checks.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/append_result.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_ai_section.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_anchors.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_contracts.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_pins.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_secret_files.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/check_ssot.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/render.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/source_dirs.py"
+    },
+    {
+      "kind": "data",
+      "target": "lib/summarize.py"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "Application-owned GRACE checks and historical XML spec paths",
+      "reason": "Audit adopted application projects and their managed XML with existing checks; preserve historical check identifiers and reports."
+    }
+  ]
+}

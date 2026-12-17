@@ -1,12 +1,14 @@
 ---
 name: v-set-status
 description: >-
-  Use when the session is in ML_CAREER_2026 and a dated change, pause, resume, or close must be recorded for exactly one existing vacancy; resolves that vacancy across all profiles before writing.
+  Use when the session is in ML_CAREER_2026 and a dated change, pause, resume, or close must be recorded for exactly one existing vacancy; resolves that vacancy across all profiles before writing. Skip new offers and unconfirmed status inferred from silence or a scheduled call.
 ---
 
 # v-set-status
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Resolve exactly one existing vacancy across all profiles before changing anything: search each profile's vacancy files for the single one the user names or the evidence points to. Zero matches or several matches mean stop and ask; never pick a candidate.
 

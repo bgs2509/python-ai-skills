@@ -1,0 +1,24 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "trust_boundary": [
+      "record",
+      "Scoped data flows, principals, actions and authorization rules."
+    ]
+  },
+  "evidence": {
+    "security_findings": [
+      "records",
+      "Defensive findings or guidance with verified boundaries and redaction checks."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized boundaries without collecting credentials."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Report unverifiable exposure or authority and avoid unsafe reproduction.",
+  "dependencies": []
+}

@@ -1,0 +1,24 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "container_boundary": [
+      "record",
+      "Runtime requirements, current Docker configuration and deployment assumptions."
+    ]
+  },
+  "evidence": {
+    "container_design": [
+      "record",
+      "Image, build, runtime and health-check guidance matching the stack."
+    ]
+  },
+  "effects": {
+    "read": "Inspect build and runtime configuration."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold choices requiring unavailable image, runtime or health evidence.",
+  "dependencies": []
+}

@@ -1,4 +1,5 @@
 """Render `## Trends` markdown section from check_trends results."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -79,9 +80,15 @@ def render_trends_section(
     out.append("")
 
     out.append("### Recommendations")
-    out.append("- **Sticky** → open Beads bug; do NOT close the audit finding until fingerprint disappears for ≥ 2 runs.")
-    out.append("- **Oscillating** → escalate to /audit-loop with `--start-from=<fingerprint>`; root-cause review required.")
-    out.append("- **Cross-breaking pairs** → invariant violation; refactor the module owning both fingerprints; do not patch A and B in isolation.")
+    out.append(
+        "- **Sticky** → open Beads bug; do NOT close the audit finding until fingerprint disappears for ≥ 2 runs."
+    )
+    out.append(
+        "- **Oscillating** → escalate to /audit-loop with `--start-from=<fingerprint>`; root-cause review required."
+    )
+    out.append(
+        "- **Cross-breaking pairs** → invariant violation; refactor the module owning both fingerprints; do not patch A and B in isolation."
+    )
     out.append("")
 
     return "\n".join(out)

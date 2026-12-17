@@ -1,0 +1,38 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "vacancy_scope": [
+      "record",
+      "Authorized profile or post-build scope, originals and derived results."
+    ]
+  },
+  "evidence": {
+    "audit_findings": [
+      "records",
+      "Bidirectional discrepancies, evidence and authorized correction results."
+    ]
+  },
+  "effects": {
+    "read": "Inspect only authorized project vacancy records.",
+    "write": "Correct explicitly authorized affected artifacts only."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Return discrepancies and inaccessible originals separately and hold unapproved corrections.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

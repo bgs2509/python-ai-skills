@@ -1,0 +1,41 @@
+{
+  "role": "worker",
+  "operation": "presentation",
+  "inputs": {
+    "reply_request": [
+      "record",
+      "Resolved vacancy, recipient context and intended content."
+    ]
+  },
+  "evidence": {
+    "reply_draft": [
+      "record",
+      "Draft, evidence references and open assumptions."
+    ]
+  },
+  "effects": {
+    "read": "Use only approved vacancy context.",
+    "write": "Create only one authorized, marked draft file."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold on ambiguous role placement or unsupported commitments.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../v-intake/SKILL.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

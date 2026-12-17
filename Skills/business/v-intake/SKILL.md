@@ -6,9 +6,11 @@ description: >-
 
 # /v-intake — incoming job offer analysis (ML_CAREER_2026)
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-> Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy.
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
+
+> Read the current project `AGENTS.md` for «Одна вакансия — одна папка», the stop-list, negotiation and reconnaissance rules, source precedence, and «Порядок обновления вакансии». Read the authoritative `site/vacancy_master_template.md` before editing a vacancy. The [historical skeletons](template.md) apply only as examples for identifying older records.
 > Output documents are in Russian (project language); this file is in English (repository rule).
 
 ## Preconditions
@@ -26,7 +28,7 @@ Separate: recruiter message / vacancy text / the owner's own reply / **restateme
 
 Identify each distinct vacancy in the input before choosing destinations. Complete step 2 for all vacancies in the input before writing. Run steps 3–8 for each confirmed vacancy. If one message covers several vacancies, preserve a verbatim copy in each relevant `raw/` and cite the relevant lines in each master. Market research or a contact without a concrete vacancy gets no folder under `inbound_offers/`.
 
-When a concrete vacancy arrives only as a recruiter's letter (or other short message) and the full text is needed, invoke the `v-fetch-description` skill and follow its rules. Retrieval is read-only: the exact recruiter link is fetched as-is; there is no login to LinkedIn. The original source is archived into `raw/` only after the duplicate check passes and the role folder is confirmed. If the full original cannot be obtained, record the open alert in §11.2 only after the vacancy folder is confirmed. While placement is unresolved, report it without writing with the exact wording required by the authoritative AGENTS.md rules, then continue collecting the facts that do not depend on the full text.
+When a concrete vacancy arrives only as a recruiter's letter (or other short message) and the full text is needed, apply the [Inline procedure: retrieve the exact description](../v-fetch-description/SKILL.md) within the existing source and privacy scope. Retrieval is read-only: the exact recruiter link is fetched as-is; there is no login to LinkedIn. The original source is archived into `raw/` only after the duplicate check passes and the role folder is confirmed. If the full original cannot be obtained, record the open alert in §11.2 only after the vacancy folder is confirmed. While placement is unresolved, report it without writing with the exact wording required by the authoritative AGENTS.md rules, then continue collecting the facts that do not depend on the full text.
 
 ### 2. Duplicate alarm — before anything is written
 
@@ -84,6 +86,8 @@ The stop-list is the only filter that can close a vacancy at once (`AGENTS.md`, 
 For a new vacancy, follow «Проверка связей компании с Украиной и сведений о помощи в связи с конфликтом» in the project `AGENTS.md` before proceeding to step 4. Use its reporting and outreach rules. Record the stop-list, contact log and vacancy-spammer list results separately in §2.7. For a list match, identify the company, its role in the vacancy, and the supporting list entry. Record the company check in §3.
 
 ### 4. Folder
+
+Before the first affected write, use the [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
 
 **Choose exactly one destination per confirmed vacancy before any write.** One vacancy is one role and has one folder with one `00_master.md`, across both profiles.
 
@@ -166,7 +170,10 @@ Execution scope for the steps in this section. Direct intake executes all steps 
 
 1. Apply «Порядок обновления вакансии» in the project `AGENTS.md` for contact records, the owner's index, affected preparation and reference materials, and analytics based on §13. Record a new contact on the day it happened. Update existing entries when the contact or vacancy is already recorded.
 2. On creation and after each update of the master, create or refresh its dated full HTML snapshot under `site/public/` as specified in the project `AGENTS.md`. Before updating a same-day snapshot, verify that it belongs to the same vacancy. Preserve prior dated snapshots and rebuild the vacancy overview as the project requires.
-3. Verify with commands that `00_master.md` has the template header and all 13 numbered sections, `raw/` holds the source material, cited paths exist, and the set of files in `outbox/` equals the paths in §8.4. Treat an absent `outbox/` and an empty log as equal. Verify each legend heading cited in §7. Check the 300-character limit on quotes in Markdown analysis outside `raw/` and `outbox/`, counting consecutive quote lines, bare `>` and intervening blank lines as one block. The header notes `> Источник` and `> Составлено` are exempt.
+3. Verify with commands that `00_master.md` has the template header and all 13 numbered sections, `raw/` holds the source material, and cited paths exist.
+   - Verify each send in §8.4 against evidence of the actual send, including its date, channel and exact outbox paths. Keep existing §8.4 rows explicitly marked `черновик` or the project's equivalent when the linked files' status headers independently confirm draft status. Preserve those rows verbatim. Hold verification if the status or supporting evidence is ambiguous or conflicts.
+   - Use the [vacancy verifier](../../../scripts/vacancy_workflow.py) `validate-outbox VACANCY_ROOT EVIDENCE` command with a private JSON file. Include only verified sends in `sent_paths`. Include all files independently confirmed as drafts in `marked_drafts`, including drafts linked in existing §8.4 rows. Both arrays contain actual vacancy-relative paths under `outbox/`. Every file must appear in exactly one of these arrays. An absent `outbox/` passes when both arrays are empty.
+   - Verify each legend heading cited in §7. Check the 300-character limit on quotes in Markdown analysis outside `raw/` and `outbox/`, counting consecutive quote lines, bare `>` and intervening blank lines as one block. The header notes `> Источник` and `> Составлено` are exempt.
 4. Verify the dated snapshot's SHA-256 against its master and check the rebuilt overview's links for the affected vacancy, including the snapshot, source references and time marks. Follow the project's checks for affected Markdown and HTML pairs.
 5. **Verify the result before committing.** Run the checks in steps 3–4 and compare the changed files with the original inputs, the profile owner's legends, and the project instructions. Confirm that the duplicate search covered both owners and completed successfully, the originals in `raw/` are verbatim, technical claims and analytics fields have supporting sources, and the required registers were updated. Check that block 2 distinguishes confirmed working time from forecasts, agrees with §§2.4.1 and 5.3.3 and preserves seasonal shifts and day changes. Use the project's convention for an unknown format when the input leaves it unspecified. Correct failed checks and rerun them before committing.
    - Verify that each vacancy in the input has exactly one destination and one master. Confirm that distinct vacancies from the same recruiter have separate folders and all channels for the same vacancy are represented in its master.
@@ -176,11 +183,11 @@ Execution scope for the steps in this section. Direct intake executes all steps 
 
 ## Final token report
 
-End the user-facing result of every invocation with the [shared token savings report](../../../claude-home/codex-qwen.md#token-savings-report), including duplicate alarms, fallback, and other stops.
+End the user-facing result of every invocation with the [shared token savings report](../../../shared/codex-qwen.md#token-savings-report), including duplicate alarms, fallback, and other stops.
 
 ## Extensions — only on request
 
-Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, negotiation advice, company research, hidden client hypothesis, technology-to-project hypotheses, test task → `reference.md`.
+Pitch (30 seconds and 2 minutes), questions for the recruiter's call, outreach draft, negotiation advice, company research, hidden client hypothesis, technology-to-project hypotheses, test task → [Inline procedure: requested intake extensions](reference.md).
 
 ## Rules
 

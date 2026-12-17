@@ -1,17 +1,17 @@
 ---
 name: architecture
 description: >
-  Python application architecture: DDD (layers, entities, Value Objects), Hexagonal (ports, adapters).
-  Choosing between monolith and microservices.
-  TRIGGER when: designing a new project/service structure, choosing layering (domain/application/infra),
-  deciding monolith vs microservices, defining module boundaries, reviewing architectural coupling.
-  SKIP when: a single reversible tech choice (use adr), writing code inside an existing module
-  (use code-quality), low-level DB/HTTP/cache design (use database/http/caching).
+  Design or review a genuine domain boundary, public module interface, dependency direction,
+  or deployment split. Compare DDD and Hexagonal options only when actual domain or
+  integration constraints justify them. Use code-quality for changes inside an established
+  boundary and specialist guidance only when its boundary is affected.
 ---
 
 # Application Architecture
 
-> Domain-Driven Design + Hexagonal Architecture. Domain is the single source of business rules (SSoT).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Use the [code principles](../code-quality/principles.md) when weighing changes to domain boundaries. Apply the layers below when the project domain and integration constraints justify them.
 
 ## Layers and Dependencies
 

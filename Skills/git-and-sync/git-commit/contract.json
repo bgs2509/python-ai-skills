@@ -1,0 +1,34 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "commit_scope": [
+      "record",
+      "Verified checkout, approved paths and change groups, confirmation state, and any scoped draft consent."
+    ]
+  },
+  "evidence": {
+    "commit_receipt": [
+      "record",
+      "Git-derived staged paths and digest, committed revision and paths, hook outcomes and open groups."
+    ]
+  },
+  "effects": {
+    "git": "The coordinator stages and commits the exact approved group with active hooks.",
+    "read": "A bounded commit-message draft uses only approved evidence and returns text."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Preserve staged state after a failed gate, report the hold and reconcile any uncertain commit before retrying.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "data",
+      "target": "lib/commit.py"
+    }
+  ]
+}

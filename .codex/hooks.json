@@ -24,6 +24,18 @@
         "matcher": "manual|auto"
       }
     ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "entry=\"${CODEX_HOME:-$HOME/.codex}/AGENTS.md\"; test -L \"$entry\" && policy=$(readlink -e -- \"$entry\") && test -f \"${policy%/*}/git_guard.py\" || { echo 'Verified skills installation required for Git checks' >&2; exit 2; }; exec python3 -I \"${policy%/*}/git_guard.py\"",
+            "statusMessage": "Checking Git command scope",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

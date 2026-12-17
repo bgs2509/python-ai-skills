@@ -1,0 +1,38 @@
+{
+  "role": "worker",
+  "operation": "planning",
+  "inputs": {
+    "problem": [
+      "record",
+      "One decision objective with constraints and no existing option list."
+    ]
+  },
+  "evidence": {
+    "alternatives": [
+      "records",
+      "Evidence-backed alternatives ordered by implementation complexity."
+    ]
+  },
+  "effects": {
+    "read": "Inspect bounded project context.",
+    "network-read": "Collect authorized public evidence only when needed."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return a hold when the objective or meaningful alternatives remain unclear.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../best-research/SKILL.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../best-recommend/SKILL.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    }
+  ]
+}

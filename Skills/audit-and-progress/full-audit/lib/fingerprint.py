@@ -7,6 +7,7 @@ Two fingerprints per finding:
 `line_bucket = line // 5` so ±5-line shifts don't break match.
 `message_canonical` lower-cased with numbers, hex IDs, and file paths normalized.
 """
+
 from __future__ import annotations
 
 import hashlib

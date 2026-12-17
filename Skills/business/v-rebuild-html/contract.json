@@ -1,0 +1,38 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "build_scope": [
+      "record",
+      "Authorized profile, relevant derived inputs and owned renderer."
+    ]
+  },
+  "evidence": {
+    "build_receipt": [
+      "record",
+      "Renderer output, affected HTML paths and verification hashes."
+    ]
+  },
+  "effects": {
+    "write": "Update only authorized derived HTML.",
+    "subprocess": "Run the project-owned renderer and checks."
+  },
+  "callers": [
+    "user",
+    "v-update-all"
+  ],
+  "on_failure": "Record failed builds and do not claim the existing output is current.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W09",
+      "reference": "Shared whole-invocation vacancy execution mode",
+      "reason": "Preserve standalone selections when bounded operation routing is not opted in."
+    }
+  ]
+}

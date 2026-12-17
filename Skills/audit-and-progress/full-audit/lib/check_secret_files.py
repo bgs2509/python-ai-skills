@@ -7,6 +7,7 @@ Allowlist (from global CLAUDE.md):
   - tests/**/test.env, tests/**/*.testenv
 Anything else matching secret patterns => FAIL.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -59,8 +60,12 @@ def main() -> int:
             for p in bad:
                 print(f"  {p}")
                 emit_finding(
-                    sidecar, "05-secret-files",
-                    p, 0, "critical", "tracked-secret",
+                    sidecar,
+                    "05-secret-files",
+                    p,
+                    0,
+                    "critical",
+                    "tracked-secret",
                     f"tracked file matches secret pattern: {p}",
                 )
         return 1

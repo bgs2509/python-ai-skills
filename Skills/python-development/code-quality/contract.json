@@ -1,0 +1,34 @@
+{
+  "role": "worker",
+  "operation": "verification",
+  "inputs": {
+    "change_scope": [
+      "record",
+      "Code, change requirements, affected boundaries and prior checks."
+    ]
+  },
+  "evidence": {
+    "findings": [
+      "records",
+      "Prioritized defects and unproven requirements with reproducible evidence."
+    ]
+  },
+  "effects": {
+    "read": "Inspect named code and supporting evidence.",
+    "subprocess": "Run authorized verification in a disposable environment."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Identify unavailable checks and label unverified findings as hypotheses.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference/review.md"
+    },
+    {
+      "kind": "policy",
+      "target": "principles.md"
+    }
+  ]
+}

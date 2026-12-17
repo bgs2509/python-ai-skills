@@ -1,0 +1,94 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "change_request": [
+      "record",
+      "One change, applicable task level, allowed paths and effects, source revision, gate authority and any existing issue."
+    ]
+  },
+  "evidence": {
+    "change_result": [
+      "record",
+      "Current scope and revisions, gate decisions, changed paths, check results, independent review coverage and verdict, unresolved blockers with next checks, known gaps, and issue and Git outcomes."
+    ]
+  },
+  "effects": {
+    "read": "Inspect the scoped source, project requirements, Git state and verification evidence.",
+    "write": "Change only approved files and required planning or verification artifacts.",
+    "git": "Create local commits only within the assigned authority and repository policy.",
+    "tracker": "Maintain the tracked change only when the coordinator owns tracker updates.",
+    "subprocess": "Run required checks and separately authorized execution or review with verified capabilities."
+  },
+  "callers": [
+    "user",
+    "do-autopilot",
+    "do-multiagent"
+  ],
+  "on_failure": "Hold at the first missing or invalid gate, preserve verified observations and effects, and return pending decisions or checks to the authorized coordinator.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../procedures/prepare-plan.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/code-quality/reference/review.md"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-research"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-recommend"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-questions"
+    },
+    {
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/worktree-lifecycle.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "data",
+      "target": "reviewer-prompt.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/resolve_route.py"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/run_operation.py"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W10",
+      "reference": "Canonical Markdown review headings and terminal verdict",
+      "reason": "Preserve the Markdown headings and verdict tokens for text consumers. Validate findings using the same evidence fields as structured review."
+    }
+  ]
+}

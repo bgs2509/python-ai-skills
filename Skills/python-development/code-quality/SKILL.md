@@ -1,17 +1,17 @@
 ---
 name: code-quality
 description: >
-  17 Python code quality principles (DRY, KISS, YAGNI, SOLID, SSoT, LoD, Fail Fast).
-  Checks code standards and naming conventions.
-  TRIGGER when: reviewing a diff/PR, refactoring, writing a new module, naming/structure review,
-  validating code against DRY/KISS/YAGNI/SOLID before commit.
-  SKIP when: security-specific review (use security), test design (use testing),
-  linter/CI config (use linters), system-level structure decisions (use architecture).
-context: fork
-agent: Explore
+  Review code or a diff against stated requirements, behavior, naming, and maintainability.
+  Apply during refactoring when code boundaries or compatibility need review. Use testing
+  for test design, security for dedicated trust-boundary assessment, and architecture for
+  system boundaries.
 ---
 
 # Code Quality — 17 Principles
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+For reviews, apply the [Inline procedure: review a change](reference/review.md) to the supplied revision and acceptance criteria.
 
 > **SSoT:** the principles are defined only in [principles.md](principles.md) — read it before
 > planning, writing or reviewing code. KISS and YAGNI come first; its excess-code check applies
@@ -31,11 +31,11 @@ agent: Explore
 
 | Topic | File |
 |-------|------|
-| Layer architecture (DIP, SoC, SRP) | skill `architecture` (~/.claude/skills/architecture/reference/ddd.md, ~/.claude/skills/architecture/reference/hexagonal.md) |
-| Logging | skill `logging` (~/.claude/skills/logging/reference.md) |
-| Error handling | skill `error-handling` (~/.claude/skills/error-handling/reference.md) |
-| Database | skill `database` (~/.claude/skills/database/reference.md) |
+| Layer architecture (DIP, SoC, SRP) | skill `architecture` (../architecture/reference/ddd.md, ../architecture/reference/hexagonal.md) |
+| Logging | skill `logging` (../logging/reference.md) |
+| Error handling | skill `error-handling` (../error-handling/reference.md) |
+| Database | skill `database` (../database/reference.md) |
 | Naming | [reference/naming.md](reference/naming.md) |
 | Code standards (typing, docstrings) | [reference/code-standards.md](reference/code-standards.md) |
-| Security | skill `security` (~/.claude/skills/security/reference/security.md) |
-| Testability | skill `testing` (~/.claude/skills/testing/reference.md) |
+| Security | skill `security` (../security/reference/security.md) |
+| Testability | skill `testing` (../testing/reference.md) |

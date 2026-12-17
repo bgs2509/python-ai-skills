@@ -83,7 +83,7 @@ bandit -r src/ -ll        # Check (low + medium + high)
 
 ## Vulture — Dead Code
 
-Makes the deletion test of `~/.claude/skills/code-quality/principles.md` mechanical: a commit that leaves an
+Makes the deletion test of `../../code-quality/principles.md` mechanical: a commit that leaves an
 unused function, class, method, attribute or variable is refused.
 
 Vulture scores unused functions, classes, methods, attributes and variables at 60% confidence
@@ -232,26 +232,48 @@ Automatic checks before every commit. Installation: `pip install pre-commit && p
       pass_filenames: false
 ```
 
-### Project glossary (forbidden synonyms)
+### Project glossary and local checks
 
-A project with a `## Glossary` section in its `AGENTS.md` checks the changed lines of every commit against it
-(bd `python-ai-skills-du5`). A repository created from `~/.git-template` already runs the check from the bootstrap
-hook. A repository that has a `.pre-commit-config.yaml` but no copy of the bootstrap hook declares it as a local hook;
-the machine needs `make install-symlinks` first, because the entry runs `~/.claude/hooks/glossary.py`. pre-commit does
-not expand `~` or `$HOME` in `entry`, hence `bash -c`:
+The [Python project bootstrap](../../python-init/SKILL.md) creates a local
+`.pre-commit-config.yaml` and copies the portable staged checker to
+`tools/glossary_check.py` in the project. Its hooks use Python 3, Git, Ruff,
+and Gitleaks from the local machine. Install these tools and `pre-commit` with
+the project's dependency setup.
 
-```yaml
-- repo: local
-  hooks:
-    - id: glossary-check
-      name: glossary (forbidden synonyms in changed lines)
-      entry: bash -c 'exec python3 "$HOME/.claude/hooks/glossary.py" --staged'
-      language: system
-      pass_filenames: false
-      always_run: true
+Before activating the configuration, check the effective Git hooks location
+and inspect any existing `pre-commit` hook.
+
+```bash
+git config --show-origin --get core.hooksPath
+git rev-parse --git-path hooks/pre-commit
+pre-commit validate-config
 ```
 
-The check exits 0 clean (and in a project without the section), 1 with findings, 2 when the glossary is unreadable.
+In a new Git repository using the default hook location with no existing hook,
+run `pre-commit install`. For an existing hook or a custom `core.hooksPath`,
+merge the generated entries into the project's hook configuration and delegate
+from the effective hook while preserving its existing checks. Review the
+configuration before staging it. A bootstrap run does not activate hooks.
+
+The glossary checker reads project instructions and a project-local glossary
+from the Git index. It exits 0 for clean staged changes or a project without a
+glossary, 1 for forbidden forms, and 2 for an invalid glossary or Git error.
+It writes findings to `$XDG_STATE_HOME/python-ai-skills/glossary.jsonl` or
+`~/.local/state/python-ai-skills/glossary.jsonl` when `XDG_STATE_HOME` is unset.
+An unavailable journal is reported separately from the check result.
+
+For CI, use the same local Gitleaks and Ruff prerequisites. Add these commands
+to the project's existing CI pipeline:
+
+```bash
+gitleaks detect --no-git --source . --no-banner --redact
+pre-commit run ruff-check --all-files
+pre-commit run ruff-format --all-files
+```
+
+The CI command checks the checked-out files. The staged Gitleaks and glossary
+hooks also check the Git index during each local commit. Verify the setup with
+a harmless scanner fixture and a staged glossary violation.
 
 ### Docker: Dockerfile Linting
 

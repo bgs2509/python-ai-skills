@@ -1,0 +1,40 @@
+{
+  "role": "worker",
+  "operation": "analysis",
+  "inputs": {
+    "decision": [
+      "record",
+      "One objective, known constraints, any candidates and permissible sources."
+    ]
+  },
+  "evidence": {
+    "analysis": [
+      "record",
+      "Context, candidate assessments, comparative evidence and gaps for one decision."
+    ]
+  },
+  "effects": {
+    "read": "Inspect bounded project context.",
+    "network-read": "Collect authorized public evidence only when needed."
+  },
+  "callers": [
+    "user",
+    "best-approach",
+    "best-questions",
+    "best-rank",
+    "do-autopilot",
+    "do-feature",
+    "do-multiagent"
+  ],
+  "on_failure": "Return substantiated partial findings and a hold on unsupported decisions.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
+    }
+  ]
+}

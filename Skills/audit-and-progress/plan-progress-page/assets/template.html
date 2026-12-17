@@ -172,11 +172,12 @@ ul.subs li.d { color: var(--muted); }
 {{META}}
   </dl>
   <div class="summary" id="summary"></div>
-  <section class="viz"><h2>Burn-up: сделанные часы во времени</h2>
+{{CALENDAR_STATUS}}
+  <section class="viz"{{HIDE_CALENDAR}}><h2>Burn-up: сделанные часы во времени</h2>
   <p class="cap">По горизонтали — время отметок этапов, по вертикали — часы плана. Зелёная линия — сделано (факт), красный пунктир — прогноз по концам оставшихся этапов; где он встречает линию объёма — окончание. Метка с номером — конец этапа. Затенено нерабочее время <span class="offhours"></span>.</p>
   <div data-viz="burnup"></div>
   <div class="vlegend"><span><i style="border-color:var(--done)"></i>сделано (факт)</span><span><i style="border-color:var(--left);border-top-style:dashed"></i>прогноз</span><span><i style="border-color:var(--fg)"></i>объём плана</span><span><i style="border-color:var(--run)"></i>сейчас</span><span><i class="box" style="background:var(--night);outline:1px solid var(--line)"></i><span class="offhours"></span></span></div></section>
-  <section class="viz"><h2>Гант: этапы на календаре</h2>
+  <section class="viz"{{HIDE_CALENDAR}}><h2>Гант: этапы на календаре</h2>
   <p class="cap">Строка — этап; полоса — от начала до конца (зелёная — факт, синяя — идёт, зелёная часть — сделанная доля, красная штриховка — прогноз). Серая черта под полосой — длительность по плановым часам от начала этапа: длиннее полосы — этап идёт быстрее плана. Синяя вертикаль — сейчас.</p>
   <div class="gantt" data-viz="gantt"></div>
   <div class="vlegend"><span><i class="box" style="background:var(--done)"></i>факт</span><span><i class="box" style="background:var(--run)"></i>идёт</span><span><i class="box" style="background:repeating-linear-gradient(45deg,var(--left) 0 5px,var(--left-tint) 5px 8px)"></i>прогноз</span><span><i class="box" style="background:var(--muted);opacity:.55;height:4px;vertical-align:2px"></i>по плановым часам</span><span><i class="box" style="background:var(--night);outline:1px solid var(--line)"></i><span class="offhours"></span></span></div></section>
@@ -204,6 +205,7 @@ const DATA = {{DATA}};
 const { updated: UPDATED, start: START, finish: FINISH, stages: STAGES } = DATA;
 const ANN_LABEL = DATA.ann_label || "";
 const ANN_SUMMARY = DATA.ann_summary || `отрезок «${ANN_LABEL}»`;
+const showTime = (time) => time ?? "неизвестно";
 const STATE_LABEL = { done: "готово", run: "идёт", wait: "впереди" };
 
 const total = STAGES.reduce((s, x) => s + x.hours, 0);
@@ -222,14 +224,14 @@ document.getElementById("summary").innerHTML =
   `<div class="r"><b>${fmt(100 - pct(doneTotal))}%</b><span>осталось: ${fmt(total - doneTotal)} ч из ${fmt(total)} ч</span></div>` +
   (current >= 0 ? `<div class="b"><b>этап ${current + 1} из ${STAGES.length}</b><span>сейчас: ${esc(STAGES[current].name)}</span></div>` : "") +
   (annLast ? `<div><b>${fmt(pct(annFrom))}–${fmt(pct(annTo))}%</b><span>${esc(ANN_SUMMARY)} (${annFirst === annLast ? "этап " + annFirst : "этапы " + annFirst + "–" + annLast})</span></div>` : "") +
-  `<div><b>${FINISH}</b><span>окончание (прогноз); начало — ${START}</span></div>`;
+  `<div><b>${showTime(FINISH)}</b><span>окончание (прогноз); начало шкалы — ${showTime(START)}</span></div>`;
 
 // One stage's description: the bar's box and the stage dialog show the same text.
 function stageInner(s, i, linked) {
-  const tag = s.fact ? "факт" : (s.state === "run" ? "начало факт, конец прогноз" : "прогноз");
+  const tag = !s.start || !s.end ? "даты неполные" : s.fact ? "факт" : (s.state === "run" ? "начало факт, конец прогноз" : "прогноз");
   const name = `${i + 1}. ${esc(s.name)}`;
   return `<h3>${linked ? `<button type="button" class="stage-link" data-stages="${i}">${name}</button>` : name}<span class="pill ${s.state}">${STATE_LABEL[s.state]}</span>${s.ann ? ` <span class="annmark">· ${esc(ANN_LABEL)}</span>` : ""}</h3>` +
-    `<p class="when">${s.start} → ${s.end} <span class="fc">(${tag})</span></p>` +
+    `<p class="when">${showTime(s.start)} → ${showTime(s.end)} <span class="fc">(${tag})</span></p>` +
     `<p class="nums">${fmt(s.hours)} ч = ${fmt(pct(s.hours))}% плана · сделано ${fmt(100 * s.done / s.hours, 0)}% · подэтапов ${subCount(s, "d")} из ${s.subs.length}</p>` +
     (s.detail ? `<p>${esc(s.detail)}</p>` : "") +
     `<ul class="subs">${s.subs.map((x) => `<li class="${x[0]}">${esc(x[1])}</li>`).join("")}</ul>`;
@@ -263,7 +265,7 @@ function draw() {
     const row = document.createElement("div");
     row.className = `row ${s.state}` + (i === STAGES.length - 1 ? " last" : "");
     row.innerHTML =
-      `<div class="tick">${fmt(pct(cum))}% · ${fmt(cum)} ч<br><em>${s.start}</em>${s.fact || s.state === "run" ? "" : " прогн."}</div>` +
+      `<div class="tick">${fmt(pct(cum))}% · ${fmt(cum)} ч<br><em>${showTime(s.start)}</em>${!s.start || s.fact || s.state === "run" ? "" : " прогн."}</div>` +
       `<div class="seg"><div class="fill" style="height:${(s.done / s.hours) * 100}%"></div></div>` +
       `<div class="desc" tabindex="0" aria-label="${esc(s.name)}">${stageInner(s, i, true)}</div>`;
     chart.appendChild(row);
@@ -291,7 +293,7 @@ function draw() {
   const end = document.createElement("div");
   end.className = "endtick";
   end.style.top = (y + 2) + "px";
-  end.innerHTML = `100,0% · ${fmt(total)} ч<br><em>${FINISH}</em> прогн.`;
+  end.innerHTML = `100,0% · ${fmt(total)} ч<br><em>${showTime(FINISH)}</em>${FINISH ? " прогн." : ""}`;
   chart.appendChild(end);
   chart.style.height = (y + 34) + "px";
 
@@ -312,6 +314,7 @@ window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(draw
 // Time views over the same STAGES: burn-up (cumulative hours over calendar time) and Gantt
 // (one row per stage on the calendar). Times "ДД.ММ ЧЧ:ММ" are owner-local wall time; the year comes from UPDATED.
 (() => {
+  if (!DATA.calendar_ready) return;
   const YEAR = +UPDATED.match(/\d\d\.\d\d\.(\d{4})/)[1];
   const tp = (s) => { const m = s.match(/(\d\d)\.(\d\d)(?:\.\d{4})? (\d\d):(\d\d)/); return Date.UTC(YEAR, m[2] - 1, +m[1], +m[3], +m[4]) / 3.6e6; };
   const p2 = (n) => String(n).padStart(2, "0");

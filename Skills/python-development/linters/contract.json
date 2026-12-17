@@ -1,0 +1,24 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "check_requirements": [
+      "record",
+      "Project tooling, policy, selected targets and desired verification."
+    ]
+  },
+  "evidence": {
+    "check_configuration": [
+      "record",
+      "Tool decisions, scope and concrete verification commands."
+    ]
+  },
+  "effects": {
+    "read": "Inspect scoped project tooling and policies."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Mark missing executable, target or check results explicitly.",
+  "dependencies": []
+}

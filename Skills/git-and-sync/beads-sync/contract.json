@@ -1,0 +1,30 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {
+    "sync_scope": [
+      "record",
+      "Exact checkout, verified Beads store and named Dolt remote, original flags and separate issue-store sync authority."
+    ]
+  },
+  "evidence": {
+    "sync_receipt": [
+      "record",
+      "Observed Dolt store and engine mode, remote identity, read-only coverage and confirmed issue-store sync result."
+    ]
+  },
+  "effects": {
+    "subprocess": "Inspect supported local Beads and Git state.",
+    "remote-write": "Apply separately authorized issue-store synchronization only."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold unsupported storage modes and report any repository that failed to synchronize.",
+  "dependencies": [
+    {
+      "kind": "data",
+      "target": "lib/store.py"
+    }
+  ]
+}

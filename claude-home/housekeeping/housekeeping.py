@@ -31,7 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Sequence
@@ -174,7 +174,9 @@ def decide_worktree(
     if dirty:
         return Verdict("keep", "uncommitted changes inside the worktree", unlock)
     if ahead > 0:
-        return Verdict("keep", f"{ahead} commit(s) missing from the main branch", unlock)
+        return Verdict(
+            "keep", f"{ahead} commit(s) missing from the main branch", unlock
+        )
     if not merged:
         return Verdict("keep", "branch not merged into the main branch", unlock)
     return Verdict("delete", "clean, merged, no unique commits", unlock)
@@ -192,7 +194,9 @@ def decide_image(*, age_days: float, in_use: bool) -> Verdict:
 # --- helpers ----------------------------------------------------------------
 
 
-def run(cmd: Sequence[str], cwd: Path | None = None, timeout: int = 120) -> tuple[int, str]:
+def run(
+    cmd: Sequence[str], cwd: Path | None = None, timeout: int = 120
+) -> tuple[int, str]:
     """Run a command, returning (exit code, stdout). Never raises on failure."""
     try:
         done = subprocess.run(
@@ -244,8 +248,11 @@ def processes_mentioning(token: str, own_pids: frozenset[int]) -> bool:
         if pid in own_pids:
             continue
         try:
-            cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(
-                "utf-8", "replace"
+            cmdline = (
+                (entry / "cmdline")
+                .read_bytes()
+                .replace(b"\0", b" ")
+                .decode("utf-8", "replace")
             )
         except OSError:
             continue
@@ -342,7 +349,9 @@ class Journal:
             previous: list[str] = []
             if self.path.exists():
                 previous = self.path.read_text(encoding="utf-8").splitlines()
-            keep = previous[-LOG_MAX_LINES:] if len(previous) > LOG_MAX_LINES else previous
+            keep = (
+                previous[-LOG_MAX_LINES:] if len(previous) > LOG_MAX_LINES else previous
+            )
             self.path.write_text("\n".join(keep + self.lines) + "\n", encoding="utf-8")
         except OSError as exc:
             print(f"cannot write journal {self.path}: {exc}", file=sys.stderr)
@@ -359,8 +368,7 @@ def _fmt(value: object) -> str:
 def clean_jobs(journal: Journal, apply: bool, now: float) -> int:
     """Returns bytes freed (or that would be freed in dry-run mode)."""
     if not JOBS_DIR.is_dir():
-        journal.write(part=
-            "jobs", action="skip", reason="job directory does not exist")
+        journal.write(part="jobs", action="skip", reason="job directory does not exist")
         return 0
 
     current = os.environ.get("CLAUDE_JOB_DIR", "")
@@ -388,15 +396,22 @@ def clean_jobs(journal: Journal, apply: bool, now: float) -> int:
 
         if not verdict.deletes:
             journal.write(
-                part="jobs", job=entry.name, action="keep",
-                age_days=round(age, 1), reason=verdict.reason,
+                part="jobs",
+                job=entry.name,
+                action="keep",
+                age_days=round(age, 1),
+                reason=verdict.reason,
             )
             continue
 
         size = directory_size(entry)
         journal.write(
-            part="jobs", job=entry.name, action="delete" if apply else "would-delete",
-            age_days=round(age, 1), size=human(size), reason=verdict.reason,
+            part="jobs",
+            job=entry.name,
+            action="delete" if apply else "would-delete",
+            age_days=round(age, 1),
+            size=human(size),
+            reason=verdict.reason,
         )
         if apply:
             try:
@@ -416,7 +431,9 @@ def read_job_state(entry: Path, journal: Journal) -> tuple[str | None, bool]:
     try:
         data = json.loads(state_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        journal.error(f"unreadable state.json, treating as unknown: {exc}", job=entry.name)
+        journal.error(
+            f"unreadable state.json, treating as unknown: {exc}", job=entry.name
+        )
         return None, False
     state = data.get("state") if isinstance(data, dict) else None
     return (state if isinstance(state, str) else None), True
@@ -446,14 +463,14 @@ def parse_worktree_list(repo: Path, porcelain: str) -> list[Worktree]:
         if line.startswith("worktree "):
             if current is not None:
                 records.append(current)
-            current = Worktree(repo=repo, path=Path(line[len("worktree "):]))
+            current = Worktree(repo=repo, path=Path(line[len("worktree ") :]))
         elif current is None:
             continue
         elif line.startswith("branch "):
-            current.branch = line[len("branch "):].removeprefix("refs/heads/")
+            current.branch = line[len("branch ") :].removeprefix("refs/heads/")
         elif line == "locked" or line.startswith("locked "):
             current.locked = True
-            current.lock_reason = line[len("locked "):] if " " in line else ""
+            current.lock_reason = line[len("locked ") :] if " " in line else ""
             found = LOCK_PID.search(current.lock_reason)
             current.lock_pid = int(found.group(1)) if found else None
     if current is not None:
@@ -474,7 +491,9 @@ def find_repositories(roots: Iterable[Path]) -> Iterator[Path]:
 
 
 def main_branch_of(repo: Path) -> str | None:
-    code, out = run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=repo)
+    code, out = run(
+        ["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=repo
+    )
     if code == 0 and out.strip():
         return out.strip().split("/", 1)[-1]
     for candidate in ("master", "main"):
@@ -504,33 +523,45 @@ def clean_worktrees(journal: Journal, apply: bool, roots: Sequence[Path]) -> int
 
             if verdict.unlock:
                 journal.write(
-                    part="worktrees", worktree=str(wt.path),
+                    part="worktrees",
+                    worktree=str(wt.path),
                     action="unlock" if apply else "would-unlock",
                     reason=f"stale lock, process {wt.lock_pid} is gone",
                 )
                 if apply:
-                    code, out = run(["git", "worktree", "unlock", str(wt.path)], cwd=repo)
+                    code, out = run(
+                        ["git", "worktree", "unlock", str(wt.path)], cwd=repo
+                    )
                     if code != 0:
-                        journal.error(f"cannot unlock: {out.strip()}", worktree=str(wt.path))
+                        journal.error(
+                            f"cannot unlock: {out.strip()}", worktree=str(wt.path)
+                        )
                         continue
                     touched = True
 
             if not verdict.deletes:
                 journal.write(
-                    part="worktrees", worktree=str(wt.path), action="keep",
-                    branch=wt.branch or "-", reason=verdict.reason,
+                    part="worktrees",
+                    worktree=str(wt.path),
+                    action="keep",
+                    branch=wt.branch or "-",
+                    reason=verdict.reason,
                 )
                 continue
 
             journal.write(
-                part="worktrees", worktree=str(wt.path),
+                part="worktrees",
+                worktree=str(wt.path),
                 action="delete" if apply else "would-delete",
-                branch=wt.branch or "-", reason=verdict.reason,
+                branch=wt.branch or "-",
+                reason=verdict.reason,
             )
             if apply:
                 code, out = run(["git", "worktree", "remove", str(wt.path)], cwd=repo)
                 if code != 0:
-                    journal.error(f"cannot remove worktree: {out.strip()}", worktree=str(wt.path))
+                    journal.error(
+                        f"cannot remove worktree: {out.strip()}", worktree=str(wt.path)
+                    )
                     continue
                 touched = True
             removed += 1
@@ -577,7 +608,9 @@ def evaluate_worktree(repo: Path, wt: Worktree, main: str) -> Verdict:
         # the command honest about what it is asking for.
         _, status = run(["git", "status", "--short", "--", "."], cwd=wt.path)
         dirty = bool(status.strip())
-        code, count = run(["git", "rev-list", "--count", f"{main}..{wt.branch}"], cwd=repo)
+        code, count = run(
+            ["git", "rev-list", "--count", f"{main}..{wt.branch}"], cwd=repo
+        )
         ahead = int(count.strip()) if code == 0 and count.strip().isdigit() else 1
         code, _ = run(["git", "merge-base", "--is-ancestor", wt.branch, main], cwd=repo)
         merged = code == 0
@@ -626,20 +659,25 @@ def clean_build_cache(journal: Journal, apply: bool) -> int:
     age = f"{DOCKER_CACHE_AGE_DAYS * 24}h"
     if not apply:
         journal.write(
-            part="docker", target="build-cache", action="would-prune",
+            part="docker",
+            target="build-cache",
+            action="would-prune",
             reclaimable=reclaimable_ceiling("Build Cache"),
             reason=f"records not used for {DOCKER_CACHE_AGE_DAYS} days",
         )
         return 0
 
     code, out = run(
-        ["docker", "buildx", "prune", "--filter", f"until={age}", "--force"], timeout=900
+        ["docker", "buildx", "prune", "--filter", f"until={age}", "--force"],
+        timeout=900,
     )
     if code != 0:
         journal.error(f"build cache prune failed: {out.strip()[:200]}", part="docker")
         return 0
     freed = parse_reclaimed(out)
-    journal.write(part="docker", target="build-cache", action="prune", freed=human(freed))
+    journal.write(
+        part="docker", target="build-cache", action="prune", freed=human(freed)
+    )
     return freed
 
 
@@ -657,7 +695,9 @@ def clean_images(journal: Journal, apply: bool, now: float) -> int:
     normal outcome, not a failure, so it is logged as a skip.
     """
     in_use = images_in_use(journal)
-    code, out = run(["docker", "image", "ls", "--all", "--no-trunc", "--format", "json"])
+    code, out = run(
+        ["docker", "image", "ls", "--all", "--no-trunc", "--format", "json"]
+    )
     if code != 0:
         journal.error(f"cannot list images: {out.strip()[:200]}", part="docker")
         return 0
@@ -672,14 +712,19 @@ def clean_images(journal: Journal, apply: bool, now: float) -> int:
         created = parse_docker_time(str(record.get("CreatedAt", "")))
         if created is None:
             continue
-        if decide_image(age_days=(now - created) / 86400.0, in_use=image_id in in_use).deletes:
+        if decide_image(
+            age_days=(now - created) / 86400.0, in_use=image_id in in_use
+        ).deletes:
             name = f"{record.get('Repository', '<none>')}:{record.get('Tag', '<none>')}"
             candidates.append((image_id, name))
 
     if not apply:
         journal.write(
-            part="docker", target="images", action="would-remove",
-            images=len(candidates), reclaimable=reclaimable_ceiling("Images"),
+            part="docker",
+            target="images",
+            action="would-remove",
+            images=len(candidates),
+            reclaimable=reclaimable_ceiling("Images"),
             reason=f"unused, older than {DOCKER_IMAGE_AGE_DAYS} days",
         )
         return 0
@@ -691,12 +736,20 @@ def clean_images(journal: Journal, apply: bool, now: float) -> int:
             removed += 1
             continue
         journal.write(
-            part="docker", target="images", action="skip", image=name,
-            reason=out.strip().splitlines()[-1][:120] if out.strip() else "removal refused",
+            part="docker",
+            target="images",
+            action="skip",
+            image=name,
+            reason=out.strip().splitlines()[-1][:120]
+            if out.strip()
+            else "removal refused",
         )
     journal.write(
-        part="docker", target="images", action="remove",
-        removed=removed, of=len(candidates),
+        part="docker",
+        target="images",
+        action="remove",
+        removed=removed,
+        of=len(candidates),
     )
     return removed
 
@@ -751,7 +804,9 @@ def images_in_use(journal: Journal) -> frozenset[str]:
 
 # Two shapes in the wild: images give "2026-08-09 11:03:22 +0300 +03", build
 # cache records add fractional seconds — "2026-02-10 15:47:56.578713681 +0000 UTC".
-DOCKER_TIME = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)? ([+-]\d{4})")
+DOCKER_TIME = re.compile(
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)? ([+-]\d{4})"
+)
 
 
 def parse_docker_time(text: str) -> float | None:
@@ -868,9 +923,11 @@ def clean_claude_state(journal: Journal, apply: bool, now: float) -> int:
     size = sum(p.stat().st_size for p in old if p.exists())
     if old:
         journal.write(
-            part="state", target="transcripts",
+            part="state",
+            target="transcripts",
             action="delete" if apply else "would-delete",
-            count=len(old), size=human(size),
+            count=len(old),
+            size=human(size),
             reason=f"older than {max_age_days}d (cleanupPeriodDays)",
         )
         if apply:
@@ -884,22 +941,36 @@ def clean_claude_state(journal: Journal, apply: bool, now: float) -> int:
     if apply:
         trimmed = trim_tail(HISTORY_PATH, HISTORY_MAX_LINES)
         if trimmed:
-            journal.write(part="state", target="history", action="trim",
-                          size=human(trimmed), reason=f"keep last {HISTORY_MAX_LINES} lines")
+            journal.write(
+                part="state",
+                target="history",
+                action="trim",
+                size=human(trimmed),
+                reason=f"keep last {HISTORY_MAX_LINES} lines",
+            )
         freed += trimmed
         if DAEMON_LOG.is_file() and DAEMON_LOG.stat().st_size > DAEMON_LOG_MAX_BYTES:
             trimmed = trim_tail(DAEMON_LOG, 0, keep_lines=DAEMON_LOG_KEEP_LINES)
-            journal.write(part="state", target="daemon-log", action="trim",
-                          size=human(trimmed), reason=f"keep last {DAEMON_LOG_KEEP_LINES} lines")
+            journal.write(
+                part="state",
+                target="daemon-log",
+                action="trim",
+                size=human(trimmed),
+                reason=f"keep last {DAEMON_LOG_KEEP_LINES} lines",
+            )
             freed += trimmed
 
     stale = select_stale_backups(BACKUPS_DIR)
     if stale:
         size = sum(p.stat().st_size for p in stale)
-        journal.write(part="state", target="backups",
-                      action="delete" if apply else "would-delete",
-                      count=len(stale), size=human(size),
-                      reason=f"rotation keeps {BACKUPS_KEEP}")
+        journal.write(
+            part="state",
+            target="backups",
+            action="delete" if apply else "would-delete",
+            count=len(stale),
+            size=human(size),
+            reason=f"rotation keeps {BACKUPS_KEEP}",
+        )
         if apply:
             for p in stale:
                 try:
@@ -909,9 +980,12 @@ def clean_claude_state(journal: Journal, apply: bool, now: float) -> int:
         freed += size
 
     if stale_auth_marker(DAEMON_AUTH_STATUS, now):
-        journal.write(part="state", target="daemon-auth-status",
-                      action="delete" if apply else "would-delete",
-                      reason=f"auth_required older than {DAEMON_AUTH_STALE_DAYS}d")
+        journal.write(
+            part="state",
+            target="daemon-auth-status",
+            action="delete" if apply else "would-delete",
+            reason=f"auth_required older than {DAEMON_AUTH_STALE_DAYS}d",
+        )
         if apply:
             try:
                 DAEMON_AUTH_STATUS.unlink()
@@ -927,9 +1001,13 @@ def clean_claude_state(journal: Journal, apply: bool, now: float) -> int:
         if state is not None:
             dead = dead_project_keys(state)
             if dead:
-                journal.write(part="state", target="projects-map",
-                              action="prune" if apply else "would-prune",
-                              count=len(dead), reason="directory no longer exists")
+                journal.write(
+                    part="state",
+                    target="projects-map",
+                    action="prune" if apply else "would-prune",
+                    count=len(dead),
+                    reason="directory no longer exists",
+                )
                 if apply:
                     for k in dead:
                         state["projects"].pop(k, None)
@@ -945,19 +1023,28 @@ def clean_claude_state(journal: Journal, apply: bool, now: float) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--apply", action="store_true",
+        "--apply",
+        action="store_true",
         help="actually delete; without this nothing is removed",
     )
     parser.add_argument(
-        "--dry-run", action="store_true",
+        "--dry-run",
+        action="store_true",
         help="report only (the default; accepted for explicitness)",
     )
-    parser.add_argument("--skip-docker", action="store_true", help="clean claude artifacts only")
     parser.add_argument(
-        "--worktree-root", action="append", type=Path, default=None,
+        "--skip-docker", action="store_true", help="clean claude artifacts only"
+    )
+    parser.add_argument(
+        "--worktree-root",
+        action="append",
+        type=Path,
+        default=None,
         help="directory to search for git repositories (repeatable)",
     )
-    parser.add_argument("--quiet", action="store_true", help="write to the journal only")
+    parser.add_argument(
+        "--quiet", action="store_true", help="write to the journal only"
+    )
     return parser
 
 
@@ -983,8 +1070,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     gained = shutil.disk_usage(Path.home()).free - free_before
     journal.write(
-        run="finish", exit=1 if journal.errors else 0, errors=journal.errors,
-        jobs_freed=human(freed_claude), worktrees_removed=removed,
+        run="finish",
+        exit=1 if journal.errors else 0,
+        errors=journal.errors,
+        jobs_freed=human(freed_claude),
+        worktrees_removed=removed,
         state_freed=human(state_freed),
         disk_gained=human(gained) if gained > 0 else "0B",
     )

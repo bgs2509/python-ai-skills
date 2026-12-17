@@ -1,17 +1,19 @@
 ---
 name: testing
 description: >
-  Python testing (pytest, 3 test levels, coverage ≥90%, AAA pattern,
-  fixtures, mocks, Testcontainers).
-  TRIGGER when: writing tests, setting up pytest/fixtures/mocks, raising coverage to ≥90%,
-  AAA structure, Testcontainers integration tests.
-  SKIP when: linter/CI config (use linters), code-quality review (use code-quality),
-  logging design (use logging).
+  Select, write, or assess tests and trace evidence to acceptance criteria for a change. Use
+  for regressions, fixtures, mocks, integration checks or interpreting coverage and
+  unsupported checks. Use linters for wiring tooling into CI and code-quality for reviewing
+  the change as a whole.
 ---
 
 # Testing
 
-> Code principles, Testability and DIP included: `~/.claude/skills/code-quality/principles.md` (KISS and YAGNI first — test code included).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Use the [Inline procedure: acceptance evidence and verified execution](verification.md) to select checks and report observed results.
+
+> Code principles, Testability and DIP included: `../code-quality/principles.md` (KISS and YAGNI first — test code included).
 
 ## Three Levels
 
@@ -21,9 +23,9 @@ description: >
 | Integration | Interactions | `tests/integration/` | Testcontainers |
 | E2E | Full scenarios | `tests/e2e/` | Real infrastructure |
 
-## Coverage: ≥90%
+## Coverage
 
-`pytest --cov=src --cov-fail-under=90`
+Report passed, failed and skipped test counts. Use the project-defined coverage scope and threshold. Identify the measured statements or branches and any unmeasured scope. Record which behavior each selected check verifies, including cases a coverage percentage alone cannot establish.
 
 ## Pattern: Arrange-Act-Assert
 

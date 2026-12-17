@@ -1,15 +1,15 @@
 ---
 name: adr
 description: >
-  Create an Architecture Decision Record (ADR). Template with context, alternatives,
-  decision, and consequences. Invoke when making an architectural decision.
-  TRIGGER when: choosing between technologies/libraries, choosing an architectural pattern,
-  deviating from an established standard, decision is hard to reverse, user is comparing options.
-  SKIP when: documenting a whole feature's docs pipeline (use docworkflow),
-  writing a completion report (use report), trivial reversible choices with no trade-off.
+  Record an important engineering decision and its known alternatives and
+  consequences, after its context and approval status are established. Use for
+  a durable ADR or an explicit ADR request. Use a decision analysis skill when
+  the choice is still open, and report when summarizing finished work.
 ---
 
 # Creating an ADR
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Capture important architectural decisions: WHAT was decided, WHAT alternatives existed, WHY it was chosen.
 
@@ -23,7 +23,7 @@ description: >
 
 ## Actions
 
-Use [Codex Qwen background delegation](../../../claude-home/codex-qwen.md#background-delegation) to format the approved decision and the trade-offs already established by the calling agent. Resolve the installed skill's symlink before following the link. The calling agent owns evaluating alternatives, making the decision, and verifying the record.
+Format the decision from the context and evidence supplied by the caller. The caller confirms the status and verifies the record. Use the repository's [documentation language rules](../../../AGENTS.md#language-standards). A customer-facing artifact follows its requested audience and language.
 
 1. Determine the next ADR number in `docs/adr/`
 2. Ask the user about the decision context (if not obvious)
@@ -71,6 +71,5 @@ Option {N} was chosen because {rationale}.
 | Storage | `docs/adr/` |
 | Immutability | An accepted ADR is not modified — create a new one with Superseded status |
 | Brevity | Context and decision — 3-5 sentences |
-| Language | Russian |
 
 Full version: see [reference.md](reference.md)

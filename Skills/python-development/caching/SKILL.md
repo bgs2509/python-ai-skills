@@ -1,15 +1,14 @@
 ---
 name: caching
 description: >
-  Python caching (Redis, Cache-Aside, Write-Through, TTL, invalidation,
-  graceful degradation).
-  TRIGGER when: adding a cache layer, working with Redis, designing TTL/invalidation,
-  cache-aside/write-through patterns, graceful degradation on cache miss or outage.
-  SKIP when: source-of-truth persistent storage (use database), client-side HTTP response caching
-  (use http), trivial in-process memoization without Redis.
+  Design or diagnose a real cache boundary, including freshness, TTL, invalidation, stampede
+  prevention, or fallback. Use database for durable source data and http for transport
+  configuration.
 ---
 
 # Caching
+
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
 > Redis as the primary store. Graceful degradation — the application works without cache.
 

@@ -1,0 +1,33 @@
+{
+  "role": "utility",
+  "operation": "presentation",
+  "inputs": {
+    "decision": [
+      "record",
+      "Approved engineering decision, alternatives, consequences and governing language."
+    ]
+  },
+  "evidence": {
+    "decision_record": [
+      "path",
+      "Decision record linked to the supported task and evidence."
+    ]
+  },
+  "effects": {
+    "write": "Create the authorized project decision record."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return the uncovered decision or approval instead of recording assumed acceptance.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../AGENTS.md"
+    },
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

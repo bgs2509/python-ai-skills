@@ -8,15 +8,16 @@ Checks (best-effort; missing artefacts are skipped not failed):
 3. requirements.xml older than discovery.md frontmatter mtime (regen needed).
 4. technology.xml older than design.md frontmatter mtime.
 """
+
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
 
 from _self_check_emit import emit_finding, open_sidecar
+from source_dirs import spec_xml_pairs
 
 ROOT = Path.cwd()
 ISSUES: list[str] = []
@@ -31,14 +32,14 @@ def _mtime(p: Path) -> float:
 
 def check_xml_vs_code(dirs: list[str]) -> None:
     kg = ROOT / "docs" / "knowledge-graph.xml"
-    if not kg.exists():
+    if not kg.is_file():
+        return
+    if not dirs:
+        print("INFO: no source dirs given — knowledge-graph vs code check skipped")
         return
     text = kg.read_text(encoding="utf-8", errors="ignore")
     # FILE attribute references in graph
     referenced = set(re.findall(r'(?:FILE|path)="([^"]+\.py)"', text))
-    if not dirs:
-        print("INFO: no source dirs given — knowledge-graph vs code check skipped")
-        return
     actual = set()
     for p in (q for d in dirs for q in (ROOT / d).rglob("*.py")):
         rel = p.relative_to(ROOT).as_posix()
@@ -52,29 +53,20 @@ def check_xml_vs_code(dirs: list[str]) -> None:
     # Don't fail on missing_in_graph; just warn (info-level)
     if missing_in_graph:
         sample = ", ".join(missing_in_graph[:5])
-        more = f" (+{len(missing_in_graph) - 5} more)" if len(missing_in_graph) > 5 else ""
-        print(f"INFO: {len(missing_in_graph)} source *.py not in knowledge-graph.xml: {sample}{more}")
-
-
-def check_xml_freshness() -> None:
-    pairs = [
-        ("docs/superpowers/specs", "discovery", "docs/requirements.xml"),
-        ("docs/superpowers/specs", "design", "docs/technology.xml"),
-    ]
-    for spec_dir, kind, xml_path in pairs:
-        sd = ROOT / spec_dir
-        xml = ROOT / xml_path
-        if not sd.exists() or not xml.exists():
-            continue
-        latest = max(
-            (_mtime(p) for p in sd.glob(f"*-{kind}.md")),
-            default=0.0,
+        more = (
+            f" (+{len(missing_in_graph) - 5} more)" if len(missing_in_graph) > 5 else ""
         )
-        if latest == 0.0:
-            continue
+        print(
+            f"INFO: {len(missing_in_graph)} source *.py not in knowledge-graph.xml: {sample}{more}"
+        )
+
+
+def check_xml_freshness(pairs: list[tuple[str, Path, list[Path]]]) -> None:
+    for kind, xml, specs in pairs:
+        latest = max(_mtime(path) for path in specs)
         if latest > _mtime(xml) + 1:
             ISSUES.append(
-                f"{xml_path} stale: latest *-{kind}.md newer by "
+                f"{xml.relative_to(ROOT)} stale: latest *-{kind}.md newer by "
                 f"{int(latest - _mtime(xml))}s — run pre-commit / md_to_xml.py"
             )
 
@@ -90,21 +82,25 @@ def _extract_file(issue: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json-out", type=Path, default=None)
-    parser.add_argument("dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)")
+    parser.add_argument(
+        "dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)"
+    )
     args = parser.parse_args()
     if not (ROOT / "docs").exists():
         print("docs/ absent — skipping SSoT drift checks")
         return 0
+    pairs = list(spec_xml_pairs(ROOT))
+    if not (pairs or (args.dirs and (ROOT / "docs/knowledge-graph.xml").is_file())):
+        print("No graph/source or spec/XML pair — skipping SSoT drift checks")
+        return 0
     check_xml_vs_code(args.dirs)
-    check_xml_freshness()
+    check_xml_freshness(pairs)
     if ISSUES:
         with open_sidecar(args.json_out) as sidecar:
             for i in ISSUES:
                 print(f"DRIFT: {i}")
                 file = _extract_file(i)
-                emit_finding(
-                    sidecar, "10-ssot-drift", file, 0, "middle", "drift", i
-                )
+                emit_finding(sidecar, "10-ssot-drift", file, 0, "middle", "drift", i)
         return 1
     print("OK: no SSoT drift detected.")
     return 0

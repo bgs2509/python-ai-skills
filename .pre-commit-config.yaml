@@ -5,8 +5,8 @@
 #
 # All hooks are `local` + `language: system`: no network fetch, no pinned
 # mirror to drift, they run the binaries already installed on the machine.
-# Slow checks (full pytest, integration) stay out per CLAUDE.md -> "Pre-commit
-# Policy"; the hook suite below is scoped to commits that touch the hooks.
+# Full pytest and integration checks belong in the repository test targets.
+# File filters select the regression checks for the inputs to each hook.
 repos:
   - repo: local
     hooks:
@@ -17,34 +17,65 @@ repos:
         pass_filenames: false
         always_run: true
 
-      - id: settings-template-json
-        name: settings.json.template renders as valid JSON
-        entry: python3 -m json.tool
-        args: ["--", "claude-home/settings.json.template"]
-        language: system
-        files: ^claude-home/settings\.json\.template$
-        pass_filenames: false
-
-      # The render puts CLAUDE_HOME into shell-run hook commands; a path with a
-      # space once split and the hook did not start (bd python-ai-skills-4nb).
-      - id: settings-render-tests
-        name: pytest (settings.json render via the installer)
+      - id: portable-installer-tests
+        name: pytest (portable Codex and Pi skill installation)
         # Tests create their own Git repositories. Keep the commit's Git
         # environment for the staged scanner and glossary check only.
         entry: &pytest-entry >-
           bash -c 'git_env=$(git rev-parse --local-env-vars) &&
           unset $git_env && exec python3 -m pytest "$@"' --
-        args: [scripts/test_install_claude_symlinks.py, -q]
+        args: [scripts/test_install_skills.py, -q]
         language: system
-        files: ^(claude-home/settings\.json\.template|scripts/install-claude-symlinks\.sh|scripts/test_install_claude_symlinks\.py)$
+        files: >-
+          (?x)^(Makefile|\.pre-commit-config\.yaml|shared/AGENTS\.md|
+          scripts/(install_skills|skill_inventory|test_(install_skills|skill_inventory))\.py|
+          Skills/[^/]+/[^/]+/SKILL\.md)$
         pass_filenames: false
 
       - id: hook-regression-tests
         name: pytest (hooks regression suite)
         entry: *pytest-entry
-        args: [claude-home/hooks/, -q]
+        args: [shared/test_git_commands.py, shared/test_project_hooks.py, -q]
         language: system
-        files: ^claude-home/hooks/
+        files: ^(claude-home/git-template/pre-commit|\.beads/hooks/pre-commit|shared/(git_guard|test_git_commands|test_project_hooks|glossary_check|test_glossary_check)\.py|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: codex-startup-tests
+        name: pytest (Codex startup and compaction)
+        entry: *pytest-entry
+        args: [scripts/test_codex_startup.py, -q]
+        language: system
+        files: >-
+          (?x)^(\.codex/(config\.toml|hooks\.json)|\.beads/(config\.yaml|metadata\.json)|
+          shared/(beads_startup|git_guard)\.py|scripts/test_(codex_startup|skill_inventory)\.py|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: shared-git-guard-tests
+        name: pytest (shared Git guard)
+        entry: *pytest-entry
+        args: [shared/test_git_guard.py, -q]
+        language: system
+        files: ^(shared/(git_guard|test_git_guard)\.py|shared/AGENTS\.md|\.codex/(config\.toml|hooks\.json)|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: shared-instructions-tests
+        name: pytest (shared instruction policy and links)
+        entry: *pytest-entry
+        args: [shared/test_instructions.py, -q]
+        language: system
+        files: >-
+          (?x)^(AGENTS\.md|shared/(AGENTS\.md|instructions-reference\.md|test_instructions\.py)|
+          shared/(codex-qwen|worktree-lifecycle)\.md|\.pre-commit-config\.yaml|
+          Skills/(development-workflows/(adr|do-feature|do-autopilot|do-multiagent)/SKILL\.md|
+          git-and-sync/git-commit/SKILL\.md|business/customer-tz/SKILL\.md|python-development/(code-quality/principles\.md|testing/(SKILL|verification)\.md)))$
+        pass_filenames: false
+
+      - id: portable-project-tests
+        name: pytest (portable project bootstrap and glossary)
+        entry: *pytest-entry
+        args: [shared/test_glossary_check.py, Skills/python-development/python-init/test_bootstrap.py, -q]
+        language: system
+        files: ^(shared/(glossary|test_glossary)|Skills/python-development/python-init/)
         pass_filenames: false
 
       # Skills/python-development/code-quality/principles.md is the only place a code principle is
@@ -53,25 +84,89 @@ repos:
       - id: principles-ssot
         name: pytest (code principles single source of truth)
         entry: *pytest-entry
-        args: [claude-home/hooks/test_principles_ssot.py, -q]
+        args: [shared/test_principles_ssot.py, -q]
         language: system
-        files: (\.md$|^claude-home/hooks/principles-inject\.sh$)
+        files: (\.md(\.template)?$|^shared/test_principles_ssot\.py$)
         pass_filenames: false
 
-      # model-run.sh / model-stats.py drive real delegation and the journal;
-      # they were shipped with tests that no gate collected until 2026-09-22.
       - id: scripts-regression-tests
-        name: pytest (claude-home/scripts suite)
+        name: pytest (shared/scripts suite)
         entry: *pytest-entry
-        args: [claude-home/scripts/, -q]
+        args: [shared/scripts/, -q]
         language: system
-        files: ^claude-home/scripts/
+        files: ^(shared/(scripts/|model-registry\.json$|codex-qwen\.md$)|scripts/operation_(io|receipts|usage)\.py$)
         pass_filenames: false
 
-      # Use the glossary checker from the checkout, including when Claude is absent.
+      - id: routing-registry
+        name: routing preview registry and references
+        entry: python3 -B scripts/resolve_route.py validate
+        language: system
+        files: ^(shared/model-registry\.json|scripts/resolve_route\.py|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      - id: git-scope-tests
+        name: pytest (Git state, staging and Beads scope)
+        entry: *pytest-entry
+        args: [shared/scripts/test_git_finish_state.py, shared/scripts/test_git_worktree_state.py, -q]
+        language: system
+        files: ^(Skills/git-and-sync/((beads-sync|git-commit)/lib/|git-finish/)|shared/git_guard\.py$)
+        pass_filenames: false
+
+      - id: project-sync-tests
+        name: pytest (project-sync with its own test configuration)
+        entry: >-
+          bash -c 'git_env=$(git rev-parse --local-env-vars) &&
+          unset $git_env && cd Skills/git-and-sync/project-sync && exec python3 -m pytest'
+        language: system
+        files: ^Skills/git-and-sync/(project-sync|projects-sync)/
+        pass_filenames: false
+
+      - id: routing-execution
+        name: pytest (offline routing and operation receipts)
+        entry: *pytest-entry
+        args: [scripts/test_codex_observation.py, scripts/test_routing_acceptance.py, scripts/test_run_operation.py, scripts/test_vacancy_workflow.py, -q]
+        language: system
+        files: >-
+          (?x)^(shared/(model-registry\.json$|codex-qwen\.md$)|
+          scripts/((?:test_)?codex_observation|resolve_route|run_operation|select_ready_work|operation_(io|receipts|usage)|
+          vacancy_workflow|skill_contracts|skill_inventory|test_(routing_acceptance|run_operation|vacancy_workflow|skill_inventory))\.py$|
+          Skills/development-workflows/(do-feature|do-autopilot|do-multiagent|procedures)/|
+          Skills/git-and-sync/(beads-sync|git-branch|git-commit|git-finish)/|
+          Skills/python-development/testing/verification\.md$|Skills/business/v-[^/]+/|\.pre-commit-config\.yaml$)
+        pass_filenames: false
+
+      - id: workflow-review-contract
+        name: pytest (workflow reviewer prompt and receipt contract)
+        entry: *pytest-entry
+        args: [scripts/test_skill_contracts.py::test_do_feature_reviewer_prompt_matches_text_receipt_consumer, -q]
+        language: system
+        files: >-
+          (?x)^(Skills/development-workflows/do-feature/reviewer-prompt\.md|
+          scripts/(operation_(io|receipts)|resolve_route|skill_contracts|skill_inventory|test_skill_(contracts|inventory))\.py|
+          \.pre-commit-config\.yaml)$
+        pass_filenames: false
+
+      # Its fixtures invoke the routing-registry and workflow-review-contract hooks only.
+      - id: commit-gate-tests
+        name: pytest (staged hook selection and rejection)
+        entry: *pytest-entry
+        args: [scripts/test_commit_gates.py, -q]
+        language: system
+        files: ^(\.pre-commit-config\.yaml|scripts/test_(commit_gates|skill_inventory)\.py)$
+        pass_filenames: false
+
+      # Include contract-only edits and deletions of linked resources.
+      - id: skill-contracts
+        name: skill procedure contracts and dependencies
+        entry: python3 scripts/skill_inventory.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Use the portable glossary checker from the checkout.
       - id: glossary-check
         name: glossary (forbidden synonyms in changed lines)
-        entry: python3 claude-home/hooks/glossary.py --staged
+        entry: python3 shared/glossary_check.py --staged
         language: system
         pass_filenames: false
         always_run: true

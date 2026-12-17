@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Per-fingerprint round budget. Counts how many prior rounds touched a fingerprint."""
+
 import json
 import sys
 from pathlib import Path

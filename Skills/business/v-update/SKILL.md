@@ -1,12 +1,14 @@
 ---
 name: v-update
 description: >-
-  Use when scoped to ML_CAREER_2026 and the user brings new evidence about an existing vacancy: a recruiter message, a rescheduled call, a corrected description, or a status change. New roles are never handled here; route them to v-intake. Skips legends, résumé and LinkedIn profiles.
+  Use when scoped to ML_CAREER_2026 and the user brings new evidence about an existing vacancy, including a recruiter message, a rescheduled call, a corrected description, or evidence of changed status. An explicit standalone request to record only a dated change of status uses v-set-status. New roles are never handled here; route them to v-intake. Skips legends, résumé and LinkedIn profiles.
 ---
 
 # v-update
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 ## Scope
 Session is in ML_CAREER_2026 and the input is new evidence about an **existing** vacancy. A new role is never processed here: route it to `v-intake`.
@@ -16,6 +18,8 @@ Session is in ML_CAREER_2026 and the input is new evidence about an **existing**
 2. Identify the role beyond company + title: use the requisition identity and role details defined in `AGENTS.md` (team, level, recruiter thread).
 3. When evidence introduces or changes a recruiter, employer or company represented by the recruiter, apply [Cross-profile overlap alert](../v-intake/SKILL.md#cross-profile-overlap-alert) before writing. Retain the alert in the caller handoff.
 4. Ambiguous match → stop before any write and ask.
+
+Before applying confirmed changes, use the [vacancy action check](../../../shared/codex-qwen.md#confirm-a-vacancy-action) for the resolved placement and any displayed overlap.
 
 ## Source precedence
 - Never invent precedence. Defer to `AGENTS.md` → «Приоритет источников при расхождении сведений о вакансии».
@@ -29,7 +33,7 @@ When a call moves, both the old and the new date/time are **scheduled times**. N
 ## Evidence handling
 1. Save the exact incoming material unchanged into `raw/` once confirmed.
 2. Link facts and the next action chronologically in the vacancy master.
-3. Missing or incomplete description → use `v-fetch-description`; repeat the open-JD alert until the full original text is retrieved.
+3. Missing or incomplete description → apply the [Inline procedure: retrieve the exact description](../v-fetch-description/SKILL.md) within the inherited scope; repeat the open-JD alert until the full original text is retrieved.
 4. Repeated evidence is idempotent: the same input twice must not create duplicate records.
 5. Ambiguous placement (which file or section a fact belongs to) → stop before any write.
 

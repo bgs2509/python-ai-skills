@@ -1,0 +1,30 @@
+{
+  "role": "worker",
+  "operation": "presentation",
+  "inputs": {
+    "subject": [
+      "record",
+      "Object to explain, audience, language, detail and permitted evidence sources."
+    ]
+  },
+  "evidence": {
+    "explanation": [
+      "record",
+      "Audience-appropriate explanation with terminology, evidence and uncertainty."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized local material.",
+    "network-read": "Consult public sources when the requested search mode permits it."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "State what cannot be grounded and ask only when the subject cannot be identified.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

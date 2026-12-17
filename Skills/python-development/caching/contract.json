@@ -1,0 +1,29 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "cache_boundary": [
+      "record",
+      "Data ownership, freshness goal, load and failure constraints."
+    ]
+  },
+  "evidence": {
+    "cache_design": [
+      "record",
+      "Keys, expiration, invalidation and fallback guidance with testable cases."
+    ]
+  },
+  "effects": {
+    "read": "Inspect existing data paths and cache behavior."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Hold choices that depend on an undefined freshness or fallback contract.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

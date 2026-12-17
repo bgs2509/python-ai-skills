@@ -1,15 +1,18 @@
 # python-ai-skills
 
-A collection of 71 skills (Python development and documentation, GRACE, `best-*`, `do-*`, Git and sync, audit and progress, business), 6 specialized agents, and a 9-phase development pipeline for Python 3.11+ projects in Claude Code. Enforces code quality, security, testing, and documentation standards throughout the entire development lifecycle.
+Reusable development and review procedures for Codex, with optional Pi installation.
+Start with the [repository instructions](AGENTS.md). Follow the
+[shared policy](shared/AGENTS.md) for workflow selection and approval.
+The [procedure contracts](docs/skill-contracts.md) describe skill ownership and dependencies.
 
 The completed Orca/Pi experiment used a separate desktop profile. Its [project materials](docs/reports/orca-pi/) include the [manual visible-window demo](docs/reports/orca-pi/orca-pi-visible-demo.md) and the [host transport runbook](docs/reports/orca-pi/orca-pi-host-transport.md).
 
 ## Features
 
-- **15 Python development and documentation skills** covering the development lifecycle:
+- **14 Python development and documentation skills** covering the development lifecycle:
   - Code quality (`code-quality`) — 17 principles: DRY, KISS, YAGNI, SOLID, SRP, LoD, Fail Fast
   - Security (`security`) — OWASP Top 10 checklist, input validation, secrets management
-  - Testing (`testing`) — 3-level test strategy, pytest, AAA pattern, coverage target >= 90%
+  - Testing (`testing`) — test selection, pytest, acceptance evidence and project coverage policy
   - Error handling (`error-handling`) — AppException hierarchy, HTTP mapping, retry strategies
   - Database (`database`) — Repository pattern, Alembic migrations, transactions, N+1 prevention
   - HTTP clients (`http`) — httpx AsyncClient, timeout, retry, Circuit Breaker
@@ -18,35 +21,16 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
   - Architecture (`architecture`) — DDD, Hexagonal, monolith vs microservices
   - Logging (`logging`) — structlog, JSON, Correlation ID, 11 Log-Driven Design principles
   - Linters (`linters`) — Ruff, Mypy, Bandit, pre-commit hooks, CI pipeline
-  - Documentation workflow (`docworkflow`) — TASK -> REQ -> PLAN -> ADR -> CHANGELOG -> REPORT -> COMMIT
   - ADR generator (`adr`) — Architecture Decision Records with context, alternatives, consequences
   - Completion report (`report`) — post-implementation summary with review and test results
   - Project init (`python-init`) — interactive new project scaffolding
 
-- **6 specialized agents** (via Claude Code Agent Teams):
-  - `py-quality` — code quality review against 17 principles
-  - `py-security` — security audit using OWASP Top 10
-  - `py-test-writer` — automated test generation (pytest, AAA, fixtures)
-  - `py-doc-manager` — documentation pipeline (backlog, plans, ADRs, changelogs, reports)
-  - `py-supervisor` — post-hoc audit of pipeline compliance
-  - `do-feature-clean` — full do-feature lifecycle for one bd issue in a fresh context
-
-- **9-phase development pipeline** (`/pipeline`):
-  1. INTAKE — task analysis, skill routing
-  2. REQUIREMENTS — FR/NFR formulation and approval
-  3. EXPLORATION — codebase analysis
-  4. PLANNING — implementation design with mandatory review
-  5. IMPLEMENTATION — code writing with skill guidance
-  6. QUALITY GATE — parallel review by 3 agents (quality + security + tests)
-  7. FIX — resolve blockers and warnings
-  8. DOCUMENTATION — changelog, completion report
-  9. COMMIT + AUDIT — commit with checklist, post-hoc supervisor audit
-
-- **Routing Table** — automatic skill selection based on task context (DB work, HTTP integrations, CI/CD, Docker, etc.)
+- **Development workflows** for one change, a sequence of changes or independent parallel work
+- **Git and synchronization** with separate authority for local changes and external effects
+- **Audit and reporting** with revision-specific evidence, progress and optional monitoring
 
 ## Technologies Used
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) — CLI, Agent Teams, Skills system, Plugin architecture
 - **Python 3.11+** — target runtime for all skills
 - **Ruff** — fast Python linter and formatter (referenced in `linters`)
 - **Mypy** — static type checking (referenced in `linters`)
@@ -61,154 +45,140 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 ## Installation
 
-### Prerequisites
+Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that
+supports no-replace renames. Run the installer as the account that owns the
+client profile. Launch Codex separately after installation to load the skills.
 
-- Claude Code CLI installed (`claude --version`)
-- Git installed (`git --version`)
-- **A non-root user.** The rendered `settings.json` sets
-  `permissions.defaultMode: bypassPermissions`, and Claude Code refuses to start
-  in that mode as `root` ("--dangerously-skip-permissions cannot be used with
-  root/sudo privileges"). On a fresh VPS create a regular user first and install
-  everything under it.
-- Tools the hooks, the sandbox and the skills call, on `PATH` for that user:
-  `make`, `python3`, `jq`, `bubblewrap` + `socat` (Linux sandbox), `gitleaks`,
-  `rtk` (`rtk-ai/rtk`), `bd` (`@beads/bd`), `dolt`, `node`/`npx` (MCP servers),
-  `uv` + `pre-commit`, `bun` + `grace` (`@osovv/grace-cli`).
-- An SSH key the user can reach GitHub with — `bd` syncs issues through
-  `git+ssh` remotes, and a clone without it shows empty issue databases.
+Install from a trusted, clean checkout of the approved commit outside the
+selected profiles. Verify the installer itself before running it. Run the
+[contract checks](#repository-checks-and-historical-compatibility) before the
+preview. Keep generated files, including Python bytecode, outside the
+release inputs. Use a separate checkout for development and tests. If the
+installer reports a changed source or an unexpected file, preserve that
+checkout and verify a fresh copy of the approved commit before trying again.
 
-### Steps
+The checks cover the source at installation time. Keep that checkout unchanged
+while links point there. Preserve the previous checkout and its commit until
+reversal has been verified and observation is complete.
+Profile hooks, trust settings and unrelated profile state are separate from
+link installation. See the
+[Codex startup and recovery procedure](docs/reports/20261216-codex-startup-report.md)
+before changing those settings.
 
-1. **Clone the repository**
+### Install into Codex
 
-   ```bash
-   git clone <repository-url> python-ai-skills
-   cd python-ai-skills
-   ```
+From the checkout, preview the selected destinations and then apply the changes.
 
-2. **Install symlinks into `~/.claude`**
+```bash
+python3 scripts/install_skills.py preview
+make install-symlinks
+```
 
-   ```bash
-   make install-symlinks
-   ```
+The default profile is `$CODEX_HOME`, with `~/.codex` as the fallback. Supply
+`--codex-home` to the Python installer for a different absolute profile path.
+The installer links the profile's `AGENTS.md` to [the shared source](shared/AGENTS.md)
+and the tracked skills under `skills/<name>/` directly to this checkout. Parent directories must be physical directories.
+The skills directory must be on the same mount as the profile. A conflicting
+entry blocks the installation and the installer reports its exact path.
 
-   This links every skill, agent, command, and the global instruction files
-   (`CLAUDE.md`, `CLAUDE-APPENDIX.md`, `output-styles/`) into `~/.claude`, links
-   the same skills into `~/.codex/skills` for Codex and `~/.pi/agent/skills`
-   for Pi. Source skills live in `Skills/<topic>/<name>/`, but installed paths
-   stay flat (`skills/<name>/`). It also renders `settings.json` from
-   `claude-home/settings.json.template` and installs the `pre-commit` bootstrap
-   hook (into `~/.git-template` for new repos and into this checkout).
+To include Pi, supply an absolute Pi profile path explicitly and use the same
+profile selection for preview, apply and rollback.
 
-   When Git selects `.beads/hooks`, the Beads pre-commit hook delegates to
-   the checkout's `pre-commit` configuration. Install both `pre-commit` and
-   `gitleaks` locally. Git refuses the commit if either is unavailable or
-   the staged secret scan fails.
+```bash
+python3 scripts/install_skills.py preview --pi-home /absolute/path/to/pi-profile
+python3 scripts/install_skills.py apply --pi-home /absolute/path/to/pi-profile
+```
 
-   For Pi, this links the skills and the shared `AGENTS.md` in an existing
-   profile. `PI_CODING_AGENT_DIR` takes precedence over the installer fallback
-   `PI_HOME` and the default `~/.pi/agent`. If the selected profile has its own
-   instruction file, the installer prints its path and skips that profile.
-   Claude Code and Codex installation continues. Use a separate directory for
-   each client. The installer refuses a Pi profile that resolves to the same
-   directory as Claude Code or Codex. See the [prototype report](docs/reports/orca-pi/pi-sandbox-acceptance.md)
-   for the historical isolation experiment.
+### Upgrade or recover an installation
 
-   Re-running updates symlinks owned by this checkout. On upgrade from the
-   underscore-prefixed names, the installer removes old links only if they
-   point back to this checkout. An unmanaged entry with a conflicting new name
-   is reported before any skill links change. See the
-   [layout and migration decision](docs/adr/ADR-004-thematic-skill-layout.md)
-   for category boundaries and rollback.
+For the first upgrade from the historical bootstrap, supply the absolute path
+that appears in the old links and the full commit ID of the installed release.
+The commit must be available locally. An existing previous root must be a Git
+checkout with that release in its history. A missing previous root can be used
+to retire a dangling link when its exact recorded target matches the verified
+release mapping.
 
-   The render refuses to overwrite a hand-edited `settings.json`. Keys Claude
-   writes itself (`model`, `enabledPlugins`) and known Orca-managed hook groups
-   are carried over, not treated as hand edits. Change Claude-owned values
-   through `/model` and `claude plugin enable`, not by editing files.
+```bash
+python3 scripts/install_skills.py preview \
+  --previous-root /absolute/path/to/previous-checkout \
+  --previous-revision FULL_PREVIOUS_COMMIT_ID
+python3 scripts/install_skills.py apply \
+  --previous-root /absolute/path/to/previous-checkout \
+  --previous-revision FULL_PREVIOUS_COMMIT_ID
+```
 
-   On a machine where Claude Code already wrote its own `settings.json` (no
-   previous render to compare against), the drift guard stops the first run.
-   Back the file up and use `make install-symlinks-force` once.
+Subsequent upgrades use the private installation receipt for each profile.
+Historical arguments cannot override a conflict with that receipt. Preserve
+the conflicting entry and resolve its ownership before proceeding. Applying
+the same release again with the same selection leaves the profile unchanged.
+For an interrupted apply or rollback, run `recover` with the same profile
+selection. Repeat it if recovery is interrupted. When the latest installation
+is complete or the interruption happened before the pending journal was
+registered, recovery reports zero paths and keeps the previous installation.
 
-3. **Set up what the installer does not carry** — all machine-local:
+```bash
+python3 scripts/install_skills.py recover
+```
 
-   - Plugins: `claude plugin marketplace add anthropics/claude-plugins-official`,
-     then `claude plugin install superpowers@claude-plugins-official --scope user`.
-   - MCP servers: `claude mcp add -s user ...` for each server listed by
-     `claude mcp list` on an existing machine.
-   - Project memory: copy `~/.claude/projects/<key>/memory/` per project; the
-     key is the project's absolute path with every non-alphanumeric character
-     replaced by `-`, so it changes when the path does.
-   - Issue databases: `bd bootstrap` in every clone that has `.beads/`. Run
-     `bd dolt push` on the source machine first. If bootstrap reports pending
-     schema migrations on a remote-backed database, migrate on exactly one
-     machine (`BD_ALLOW_REMOTE_MIGRATE=1 bd migrate`, then `bd dolt push`) and
-     bootstrap everywhere else.
-   - Secrets (`~/.config/zai/glm.env`, `~/.codex/auth.json`, ...): only where
-     that pool is used; never through git.
+Use `rollback` to intentionally undo the latest completed apply. Use the same
+profile selection as for that apply.
 
-4. **Restart Claude Code**
+```bash
+python3 scripts/install_skills.py rollback
+```
 
-   ```bash
-   exit
-   claude
-   ```
+Recovery and rollback restore the recorded links. If a destination or its
+recorded link metadata has changed, the installer preserves the current entry
+and reports the pending recovery path. Keep the `.skills-install` directories
+for recovery. They contain private receipts and staged links. Created profile
+directories remain available after rollback.
+
+### Repository checks and historical compatibility
+
+Repository contributors need `pre-commit` and `gitleaks` for the configured
+Git hooks and PyYAML for native frontmatter validation. Run `make check-skills` to validate the [procedure contracts](docs/skill-contracts.md).
+For the full audit, install `types-PyYAML==6.0.12.20260518` in the same environment as mypy.
+The stubs are only needed for static checks.
+
+The [retirement and recovery record](docs/reports/20261216-codex-retirement-report.md)
+lists the reviewed distribution changes and historical consumers. Check discovery
+in a fresh home and profile. Codex may discover external skills outside its own
+profile. Isolate competing instructions before allowing writes.
+
+### Portable project generation
+
+The installed [Python initialization skill](Skills/python-development/python-init/SKILL.md)
+creates project instructions, a glossary, and a local hook configuration using
+the physical release source. Activate the generated checks using the
+[local and CI procedure](Skills/python-development/linters/reference/linters.md#project-glossary-and-local-checks).
+
+Git copies the template hook during repository initialization. Existing copies
+need a separate inventory before migration. Inspect the repository's effective
+hook path and its contents before changing any copy. The skills installer
+leaves Git hooks in place.
+
+### Generated XML summaries
+
+The tracked requirements and technology XML files are historical summaries. Use
+the specifications under `docs/superpowers/specs/`. The
+[full audit](Skills/audit-and-progress/full-audit/references/checks.md) checks
+freshness for maintained source and output pairs in applicable projects.
 
 ## Usage
 
-### Full pipeline
+Use a skill whose description matches the request. For example, use the
+[testing skill](Skills/python-development/testing/SKILL.md) to choose acceptance
+checks or [do-feature](Skills/development-workflows/do-feature/SKILL.md) for
+one shipped change. Use [do-autopilot](Skills/development-workflows/do-autopilot/SKILL.md)
+or [do-multiagent](Skills/development-workflows/do-multiagent/SKILL.md) for
+authorized multi-change work. The workflow retains its approval and verification gates.
 
-Run the complete 9-phase development pipeline for a task:
-
-```
-/pipeline <task description>
-```
-
-The pipeline orchestrates all phases automatically — from task intake through code review, testing, documentation, and commit.
-
-### Individual skills
-
-Invoke any skill directly as a slash command:
-
-```
-/code-quality    # Code quality review (17 principles)
-/security        # Security audit (OWASP Top 10)
-/testing         # Test strategy and generation
-/database        # Database patterns and migrations
-/docker          # Containerization guidance
-/http            # HTTP client patterns
-/caching         # Caching strategies
-/logging         # Structured logging setup
-/linters         # Linter configuration
-/architecture    # Architecture design
-/error-handling  # Exception hierarchy
-/docworkflow     # Documentation pipeline
-/adr             # Architecture Decision Record
-/report          # Completion report
-/python-init            # New project scaffolding
-```
-
-### Agents
-
-Specialized agents are available through Claude Code Agent Teams:
-
-- `py-quality` — review files for code quality issues
-- `py-security` — security vulnerability scan
-- `py-test-writer` — generate and run tests
-- `py-doc-manager` — manage documentation artifacts
-- `py-supervisor` — audit pipeline compliance
-
-## Result
-
-Using python-ai-skills provides:
-
-- **Standardized development** — consistent code quality, security, and architecture across all Python projects
-- **Automated code review** — parallel quality and security audits with severity classification (Must Fix / Should Fix / Optional)
-- **Automated test generation** — pytest tests following AAA pattern with coverage targets
-- **Full documentation trail** — every task produces TASK, REQ, PLAN, CHANGELOG entry, and Completion Report
-- **Compliance audit** — post-hoc verification that all pipeline phases were followed correctly
-- **Knowledge codification** — 71 skills encode best practices (SOLID, OWASP, DDD, GRACE) as reusable, versionable artifacts
-- **Gated workflow** — mandatory approvals at requirements and plan stages prevent wasted implementation effort
+Run `make test-collection` to compare test identities with the main test recipe.
+Run `make ci` for the local history scan, staged-check configuration validation,
+skill validation, test suite and collection comparison. Set `PI_TEST_PACKAGES`
+to the installed Pi `node_modules` directory and provide Node.js when verifying
+Pi support. Use a disposable checkout for release rehearsals. Validate staged
+content with the configured Git hooks before committing.
 
 ## License
 

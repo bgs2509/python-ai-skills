@@ -3,19 +3,20 @@
 ```markdown
 # Audit Loop — Round N
 
-## Codex summary
+## Accepted review summary
+Reviewer identity and pinned revision: <evidence references>
 critical: X | medium: Y | minor: Z
 stagnation_with_prev: bool
 
-## Auto-applied decisions (confidence ≥70%)
+## Authorized auto-applied decisions
 ### <issue-id> [<fingerprint>]
 - decision: <what>
 - confidence: <NN%>
-- breakdown: context7 +20, principles +20, precedent +20, graph +12, reversibility +10
+- breakdown: context7 +20, principles +20, precedent +20, interfaces +20, reversibility +0
 - evidence: <links>
 - commit: <sha>
 
-## Asked decisions (batch-qa, confidence <70%)
+## Asked decisions
 ### <issue-id> [<fingerprint>]
 - options shown: [...]
 - user chose: <option>
@@ -27,10 +28,10 @@ stagnation_with_prev: bool
 - reason: <why not fix>
 - ADR: docs/adr/ADR-NNN-*.md (if created)
 
-## Hooks state
-- pre-commit: pass/fail (details)
-- grace-refresh: pass/fail
-- grace lint: pass/fail
+## Applicable verification
+- Check, current revision, result and evidence
+- Independent review coverage and verdict
+- Unresolved requirements and next checks
 
 ## Context7 docs cited (DRY for next rounds)
 - <library>@<version>: <inline excerpt>

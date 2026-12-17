@@ -1,0 +1,30 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "diagnostics_scope": [
+      "record",
+      "Observability needs, actionable events, data boundaries and tracing policy."
+    ]
+  },
+  "evidence": {
+    "logging_design": [
+      "record",
+      "Structured events, redaction and correlation guidance and checks."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized operational evidence and current logging design."
+  },
+  "callers": [
+    "user",
+    "do-feature"
+  ],
+  "on_failure": "Hold diagnostics that disclose private data or depend on unsupported context.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

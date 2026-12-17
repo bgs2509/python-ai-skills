@@ -24,11 +24,11 @@ Each recurring procedure has one skill with defined inputs, outputs and invocati
 
 ### Model and reasoning selection
 
-Each skill declares the work it requires. The [model registry](../../claude-home/model-registry.json) is the sole location for concrete model bindings, supported reasoning efforts, tool capabilities and fallback order. Resolve these per operation, including shared skills called from multiple workflows.
+Each skill declares the work it requires. The [model registry](../../shared/model-registry.json) is the sole location for concrete model bindings, supported reasoning efforts, tool capabilities and fallback order. Resolve these per operation, including shared skills called from multiple workflows.
 
 - Use strong reasoning for code comprehension, architecture, planning and conflicting evidence.
 - Use a fast model with low effort for bounded implementation against an approved plan. Escalate ambiguous work, failed checks requiring diagnosis and deviations from the plan.
-- Record the actual planning model. Exclude that model from independent review across aliases, retries and fallbacks. Changing effort or profile alone cannot establish independence. If no qualifying reviewer is available, mark the review pending.
+- Apply the [shared review policy](../../shared/codex-qwen.md#review-locality-and-approvals). As amended on 2026-12-17, native Codex review requires an attempt to request a different model from the planner. This keeps reviews available when the provider cannot confirm execution identity. The offline adapter retains its strict evidence requirements.
 - Use a lightweight search-capable model for source collection. Pass the objective, scope and a bounded evidence set to a separate analysis step. Verify actual tool availability before delegation.
 
 Minimize total cost and elapsed time per accepted change, including context transfer, retries and review. Compare candidate routes on matched tasks with the same acceptance checks. Track missed requirements and regressions alongside cost. Reassess bindings when models or tools change.

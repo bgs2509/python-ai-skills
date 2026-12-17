@@ -6,7 +6,9 @@ description: >-
 
 # v-prioritize
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 ## Scope
 Produce a read-only, prioritized list of confirmed next actions for ML_CAREER_2026. Answer what to do next, who is next, and in what order, using only verified project records. Do not change project state, send messages, grant or change consent, or modify external accounts.

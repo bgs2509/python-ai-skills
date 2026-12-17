@@ -1,0 +1,29 @@
+{
+  "role": "worker",
+  "operation": "guidance",
+  "inputs": {
+    "persistence_change": [
+      "record",
+      "Schema or repository boundary, stored data, consistency and runtime constraints."
+    ]
+  },
+  "evidence": {
+    "persistence_design": [
+      "record",
+      "Transaction, migration and compatibility guidance with old-data and recovery checks."
+    ]
+  },
+  "effects": {
+    "read": "Inspect authorized persistence contracts and data shape."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Identify unavailable migration or recovery proof and hold risky assumptions.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "reference.md"
+    }
+  ]
+}

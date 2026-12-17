@@ -1,14 +1,14 @@
 #!/bin/bash
-# Bootstrap pre-commit hook installed via ~/.git-template (init.templateDir).
-# Triggered on every NEW git init / git clone unless overridden.
-# SSoT: python-ai-skills/claude-home/git-template/pre-commit — installed by
-# scripts/install-claude-symlinks.sh (copied, not symlinked: git init copies
-# the template tree into each new repo).
+# Compatibility template for repositories using a Git template directory.
+# Git copies the template into new repositories if init.templateDir selects it.
+# The historical installer installs this template. The portable installer
+# leaves Git settings and existing hooks in place.
 #
 # Behavior:
 #   - If repo has .pre-commit-config.yaml → run `pre-commit run --hook-stage pre-commit`
-#   - Else → gitleaks secret scan of the staged changes (content-scan baseline
-#     promised by ~/.claude/CLAUDE.md "Security": new repos inherit gitleaks)
+#   - Else → gitleaks secret scan of the staged changes
+#   - Independently check glossary terms when a machine-local checker is configured
+#     or the historical Claude compatibility entry is installed
 #   - If repo has its own .git/hooks/pre-commit (other than this template) → that wins
 #
 # Policy: enforced at ~/.claude/CLAUDE.md "Pre-commit Policy" section.
@@ -22,32 +22,57 @@ export PATH="$HOME/.bun/bin:$HOME/.local/bin:$HOME/bin:$PATH"
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || echo "")"
 [ -z "$REPO_ROOT" ] && exit 0
 
-# Project glossary (bd python-ai-skills-du5): forbidden synonyms in the changed lines of the
-# staged files. Exit 0 at once when the repository has no `## Glossary` section.
-GLOSSARY_CHECK="$HOME/.claude/hooks/glossary.py"
-if [ -f "$GLOSSARY_CHECK" ] && ! python3 "$GLOSSARY_CHECK" --staged; then
-  echo "pre-commit (template): glossary check failed — commit refused" >&2
+# Generated projects configure the checkout's portable checker in pre-commit.
+# Copied templates can also use an explicitly configured machine-local checker.
+GLOSSARY_CHECK="${PYTHON_AI_SKILLS_GLOSSARY_CHECK:-$HOME/.claude/hooks/glossary.py}"
+if [ -n "${PYTHON_AI_SKILLS_GLOSSARY_CHECK:-}" ] && { [[ "$GLOSSARY_CHECK" != /* ]] || [ ! -f "$GLOSSARY_CHECK" ]; }; then
+  echo "pre-commit (template): configure an absolute path to the glossary checker" >&2
+  exit 1
+fi
+REQUIRE_GLOSSARY_HOOK=false
+if [ -f "$GLOSSARY_CHECK" ]; then
+  if ! python3 "$GLOSSARY_CHECK" --staged; then
+    echo "pre-commit (template): glossary check failed — commit refused" >&2
+    exit 1
+  fi
+else
+  instructions=$(git show :AGENTS.md 2>/dev/null || git show :CLAUDE.md 2>/dev/null || true)
+  if [[ "$instructions" =~ (^|$'\n')'## Glossary'[[:blank:]]*$'\r'?($|$'\n') ]]; then
+    REQUIRE_GLOSSARY_HOOK=true
+  fi
+fi
+
+# Run the repository configuration. During overlap, check for the named
+# glossary hook explicitly when there is a staged glossary and no standalone checker.
+if [ -f "$REPO_ROOT/.pre-commit-config.yaml" ]; then
+  cd "$REPO_ROOT"
+  if command -v pre-commit >/dev/null 2>&1; then
+    runner=(pre-commit)
+  elif command -v uv >/dev/null 2>&1 && [ -f "$REPO_ROOT/pyproject.toml" ]; then
+    runner=(uv run pre-commit)
+  else
+    echo "pre-commit (template): install the pre-commit executable to run the repository checks" >&2
+    exit 1
+  fi
+  if "$REQUIRE_GLOSSARY_HOOK"; then
+    "${runner[@]}" run glossary-check --hook-stage pre-commit
+  fi
+  exec "${runner[@]}" run --hook-stage pre-commit
+fi
+
+if "$REQUIRE_GLOSSARY_HOOK"; then
+  echo "pre-commit (template): configure the repository glossary-check hook or PYTHON_AI_SKILLS_GLOSSARY_CHECK" >&2
   exit 1
 fi
 
-# Run pre-commit framework if config exists and tool available
-if [ -f "$REPO_ROOT/.pre-commit-config.yaml" ]; then
-  if command -v pre-commit >/dev/null 2>&1; then
-    exec pre-commit run --hook-stage pre-commit
-  elif command -v uv >/dev/null 2>&1 && [ -f "$REPO_ROOT/pyproject.toml" ]; then
-    cd "$REPO_ROOT" && exec uv run pre-commit run --hook-stage pre-commit
-  else
-    echo "pre-commit (template): WARNING — config present but no pre-commit binary" >&2
-  fi
+# No framework config: scan staged changes with the template baseline.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit (template): install gitleaks to scan staged changes" >&2
+  exit 1
 fi
-
-# No framework config: still scan staged changes for secrets (the actual
-# security gate per CLAUDE.md "Security" — filename rules are not sufficient).
-if command -v gitleaks >/dev/null 2>&1; then
-  if ! gitleaks protect --staged --no-banner --redact -v; then
-    echo "pre-commit (template): gitleaks found secrets in staged changes — commit refused" >&2
-    exit 1
-  fi
+if ! gitleaks protect --staged --no-banner --redact -v; then
+  echo "pre-commit (template): gitleaks scan failed — commit refused" >&2
+  exit 1
 fi
 
 exit 0

@@ -2,163 +2,108 @@
 name: progress-watch
 description: >
   Monitor a long-running process read-only at a fixed interval (default 10 minutes). Give a
-  four-line report: check time, progress since start, estimated remainder, expected result.
-  Manage the schedule and stop monitoring on completion, crash, or repeated probe failure.
+  four-line report with check time, observed progress, estimated remainder and expected result.
+  Stop on confirmed completion, a missing process or repeated probe failure.
   TRIGGER: "каждые 10 минут проверяй прогресс", "следи за фоновым процессом", "check the build
-  every 5 min", or equivalent periodic checks of Bash jobs, subagents, Claude runs, training, or
-  CI. SKIP: a single completion notification, jobs expected to finish within a minute, requests
-  to change or stop the watched process, or a plan progress page.
-argument-hint: "[target: file | pid | task id | command] [--every 10m] [--once] [--stop]"
+  every 5 min", or equivalent periodic checks of background jobs, agents, training or CI.
+  SKIP: a one-time completion notification, jobs expected to finish within a minute, requests
+  to change or stop the watched process, or a plan progress page. A one-time status request
+  using this skill checks once.
+argument-hint: "[target: file | pid | task ID | run ID] [--every 10m] [--once] [--stop <watch ID>]"
 ---
 
 # /progress-watch — periodic four-line progress report
 
-> **Utility skill. Report-first, read-only, self-terminating.**
-> It does NOT auto-transition to other skills. It owns exactly one scheduled job
-> per watched target and deletes that job itself when watching is over.
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
 
-## Arguments
+## Start
 
-1. `target` — what to watch. Free-form; resolved in Phase 0.
-2. `--every <N>m|<N>h` — probe interval. Default `10m`. Minimum `1m` (cron granularity).
-3. `--once` — probe once, report, do not schedule anything.
-4. `--stop` — delete this target's scheduled job and report the last known state.
-5. `--iteration` — internal: set only by the scheduled prompt, never typed by the user.
+1. Resolve the target to a specific file, process, task or CI run. Resolve an expected terminal
+   result that is measurable for that target, such as a known exit outcome or a fresh artifact.
+   Record the initial time, current metric and measured total, or mark the total unknown.
+2. Run an immediate bounded read-only check. When a user asks for a single status or uses
+   `--once`, send `{"action":"once"}` to the decision script and report the current observation.
+   Finish the request there. An already-terminal target also needs only the current report.
+3. For an explicit recurring request, verify a scheduler in the current client. It must support
+   recurrence at the exact requested interval, inspection by job identity, cancellation, and
+   carrying the check state between serialized runs. Check its current capability and interval
+   limits before creating the job. If unavailable, report the single check and scheduler limitation.
+4. Send `action: "start"` with the exact `target` label, `scheduler_available: true` only
+   for a verified scheduler, and `stop: {"kind":"terminal","expected":"<observable result>"}`.
+   Pass an `interval` string like `5m` or `2h` when specified. The default is 10 minutes and the
+   minimum is 1 minute. A hold decision means report the issue without creating a job.
+5. Reuse an existing verified active watch for this target rather than creating a second job.
+   On `create`, use the scheduler only if its recurrence matches `interval_minutes` exactly.
+   Use the returned `watch_id` and exact `target` in identifiable fields or a structured job
+   payload. Save the scheduler's returned job ID with those values as the creation receipt in
+   state that survives the scheduler's runs. Also retain the probe definition, the baseline,
+   timestamp, expected result and the last confirmed observation. Start the consecutive
+   probe failure counter at zero. Inspect scheduler state after an uncertain creation
+   response, using the same watch ID and target. Hold a retry while creation remains uncertain.
+6. Confirm the job is active before reporting that recurring monitoring has started. Give the
+   effective interval, the watch ID, the stop command and any scheduler expiry. When the
+   scheduler owns the timer, a late check reports its actual observation time.
 
-## Phase 0 — Bootstrap (first call, no `--iteration`)
+## Check
 
-0. **Choose the session.** A check runs inside the session that scheduled it, and every
-   request re-reads that session's whole context. Measured 2026-10-13 over 145 checks: two
-   requests per check, median 494k tokens of context each — about 1.1M tokens per check,
-   almost none of it the watch itself. When the target does not need this session's
-   `TaskList` (a file, a PID, a CI run, a GPU), say this in one line and offer the cheap form:
-   a fresh session on the cheap tier — `claude --model haiku`, then
-   `/progress-watch <target> --every <N>`. Continue here when the user prefers, or when the
-   target is a subagent of this session (its liveness is visible only here).
+Run the [decision script](scripts/monitor.py) as `python3 -I scripts/monitor.py` and pass a
+single JSON object on standard input. Read the resulting JSON decision. Keep this small
+request with the current watch context instead of reinvoking the whole skill.
 
-1. **Resolve the target** into a probe. Recognised kinds:
-   - *log file / output file* — a path that grows. Probe: `stat -c '%s %Y' <path>`.
-   - *background Bash task* — the output-file path returned when the task was started. Same probe as a log file.
-   - *process* — a PID or a command pattern. Probe: `ps -o etime=,stat= -p <pid>` or `pgrep -cf '<pattern>'`.
-   - *subagent / local agent task* — liveness only, via `TaskList`. **Never** read its output file (see Hard rules).
-   - *remote build / CI run* — one bounded CLI call, e.g. `gh run list --limit 1 --json status,conclusion`.
-   - *GPU training* — `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader`.
-   If the target cannot be resolved into one whitelisted probe, **ask one question and stop**. Do not guess a probe.
+1. Each check runs at most two bounded read-only probes and reports at most about 15 lines of
+   probe output. Use the same target identity throughout. A process probe must distinguish
+   the original process from a reused PID. A successful lookup showing the original process
+   is gone is evidence of absence. An error, timeout or inconclusive lookup is a probe error.
+2. Send `action: "observe"` with `observation: "running" | "gone" | "terminal" | "probe_error"`,
+   `result: "present" | "absent" | "unknown"` and the latest consecutive probe `failures`.
+   Use `terminal` for explicitly observed completion or failure, and `gone` when the original
+   process is confirmed missing. Verify freshness and association before marking the expected
+   result present. When terminal evidence exists and result evidence is incomplete, report
+   the result as unknown.
+3. Persist the returned failure count. Two consecutive probe failures end monitoring. A
+   successful probe resets the count. The first failure carries forward the last confirmed
+   progress with its timestamp. A missing process ends monitoring even when its result is
+   unknown. Report completion only when the expected result was confirmed. Three unchanged
+   observations are a possible stall and leave monitoring active.
+4. On a `stop` decision, report the result in four lines and apply the cancellation procedure.
+   A broken probe describes the limits of monitoring. A terminal observation describes the
+   watched work.
 
-2. **Establish the baseline**, four values:
-   - `since` — ISO-8601 local timestamp of this moment,
-   - `baseline` — the metric's current value,
-   - `total` — the total amount of work if, and only if, it is *measured* (step count in the plan, file count in the queue, `--json` field). Otherwise the literal string `unknown`.
-   - `expect` — what the finished run is supposed to leave behind (artifact path, exit code, DB row count).
+## Cancel a recurring check
 
-3. **Report immediately** in the four-line format below (first report: deltas are zero).
-
-4. **Schedule itself** — unless `--once`. Call `CronCreate` directly (this skill owns its
-   schedule; it does not delegate to another skill) with:
-   - `cron`: an offset minute list, not `*/N` — e.g. for 10 minutes use
-     `3,13,23,33,43,53 * * * *`; for 5 minutes `2,7,12,17,22,27,32,37,42,47,52,57 * * * *`.
-     Offsetting away from `:00`/`:30` is the scheduler's own documented preference.
-   - `recurring: true`
-   - `prompt`: a plain re-entry text — **not** a `/progress-watch` call, which would paste
-     this whole file into the session on every check. It carries the state and the rules a
-     check needs:
-     ```
-     progress-watch check pw-<slug> (do not invoke the progress-watch skill).
-     State: target=<...> since=<ISO> baseline=<value> total=<value|unknown> expect=<...>.
-     Run ONE Bash call: timeout 10 ionice -c3 nice -n19 <probe>; timeout 10 ionice -c3 nice -n19 <liveness>
-     Previous value = the one in your last pw-<slug> report. Classify: running | застой (unchanged 3 checks, keep watching) | завершено (process gone, expect present) | крах (gone without expect, or tail shows Traceback/Error/FAILED/Killed/OOM) | probe broken (non-zero or 124).
-     Answer in exactly four Russian lines: "<HH:MM> (+<elapsed> от старта)" / "Прогресс: ..." / "Осталось: ..." (with total=unknown write "Осталось: не вычислимо — общий объём неизвестен") / "Ожидаем: <expect>".
-     On завершено, крах, or probe broken twice in a row: CronList, CronDelete the job whose prompt contains pw-<slug>, then the final summary.
-     Never stop or signal the watched work, never read a subagent's output file, never write in its directory.
-     ```
-   `<slug>` is a short unique name for this target. The marker is how the skill finds
-   its own job later; state lives in this prompt text, so it survives context compaction.
-   Jobs created before 2026-10-13 still re-enter as `/progress-watch --iteration ...`; that
-   form keeps working (Phase 1 below).
-
-5. Tell the user the interval and how to stop it (`/progress-watch --stop <slug>`). One line.
-
-## Phase 1 — Probe (every check)
-
-Run **at most two** wrapped commands — one probe, one liveness check — in **one** Bash call,
-so a check costs one tool round-trip. Wrap every one:
-
-```bash
-timeout 10 ionice -c3 nice -n19 <command>
-```
-
-`timeout` bounds a hung probe (it exits 124), `ionice -c3` puts it on idle disk priority,
-`nice -n19` on lowest CPU priority — so the probe cannot compete with the process it watches.
-
-Then classify the state:
-
-1. **running** — metric moved since the previous check.
-2. **stalled** — metric unchanged for 3 consecutive checks. Report it as a fact
-   ("без изменений 30 мин"), do NOT stop: a long phase looks identical to a hang.
-3. **finished** — the process is gone AND the `expect` artifact exists (or the exit code is known).
-4. **crashed** — the process is gone without the artifact, or the log tail matches
-   `Traceback|Error|FAILED|assert|Killed|OOM|Segmentation`. Check the tail with
-   `tail -n 3`, never by reading the file.
-5. **probe-broken** — the probe command itself failed (non-zero, or 124 from `timeout`).
-
-**finished**, **crashed** → emit the final summary, then stop (see below).
-**probe-broken** twice in a row → stop, and say plainly that watching ended because the
-probe broke, not because the process did. A broken probe must never be reported as progress.
+For a terminal decision or `--stop <watch-id>`, retrieve that watch's creation receipt from
+trusted monitor state. Inspect the same scheduler and take current job records from its
+listing. Normalize the receipt and each listing entry to exact `id`, `watch_id` and `target`
+strings. Pass `{"action":"stop","receipt":{...},"jobs":[...]}` to the decision script. Invoke
+scheduler cancellation only on `cancel` and only for the returned ID. Verify cancellation
+with a fresh listing. A missing receipt, repeated ID, conflicting target or similar name
+does not qualify. If the evidence is unavailable or cancellation status is uncertain, report
+that scheduling status without acting on another job. Stopping a check never stops the target.
 
 ## Report format (Russian, exactly four lines)
 
 ```
 14:03 (+40 мин от старта)
-Прогресс: 1 847 строк (+312 за 10 мин, +1 847 с начала)
-Осталось: ~25 мин (12/19 шагов, темп 31 стр/мин)
+Прогресс: 1 847 строк (+312 строк за 10 мин)
+Осталось: не вычислимо — общий объём неизвестен
 Ожидаем: отчёт в docs/reports/, код возврата 0
 ```
 
-Rules for the four lines:
-1. No preamble, no closing sentence, no markdown table. Four lines, nothing else.
-2. Line 3 is the honest one. With `total=unknown` write exactly:
-   `Осталось: не вычислимо — общий объём неизвестен`, plus the observed rate if there is one.
-   Never convert an unmeasured guess into minutes or per cent.
-3. State that is not `running` gets one extra word on line 1: `застой`, `завершено`, `крах`.
-4. The final summary (on finish or crash) replaces line 3 with the total duration and
-   line 4 with where the result actually is.
+Use measured totals and units. For a terminal result, give elapsed time and the observed
+result or the reason it is unknown.
 
-## Stopping
+## Read-only probes
 
-1. `CronList` — the listing shows each job's id and its prompt text.
-2. Find the job whose prompt contains this target's `--marker=pw-<slug>`.
-3. `CronDelete` with that id.
-4. If no job matches, say so and ask the user to stop it manually — do not delete a job
-   you did not identify.
-
-## Probe whitelist
-
-Only these, always wrapped as above:
-
-1. `stat -c '%s %Y' <path>` — size and mtime without reading the file.
-2. `tail -n 3 <path>` — last lines only.
-3. `grep -c '<pattern>' <path>` — only when the file is under ~50 MB by `stat`; otherwise `tail -n 200 <path> | grep -c`.
-4. `ps -o etime=,stat= -p <pid>` / `pgrep -cf '<pattern>'` — liveness and elapsed time.
-5. `git --no-optional-locks status --porcelain` / `git -C <dir> --no-optional-locks log --oneline -1` — the flag keeps the probe off the git index lock.
-6. `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader`.
-7. One bounded remote status call (`gh run list --limit 1 --json ...`), never more often than every 30 seconds — the default 10-minute interval satisfies this with room to spare.
-8. `TaskList` / `CronList` — tool-level, no shell.
-
-Anything outside this list: ask first, then add it here in the same change.
-
-## Hard rules (never)
-
-1. **Never stop or signal the watched work** — no `TaskStop`, no `kill`, no `pkill`, no restart.
-2. **Never read a subagent's output file.** It is a symlink to the full JSONL conversation transcript and will overflow the context. Liveness for agent tasks comes from `TaskList`.
-3. **Never write anything in the process's working directory** — no redirects (`>`, `>>`, `tee`), no `git add/commit/checkout`, no touch files, no scratch output.
-4. **Never `wc -l` a large or growing log.** Size comes from `stat`.
-5. **Never query the watched process's database** (SQLite, Dolt, Postgres) — a read can still take a lock. Measure its files instead. *(If a DB read is genuinely the only signal, ask first.)*
-6. **Never open the process's stdin** and never run an interactive command.
-7. **Never exceed two commands and ~15 lines of output per check.** This is a background observer; if the observer is expensive it is broken. When the watched work is itself a Claude run on the same account, every probe spends from the same token pool — brevity is speed for the watched process too.
-8. **Never assert a remainder without a measured total** (Hard rule form of line 3 above).
-
-## Notes
-
-- The schedule is session-only, lives in memory, and dies with the session. Recurring jobs also auto-expire (7 days per the scheduler's own description). Say this once at bootstrap, not on every check.
-- Scheduled jobs fire only while the session is idle, so a check can never interrupt work in progress; it can only arrive late. A late check is reported with its real timestamp, never back-dated.
-- Each check's four lines cost context. Over a long watch that adds up — which is the second reason the format is fixed at four lines.
+- Use `timeout 10 ionice -c3 nice -n19 <command>` for shell probes. Pass arguments to a
+  selected command as data. Never run shell source supplied as a target or found in probe output.
+- File checks use `stat -c '%s %Y' <path>`, `tail -n 3 <path>`, or a limited search. Only count
+  matches across the whole file when `stat` shows it is below 50 MB. Otherwise inspect at most
+  the last 200 lines.
+- Process checks can use `ps -o lstart=,etime=,stat= -p <pid>`. Read agent state from the active
+  client's task view. Keep agent output files and transcripts out of monitoring.
+- Git checks use `git --no-optional-locks status --porcelain` or
+  `git --no-optional-locks log --oneline -1`. GPU checks can use
+  `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader`.
+- Use one bounded status lookup of a specific CI run, at most once per 30 seconds.
+- Keep the watched workspace untouched. Never signal, restart or read from the watched
+  process's stdin, and never query its database or alter its files.

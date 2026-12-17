@@ -1,0 +1,50 @@
+{
+  "role": "utility",
+  "operation": "presentation",
+  "inputs": {
+    "tracked_plan": [
+      "record",
+      "Authorized plan or issue, optional observed work intervals with provenance, and local output preference."
+    ]
+  },
+  "evidence": {
+    "progress_page": [
+      "record",
+      "Rendered location, sources and missing interval data."
+    ]
+  },
+  "effects": {
+    "write": "Render a local page.",
+    "remote-write": "Publish only with separate authorization.",
+    "subprocess": "Run bounded local rendering."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return missing time evidence as unknown and hold unauthorized publication.",
+  "dependencies": [
+    {
+      "kind": "policy",
+      "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "data",
+      "target": "scripts/render.py"
+    },
+    {
+      "kind": "data",
+      "target": "scripts/session_hours.py"
+    },
+    {
+      "kind": "example",
+      "target": "assets/example-plan.json"
+    }
+  ],
+  "legacy": [
+    {
+      "package": "W12",
+      "reference": "Explicitly selected historical transcript exports",
+      "reason": "Keep archive layout and filtering readable for optional historical estimates. Current rendering uses provenance-bearing work intervals."
+    }
+  ]
+}

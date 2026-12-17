@@ -16,15 +16,11 @@
 
 ## Coverage
 
-- Minimum: ≥90%
-- Command: `pytest --cov=src --cov-fail-under=90`
-- CI pipeline: coverage gate — pipeline fails if < 90% (see skill `linters` (~/.claude/skills/linters/reference/ci-cd.md))
-
----
+Use the [Inline procedure: acceptance evidence](verification.md#map-acceptance-criteria). Apply the project-defined coverage threshold and report the checked source scope. Let the [CI configuration guide](../linters/reference/ci-cd.md) show how to enforce the configured threshold.
 
 ## Naming
 
-Format: `test_{what}_{scenario}_{result}` (general naming conventions — see skill `code-quality` (~/.claude/skills/code-quality/reference/naming.md))
+Format: `test_{what}_{scenario}_{result}` (general naming conventions — see skill `code-quality` (../code-quality/reference/naming.md))
 
 Examples:
 - `test_create_user_valid_data_returns_user`
@@ -86,7 +82,7 @@ Every test has three clear blocks:
 - Repositories (CRUD, specific queries)
 - API endpoints (status codes, response format)
 - Schema validation (Pydantic)
-- Error handling (all branches of the exception handler — see skill `error-handling` (~/.claude/skills/error-handling/reference.md))
+- Error handling (all branches of the exception handler — see skill `error-handling` (../error-handling/reference.md))
 
 ---
 

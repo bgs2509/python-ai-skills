@@ -1,0 +1,77 @@
+{
+  "role": "orchestrator",
+  "operation": "coordination",
+  "inputs": {
+    "work_queue": [
+      "record",
+      "Target development repository, approved ordered plan or draft, Beads scope, per-change authority and optional resume evidence."
+    ]
+  },
+  "evidence": {
+    "delivery": [
+      "record",
+      "Current readiness, gate decisions, assignment and integration evidence, checks, confirmed closures and outstanding holds."
+    ]
+  },
+  "effects": {
+    "read": "Inspect the scoped plan, current Beads dependencies and Git evidence.",
+    "write": "Prepare the approved plan and apply changes only within the assigned paths.",
+    "git": "Register scoped assignments and serialize authorized local integration and cleanup.",
+    "tracker": "The main coordinator is the sole writer of current issue state and dependencies.",
+    "subprocess": "Run approved work and checks within verified capabilities and the current gate authority."
+  },
+  "callers": [
+    "user"
+  ],
+  "on_failure": "Return an explicit hold for missing or stale authority, ownership or evidence. Preserve verified effects and allow independently eligible work to proceed.",
+  "dependencies": [
+    {
+      "kind": "inline",
+      "target": "../procedures/prepare-plan.md"
+    },
+    {
+      "kind": "invoke",
+      "target": "do-feature"
+    },
+    {
+      "kind": "inline",
+      "target": "../../python-development/testing/verification.md"
+    },
+    {
+      "kind": "invoke",
+      "target": "full-audit"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-research"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-recommend"
+    },
+    {
+      "kind": "invoke",
+      "target": "best-questions"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../python-development/code-quality/principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/worktree-lifecycle.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../do-feature/reference.md"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/select_ready_work.py"
+    }
+  ]
+}

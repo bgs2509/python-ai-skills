@@ -1,6 +1,6 @@
 # Monolithic Architecture Specifics
 
-> All components run in a single process. Internal structure follows DDD/Hexagonal (see skill `architecture` (~/.claude/skills/architecture/reference/ddd.md, ~/.claude/skills/architecture/reference/hexagonal.md)) — same layers, same isolation.
+> All components run in a single process. Internal structure follows DDD/Hexagonal (see skill `architecture` (ddd.md, hexagonal.md)) — same layers, same isolation.
 
 ---
 

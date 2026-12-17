@@ -6,7 +6,9 @@ description: >-
 
 # v-handle-assessment
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Process one incoming questionnaire or take-home assignment: extract its requirements verbatim with provenance, keep raw intake separate from any draft output, verify a draft against every stated requirement, and never send, submit, or mutate anything outside the project tree. A separate new job belongs to `v-intake`; nothing is ever sent from here.
 
@@ -20,7 +22,7 @@ Scope: analyse, prepare, or verify the assessment content itself; a bare note th
 
 ## Boundaries
 
-- No external sending, email, or reply without explicit user permission.
+- Keep all external channels untouched throughout this procedure.
 - Before authorized writes, reading the job's instruction file or downloading a user-supplied public document is a permitted evidence fetch — not a test submission.
 
 ## Steps
@@ -40,4 +42,4 @@ Scope: analyse, prepare, or verify the assessment content itself; a bare note th
 ## Caller behavior
 
 - A separate new job belongs to `v-intake`, not here.
-- On request after a confirmed send, transition to `v-record-sent`; otherwise stay in this skill.
+- Return any confirmed-send evidence to the user or orchestrator. Recording it requires a separate authorized operation.

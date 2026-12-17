@@ -1,12 +1,14 @@
 ---
 name: v-refresh-analytics
 description: >-
-  Use when the session is in ML_CAREER_2026 and the confirmed vacancy masters have changed, so the vacancy analytics — funnel projection, effective summaries, responsibilities, keywords, questions and other affected analytics — must be refreshed from them.
+  Use when the session is in ML_CAREER_2026 and the confirmed vacancy masters have changed, so the vacancy analytics — funnel projection, effective summaries, responsibilities, keywords, questions and other affected analytics — must be refreshed from them. Skip HTML-only rebuilds and source discovery.
 ---
 
 # v-refresh-analytics
 
-Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../claude-home/codex-qwen.md#skill-execution-modes).
+Read the [procedure contract](contract.json) for permitted inputs, callers, effects and failure behavior.
+
+Before executing this skill, resolve its installed symlink and follow the [shared skill execution modes](../../../shared/codex-qwen.md#skill-execution-modes).
 
 Refresh the vacancy analytics after the confirmed vacancy masters change. Authority: the current project AGENTS.md, the sections on vacancy update and analytics; this skill sequences the refresh and adds no competing rules.
 
