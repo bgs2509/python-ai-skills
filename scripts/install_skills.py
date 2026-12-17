@@ -20,7 +20,7 @@ import uuid
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 if __name__ == "__main__":
     # Import the exact validator source before consulting any release evidence.
@@ -200,8 +200,8 @@ def profiles(
             for index, path in enumerate(roots)
         ]
         if len(target_roots) == 2:
-            first, second = target_roots
-            require_separate((first,), (second,))
+            first_root, second_root = target_roots
+            require_separate((first_root,), (second_root,))
         if previous is not None:
             lock_roots(target_roots)
         for index, path in enumerate(roots):
@@ -589,13 +589,15 @@ def needs_receipt(plan: dict) -> bool:
     )
 
 
-def require_native_move() -> None:
+def require_native_move() -> Callable[[int, bytes, int, bytes, int], int]:
     if RENAME is None or not hasattr(os, "O_PATH"):
         raise ValueError("This installer requires Linux no-replace rename support")
+    return RENAME
 
 
 def move(source_fd: int, source: str, dest_fd: int, dest: str) -> None:
-    if RENAME(
+    rename = require_native_move()
+    if rename(
         source_fd, os.fsencode(source), dest_fd, os.fsencode(dest), RENAME_NOREPLACE
     ):
         error = ctypes.get_errno()

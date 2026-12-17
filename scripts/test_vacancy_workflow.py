@@ -208,7 +208,6 @@ def test_w09_read_only_route_denies_vacancy_write_authority(
     assert not (op.workspace / "master.md").exists()
 
 
-
 @pytest.mark.parametrize(
     ("name", "operation"),
     [
@@ -278,11 +277,12 @@ def test_w09_private_delivery_holds_before_launch(
     assert not (op.workspace / "answer.json").exists()
 
 
-
 @pytest.mark.parametrize(
     "change", [None, "unlogged", "missing", "draft-linked", "duplicate", "alias"]
 )
-def test_w09_intake_checks_sent_paths_after_draft_reply(safe_tmp_path, contracts, change):
+def test_w09_intake_checks_sent_paths_after_draft_reply(
+    safe_tmp_path, contracts, change
+):
     outbox = safe_tmp_path / "outbox"
     outbox.mkdir()
     draft_path = "outbox/20310207_reply.md"
@@ -333,7 +333,10 @@ def test_w09_intake_preserves_historically_linked_draft(safe_tmp_path, contracts
     records = intake.split("### 8. Records and commit\n", 1)[1].split("## Final", 1)[0]
     assert "Keep existing §8.4 rows explicitly marked `черновик`" in records
     assert "Include only verified sends in `sent_paths`" in records
-    assert "Hold verification if the status or supporting evidence is ambiguous or conflicts" in records
+    assert (
+        "Hold verification if the status or supporting evidence is ambiguous or conflicts"
+        in records
+    )
 
     master = safe_tmp_path / "00_master.md"
     draft_path = "outbox/20310207_reply.md"
@@ -341,7 +344,9 @@ def test_w09_intake_preserves_historically_linked_draft(safe_tmp_path, contracts
     draft.parent.mkdir()
     draft_bytes = "- Статус: черновик\n\nReply draft\n".encode()
     draft.write_bytes(draft_bytes)
-    historical_master = f"### 8.4 Исходящие\n\n1. `{draft_path}` — ответ; черновик\n".encode()
+    historical_master = (
+        f"### 8.4 Исходящие\n\n1. `{draft_path}` — ответ; черновик\n".encode()
+    )
     master.write_bytes(historical_master)
 
     evidence = {"sent_paths": [], "marked_drafts": [draft_path]}

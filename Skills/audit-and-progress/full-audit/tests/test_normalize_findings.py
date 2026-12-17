@@ -1,7 +1,13 @@
 """Tests for per-tool finding parsers."""
+
 from pathlib import Path
 
-from normalize_findings import parse_gitleaks, parse_mypy, parse_ruff
+from normalize_findings import (
+    parse_ai_section_json,
+    parse_gitleaks,
+    parse_mypy,
+    parse_ruff,
+)
 
 
 def test_parse_ruff_extracts_three_findings(golden_dir: Path):
@@ -23,7 +29,7 @@ def test_parse_ruff_first_finding_fields(golden_dir: Path):
 def test_parse_mypy_extracts_only_errors(golden_dir: Path):
     raw = (golden_dir / "mypy.txt").read_text()
     findings = parse_mypy(raw)
-    assert len(findings) == 2   # the `note:` line is filtered
+    assert len(findings) == 2  # the `note:` line is filtered
 
 
 def test_parse_mypy_extracts_rule_in_brackets(golden_dir: Path):
@@ -41,9 +47,6 @@ def test_parse_gitleaks_extracts_two_critical(golden_dir: Path):
     assert all(f["severity"] == "critical" for f in findings)
     assert findings[0]["check_id"] == "04-gitleaks"
     assert findings[0]["rule_id"] == "aws-access-token"
-
-
-from normalize_findings import parse_ai_section_json
 
 
 def test_parse_ai_section_extracts_json_block(golden_dir):

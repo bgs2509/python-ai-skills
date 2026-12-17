@@ -22,7 +22,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-INJECTED = ("<local-command", "<command-", "<system-reminder", "Caveat:", "Another Claude session sent a message")
+INJECTED = (
+    "<local-command",
+    "<command-",
+    "<system-reminder",
+    "Caveat:",
+    "Another Claude session sent a message",
+)
 
 
 @dataclass
@@ -83,7 +89,10 @@ def summarize(evidence: object) -> WorkEvidence:
     sources: set[str] = set()
     missing = 0
     for record in records:
-        if not isinstance(record, dict) or record.get("state") not in ("active", "idle"):
+        if not isinstance(record, dict) or record.get("state") not in (
+            "active",
+            "idle",
+        ):
             raise ValueError("each work interval must be an active or idle record")
         sources.add(_source(record))
         start, end = _clock(record.get("start")), _clock(record.get("end"))
@@ -94,7 +103,13 @@ def summarize(evidence: object) -> WorkEvidence:
         elif record["state"] == "active":
             active.append((start, end))
     hours = _union_hours(active) if len(records) > missing else None
-    return WorkEvidence(hours, clock.isoformat() if clock else None, start_source, sorted(sources), missing)
+    return WorkEvidence(
+        hours,
+        clock.isoformat() if clock else None,
+        start_source,
+        sorted(sources),
+        missing,
+    )
 
 
 def encode(project: str) -> str:
@@ -110,10 +125,14 @@ def _directory(path: Path | str, parent: int | None = None) -> Iterator[int]:
         os.close(fd)
 
 
-def _records_in_directory(directory: int, project: str) -> Iterator[tuple[datetime, dict]]:
+def _records_in_directory(
+    directory: int, project: str
+) -> Iterator[tuple[datetime, dict]]:
     with os.scandir(directory) as entries:
         for entry in entries:
-            if not entry.name.endswith(".jsonl") or not entry.is_file(follow_symlinks=False):
+            if not entry.name.endswith(".jsonl") or not entry.is_file(
+                follow_symlinks=False
+            ):
                 continue
             flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
             fd = os.open(entry.name, flags, dir_fd=directory)
@@ -130,7 +149,9 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return fields
 
 
-def _decode_records(lines: Iterable[str], project: str) -> Iterator[tuple[datetime, dict]]:
+def _decode_records(
+    lines: Iterable[str], project: str
+) -> Iterator[tuple[datetime, dict]]:
     for line in lines:
         try:
             rec = json.loads(line, object_pairs_hook=_unique_fields)
@@ -148,7 +169,9 @@ def records(project: str, root: Path) -> Iterator[tuple[datetime, dict]]:
     base = encode(project)
     with _directory(root) as archive, os.scandir(archive) as entries:
         for entry in entries:
-            if entry.name != base and not entry.name.startswith(base + "--claude-worktrees-"):
+            if entry.name != base and not entry.name.startswith(
+                base + "--claude-worktrees-"
+            ):
                 continue
             if entry.is_dir(follow_symlinks=False):
                 with _directory(entry.name, archive) as directory:
@@ -169,7 +192,9 @@ def prompt_text(rec: dict) -> str:
         text = "\n".join(
             block["text"]
             for block in content
-            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+            if isinstance(block, dict)
+            and block.get("type") == "text"
+            and isinstance(block.get("text"), str)
         )
     else:
         return ""
@@ -177,17 +202,26 @@ def prompt_text(rec: dict) -> str:
     return "" if text.startswith(INJECTED) else text
 
 
-def find_start(events: Iterable[tuple[datetime, dict]], pattern: str, top: int, since: datetime | None = None) -> list[datetime]:
+def find_start(
+    events: Iterable[tuple[datetime, dict]],
+    pattern: str,
+    top: int,
+    since: datetime | None = None,
+) -> list[datetime]:
     rx = re.compile(pattern, re.IGNORECASE)
     hits = [
         ts
         for ts, rec in events
-        if (since is None or ts >= since) and (text := prompt_text(rec)) and rx.search(text)
+        if (since is None or ts >= since)
+        and (text := prompt_text(rec))
+        and rx.search(text)
     ]
     return sorted(hits)[:top]
 
 
-def working_hours(stamps: list[datetime], start: datetime, end: datetime, gap: timedelta) -> float:
+def working_hours(
+    stamps: list[datetime], start: datetime, end: datetime, gap: timedelta
+) -> float:
     inside = sorted(t for t in stamps if start <= t <= end)
     total = sum(
         ((b - a) for a, b in zip(inside, inside[1:]) if b - a <= gap),
@@ -197,16 +231,29 @@ def working_hours(stamps: list[datetime], start: datetime, end: datetime, gap: t
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("start", "hours"):
         p = sub.add_parser(name)
         p.add_argument("--project", required=True, help="project working directory")
-        p.add_argument("--history-root", required=True, type=Path, help="authorized historical transcript export root")
-        p.add_argument("--tz", default="Europe/Istanbul", help="owner time zone for input and output")
+        p.add_argument(
+            "--history-root",
+            required=True,
+            type=Path,
+            help="authorized historical transcript export root",
+        )
+        p.add_argument(
+            "--tz",
+            default="Europe/Istanbul",
+            help="owner time zone for input and output",
+        )
     sub.choices["start"].add_argument("--pattern", required=True)
     sub.choices["start"].add_argument("--top", type=int, default=5)
-    sub.choices["start"].add_argument("--since", help="ignore prompts before this local time")
+    sub.choices["start"].add_argument(
+        "--since", help="ignore prompts before this local time"
+    )
     sub.choices["hours"].add_argument("--from", dest="frm", required=True)
     sub.choices["hours"].add_argument("--to", required=True)
     sub.choices["hours"].add_argument("--gap-min", type=float, default=10.0)
@@ -223,7 +270,11 @@ def main(argv: list[str] | None = None) -> int:
 def _read_history(args: argparse.Namespace, tz: ZoneInfo) -> int:
     events = records(args.project, args.history_root)
     if args.cmd == "start":
-        since = datetime.strptime(args.since, "%Y-%m-%d %H:%M").replace(tzinfo=tz) if args.since else None
+        since = (
+            datetime.strptime(args.since, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
+            if args.since
+            else None
+        )
         hits = find_start(events, args.pattern, args.top, since)
         if not hits:
             print("unknown: no historical prompt matches the pattern", file=sys.stderr)
@@ -238,7 +289,9 @@ def _read_history(args: argparse.Namespace, tz: ZoneInfo) -> int:
         print("unknown: fewer than two historical timestamps in range", file=sys.stderr)
         return 1
     hours = working_hours(list(stamps), start, end, timedelta(minutes=args.gap_min))
-    print(f"estimated {hours:.2f} h of activity in {args.frm} → {args.to} ({args.tz}), breaks > {args.gap_min:g} min excluded")
+    print(
+        f"estimated {hours:.2f} h of activity in {args.frm} → {args.to} ({args.tz}), breaks > {args.gap_min:g} min excluded"
+    )
     return 0
 
 

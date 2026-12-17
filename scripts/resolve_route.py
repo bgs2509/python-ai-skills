@@ -14,9 +14,7 @@ from pathlib import Path
 from typing import Any
 
 Json = dict[str, Any]
-DEFAULT_REGISTRY = (
-    Path(__file__).resolve().parents[1] / "shared/model-registry.json"
-)
+DEFAULT_REGISTRY = Path(__file__).resolve().parents[1] / "shared/model-registry.json"
 ROLE_OPTIONS = {"planning": "planner", "implementation": "coder", "review": "reviewer"}
 WORKFLOW_MODES = {"default", "fast", "balanced", "local", "glm"}
 REVIEW_ROLES = {"planner", "coordinator", "author"}
@@ -251,13 +249,13 @@ class Policy:
 def validate_providers(policy: Policy) -> None:
     providers = record(policy.rules.get("providers"), "providers")
     for name, value in providers.items():
-        provider = record(value, f"provider {name}")
+        config = record(value, f"provider {name}")
         require(
-            provider.get("locality") in {"local", "cloud"},
+            config.get("locality") in {"local", "cloud"},
             f"Invalid provider locality: {name}",
         )
-        text(provider.get("destination"), f"destination of {name}")
-        names(provider.get("runners"), f"runners of {name}")
+        text(config.get("destination"), f"destination of {name}")
+        names(config.get("runners"), f"runners of {name}")
     variants = record(policy.rules.get("model_variants"), "model_variants")
     for provider, entries in variants.items():
         policy.provider(provider)
@@ -278,9 +276,9 @@ def validate_providers(policy: Policy) -> None:
     )
     for name, target in aliases.items():
         spec = record(policy.registry["models"].get(name), f"legacy alias {name}")
-        provider = pools.get(spec.get("pool"))
+        alias_provider = pools.get(text(spec.get("pool"), "legacy pool"))
         require(
-            target in variants.get(provider, {}),
+            alias_provider is not None and target in variants.get(alias_provider, {}),
             f"Unknown identity target for legacy alias {name}: {target}",
         )
 
@@ -344,7 +342,9 @@ def validate_operations(policy: Policy) -> None:
     for operation, entries in vacancy.items():
         skills = names(entries, f"vacancy skills for {operation}")
         require(
-            skills and len(skills) == len(set(skills)) and all(
+            skills
+            and len(skills) == len(set(skills))
+            and all(
                 name.startswith("v-") and name in rules["legacy_entrypoints"]
                 for name in skills
             ),
@@ -364,7 +364,8 @@ def validate_operations(policy: Policy) -> None:
             if operation == "restrict_local":
                 continue
             require(
-                operation in PREVIEW_OPERATIONS | VACANCY_OPERATIONS | {"default", "review"},
+                operation
+                in PREVIEW_OPERATIONS | VACANCY_OPERATIONS | {"default", "review"},
                 f"Unknown operation: {operation}",
             )
             require(
@@ -428,7 +429,8 @@ def validate_policy(policy: Policy) -> None:
 
 
 def routing_options(entrypoint: str, arguments: list[str], consumed: Json) -> list[str]:
-    forwarded, seen = [], set()
+    forwarded: list[str] = []
+    seen: set[str] = set()
     options = {"operation", "mode", "effort", *ROLE_OPTIONS.values()}
     options.update(f"{name}-effort" for name in ROLE_OPTIONS.values())
     for index, token in enumerate(arguments):
@@ -512,7 +514,7 @@ def session_binding(session: Json) -> Binding:
 def binding_from_observation(observation: Json) -> Binding:
     return Binding(
         observation.get("runner", "codex"),
-        observation.get("provider"),
+        observation.get("provider", ""),
         observation.get("profile"),
         observation.get("model"),
         observation.get("effort"),
@@ -550,6 +552,8 @@ def evidence(policy: Policy, participant: Json) -> Json | None:
 
 def local_catalog(request: Json, binding: Binding) -> tuple[Binding, str]:
     catalogs = record(request.get("catalogs", {}), "catalogs")
+    if binding.profile is None:
+        raise ValueError("Missing local profile")
     catalog = record(catalogs.get(binding.profile, {}), f"catalog {binding.profile}")
     require(catalog, f"Missing catalog for {binding.profile}")
     revision = text(catalog.get("revision"), "catalog revision")
@@ -638,7 +642,7 @@ def approval_decision(request: Json, options: Json) -> Json | None:
     if "approval" not in request:
         return None
     gate = record(request["approval"], "approval")
-    decision = {
+    decision: Json = {
         key: text(gate.get(key), f"approval {key}")
         for key in ("gate", "risk", "evidence", "revision")
     }
@@ -700,7 +704,8 @@ def review_history(
         require(role in REVIEW_ROLES, "Unknown contributor role")
         roles.add(role)
         proof = evidence(policy, contributor)
-        require(proof, "Contributor identity is unverified")
+        if not proof:
+            raise ValueError("Contributor identity is unverified")
         excluded.add(proof["family"])
     required = REVIEW_ROLES if material == "changes" else {"planner", "coordinator"}
     require(required <= roles, "Contributor history omitted a material role")
@@ -803,7 +808,8 @@ def prior_reviewers(
     for value in sequence(review.get("attempts"), "review attempts"):
         attempt = record(value, "review attempt")
         proof = evidence(policy, attempt)
-        require(proof, "Prior reviewer identity is unverified")
+        if not proof:
+            raise ValueError("Prior reviewer identity is unverified")
         family = proof["family"]
         attempted.add(family)
         if attempt.get("outcome") != "negative":
@@ -951,7 +957,8 @@ def candidate_routes(
             require(len(refs) == 1, f"Pin one model binding for {option}")
             pinned[option] = refs[0]
     operation = report["operation"]
-    binding = pinned.get(ROLE_OPTIONS.get(operation))
+    role = ROLE_OPTIONS.get(operation)
+    binding = pinned.get(role) if role is not None else None
     explicit_mode = mode in WORKFLOW_MODES and "mode" in options
     if binding and explicit_mode:
         require(
@@ -1002,7 +1009,7 @@ def ranked_routes(
     preferred = record(
         preferences.get(operation, {}), f"project preference for {operation}"
     )
-    routes = []
+    routes: list[tuple[str, str | None, str]] = []
     if "binding" in preferred:
         routes.extend(
             (ref, effort or preferred.get("effort"), "project operation preference")
@@ -1015,7 +1022,7 @@ def ranked_routes(
         )
     routes.extend(mode_routes(policy, mode, operation, effort, "selected mode"))
     routes.extend(default_routes(policy, request, operation, effort, signals, strict))
-    ordered = {}
+    ordered: dict[tuple[str, str | None], str] = {}
     for ref, requested_effort, reason in routes:
         for expanded in policy.references(ref) if ref != "default" else [ref]:
             ordered.setdefault((expanded, requested_effort), reason)
@@ -1301,9 +1308,15 @@ def prepare_operation(
     )
     operation = text(options.get("operation", request.get("operation")), "operation")
     operations = (
-        {name for name, skills in policy.rules["vacancy_operations"].items() if entrypoint in skills}
-        if vacancy else
-        legacy_entries[entrypoint] if legacy else PREVIEW_OPERATIONS | {"review"}
+        {
+            name
+            for name, skills in policy.rules["vacancy_operations"].items()
+            if entrypoint in skills
+        }
+        if vacancy
+        else legacy_entries[entrypoint]
+        if legacy
+        else PREVIEW_OPERATIONS | {"review"}
     )
     require(
         operation in operations,
@@ -1371,11 +1384,14 @@ def narrow_vacancy_scope(policy: Policy, scope: Json, operation: str) -> None:
         require(data == {"synthetic"}, "Vacancy extraction requires synthetic data")
         require(tools <= {"read-files"}, "Vacancy extraction only permits local reads")
         scope["providers"] = [
-            provider for provider in scope["providers"]
+            provider
+            for provider in scope["providers"]
             if policy.provider(provider)["locality"] == "local"
         ]
         scope["destinations"] = [
-            destination for destination in scope["destinations"] if destination == "local"
+            destination
+            for destination in scope["destinations"]
+            if destination == "local"
         ]
     elif operation == "retrieval":
         require(
@@ -1410,7 +1426,8 @@ def resolve_request(policy: Policy, request: Json, report: Json) -> None:
     elif entrypoint == "v-draft-reply" or operation == "reply-draft":
         report["effect_scope"] = "draft-only"
     elif (entrypoint.startswith("v-") and operation == "discovery") or entrypoint in {
-        "v-find-targets", "v-research",
+        "v-find-targets",
+        "v-research",
     }:
         report["effect_scope"] = "read-only"
     approval = approval_decision(request, options)
@@ -1428,7 +1445,7 @@ def resolve_request(policy: Policy, request: Json, report: Json) -> None:
 
 
 def preview(policy: Policy, request: Json) -> Json:
-    report = {
+    report: Json = {
         "policy_digest": policy.digest,
         "status": "hold",
         "launch_allowed": False,

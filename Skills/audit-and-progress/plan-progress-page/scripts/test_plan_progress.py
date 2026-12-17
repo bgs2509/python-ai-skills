@@ -63,34 +63,62 @@ def test_states_out_of_order_are_rejected() -> None:
 
 
 def test_encode_matches_historical_claude_project_dir_naming() -> None:
-    assert session_hours.encode("/home/bgs/ai-steward/Gena_Beeline_Local/python-ai-skills") == (
-        "-home-bgs-ai-steward-Gena-Beeline-Local-python-ai-skills"
-    )
+    assert session_hours.encode(
+        "/home/bgs/ai-steward/Gena_Beeline_Local/python-ai-skills"
+    ) == ("-home-bgs-ai-steward-Gena-Beeline-Local-python-ai-skills")
 
 
-def test_records_use_exact_project_in_selected_legacy_directories(tmp_path: Path) -> None:
+def test_records_use_exact_project_in_selected_legacy_directories(
+    tmp_path: Path,
+) -> None:
     project = tmp_path / "work" / "Proj"
     project.mkdir(parents=True)
     base = session_hours.encode(str(project))
-    for name in (base, base + "--claude-worktrees-feat", base + "-web", base + "/nested-session"):
+    for name in (
+        base,
+        base + "--claude-worktrees-feat",
+        base + "-web",
+        base + "/nested-session",
+    ):
         directory = tmp_path / name
         directory.mkdir()
-        (directory / "sample.jsonl").write_text(json.dumps({"timestamp": "2026-01-03T11:00:00Z", "cwd": str(project), "label": name}))
+        (directory / "sample.jsonl").write_text(
+            json.dumps(
+                {
+                    "timestamp": "2026-01-03T11:00:00Z",
+                    "cwd": str(project),
+                    "label": name,
+                }
+            )
+        )
     found = session_hours.records(str(project), tmp_path)
-    assert sorted(record["label"] for _, record in found) == sorted([base, base + "--claude-worktrees-feat"])
-
+    assert sorted(record["label"] for _, record in found) == sorted(
+        [base, base + "--claude-worktrees-feat"]
+    )
 
 
 def test_working_hours_skips_breaks_and_clips_to_window() -> None:
     t0 = datetime(2026, 10, 15, 10, 0, tzinfo=timezone.utc)
     stamps = [t0 + timedelta(minutes=m) for m in (0, 5, 10, 40, 45, 200)]
     # gaps 5+5 counted, 30 is a break, 5 counted, 200 is outside the window
-    assert session_hours.working_hours(stamps, t0, t0 + timedelta(minutes=60), timedelta(minutes=10)) == 0.25
+    assert (
+        session_hours.working_hours(
+            stamps, t0, t0 + timedelta(minutes=60), timedelta(minutes=10)
+        )
+        == 0.25
+    )
 
 
 def test_find_start_ignores_injected_text_and_respects_since(tmp_path: Path) -> None:
     def rec(ts: str, content: object) -> str:
-        return json.dumps({"type": "user", "timestamp": ts, "cwd": project, "message": {"content": content}})
+        return json.dumps(
+            {
+                "type": "user",
+                "timestamp": ts,
+                "cwd": project,
+                "message": {"content": content},
+            }
+        )
 
     project = "/tmp/demo"
     archive_project = tmp_path / session_hours.encode(project)
@@ -100,14 +128,25 @@ def test_find_start_ignores_injected_text_and_respects_since(tmp_path: Path) -> 
         "\n".join(
             [
                 rec("2026-10-01T08:00:00Z", "old release plan"),
-                rec("2026-10-14T09:00:00Z", "<local-command-stdout>release</local-command-stdout>"),
-                rec("2026-10-14T10:00:00Z", [{"type": "tool_result", "content": "release"}]),
-                rec("2026-10-14T15:26:00Z", [{"type": "text", "text": "Можно выкатить release за два дня?"}]),
+                rec(
+                    "2026-10-14T09:00:00Z",
+                    "<local-command-stdout>release</local-command-stdout>",
+                ),
+                rec(
+                    "2026-10-14T10:00:00Z",
+                    [{"type": "tool_result", "content": "release"}],
+                ),
+                rec(
+                    "2026-10-14T15:26:00Z",
+                    [{"type": "text", "text": "Можно выкатить release за два дня?"}],
+                ),
             ]
         )
     )
     since = datetime(2026, 10, 14, tzinfo=timezone.utc)
-    hits = session_hours.find_start(session_hours.records(project, tmp_path), "release", top=5, since=since)
+    hits = session_hours.find_start(
+        session_hours.records(project, tmp_path), "release", top=5, since=since
+    )
     assert [h.hour for h in hits] == [15]
 
 
@@ -134,17 +173,52 @@ def test_page_carries_the_stage_dialog() -> None:
     assert "Столбец этапов: доли часов плана" in page
 
 
-def test_renderer_counts_overlaps_excludes_idle_and_reports_missing_clock(tmp_path: Path) -> None:
+def test_renderer_counts_overlaps_excludes_idle_and_reports_missing_clock(
+    tmp_path: Path,
+) -> None:
     p = plan()
     p["work_evidence"] = {
-        "plan_start": {"at": "2026-10-14T18:59:00+03:00", "source": "release ledger <checked>"},
+        "plan_start": {
+            "at": "2026-10-14T18:59:00+03:00",
+            "source": "release ledger <checked>",
+        },
         "intervals": [
-            {"start": "2026-10-14T16:00:00Z", "end": "2026-10-14T16:30:00Z", "state": "active", "source": "ledger A"},
-            {"start": "2026-10-14T19:15:00+03:00", "end": "2026-10-14T19:45:00+03:00", "state": "active", "source": "ledger B"},
-            {"start": "2026-10-14T16:45:00Z", "end": "2026-10-14T17:30:00Z", "state": "idle", "source": "ledger A"},
-            {"start": "2026-10-14T17:30:00Z", "end": "2026-10-14T17:45:00Z", "state": "active", "source": "ledger A"},
-            {"start": "2026-10-14T17:45:00", "end": "2026-10-14T18:00:00Z", "state": "active", "source": "missing offset"},
-            {"start": None, "end": "2026-10-14T18:00:00Z", "state": "active", "source": "missing start"},
+            {
+                "start": "2026-10-14T16:00:00Z",
+                "end": "2026-10-14T16:30:00Z",
+                "state": "active",
+                "source": "ledger A",
+            },
+            {
+                "start": "2026-10-14T19:15:00+03:00",
+                "end": "2026-10-14T19:45:00+03:00",
+                "state": "active",
+                "source": "ledger B",
+            },
+            {
+                "start": "2026-10-14T16:45:00Z",
+                "end": "2026-10-14T17:30:00Z",
+                "state": "idle",
+                "source": "ledger A",
+            },
+            {
+                "start": "2026-10-14T17:30:00Z",
+                "end": "2026-10-14T17:45:00Z",
+                "state": "active",
+                "source": "ledger A",
+            },
+            {
+                "start": "2026-10-14T17:45:00",
+                "end": "2026-10-14T18:00:00Z",
+                "state": "active",
+                "source": "missing offset",
+            },
+            {
+                "start": None,
+                "end": "2026-10-14T18:00:00Z",
+                "state": "active",
+                "source": "missing start",
+            },
         ],
     }
     source = tmp_path / "synthetic-plan.json"
@@ -157,7 +231,10 @@ def test_renderer_counts_overlaps_excludes_idle_and_reports_missing_clock(tmp_pa
     assert "Полное рабочее время</b> — неизвестно" in body
     assert "Интервалы без подтверждённых границ</b> — 2" in body
     assert "release ledger &lt;checked&gt;" in body
-    assert all(provenance in body for provenance in ("ledger A", "ledger B", "missing offset", "missing start"))
+    assert all(
+        provenance in body
+        for provenance in ("ledger A", "ledger B", "missing offset", "missing start")
+    )
 
 
 def test_renderer_shows_unknown_without_work_evidence_or_clock(tmp_path: Path) -> None:
@@ -177,20 +254,37 @@ def test_renderer_shows_unknown_without_work_evidence_or_clock(tmp_path: Path) -
     assert "Для календарных графиков не хватает дат." in page
 
 
-def test_verified_idle_is_zero_but_unavailable_history_is_unknown(tmp_path: Path, capsys) -> None:
+def test_verified_idle_is_zero_but_unavailable_history_is_unknown(
+    tmp_path: Path, capsys
+) -> None:
     p = plan()
     p["work_evidence"] = {
         "intervals": [
-            {"start": "2026-10-14T16:00:00Z", "end": "2026-10-14T16:30:00Z", "state": "idle", "source": "recorded break"}
+            {
+                "start": "2026-10-14T16:00:00Z",
+                "end": "2026-10-14T16:30:00Z",
+                "state": "idle",
+                "source": "recorded break",
+            }
         ],
     }
     assert "Учтённое рабочее время</b> — 0 ч" in render.render(p)
-    assert session_hours.main(
-        [
-            "hours", "--project", str(tmp_path), "--history-root", str(tmp_path / "missing"),
-            "--from", "2026-10-14 16:00", "--to", "2026-10-14 18:00",
-        ],
-    ) == 1
+    assert (
+        session_hours.main(
+            [
+                "hours",
+                "--project",
+                str(tmp_path),
+                "--history-root",
+                str(tmp_path / "missing"),
+                "--from",
+                "2026-10-14 16:00",
+                "--to",
+                "2026-10-14 18:00",
+            ],
+        )
+        == 1
+    )
     assert "unknown" in capsys.readouterr().err
 
 
@@ -198,7 +292,11 @@ def test_invalid_interval_provenance_or_reversed_clock_is_rejected() -> None:
     p = plan()
     p["work_evidence"] = {
         "intervals": [
-            {"start": "2026-10-14T16:30:00Z", "end": "2026-10-14T16:00:00Z", "state": "active"},
+            {
+                "start": "2026-10-14T16:30:00Z",
+                "end": "2026-10-14T16:00:00Z",
+                "state": "active",
+            },
         ],
     }
     assert any("requires provenance" in error for error in render.validate(p))
@@ -210,15 +308,26 @@ def test_unclocked_work_is_unknown_even_with_provenance() -> None:
     p = plan()
     p["work_evidence"] = {
         "plan_start": {"at": None, "source": "start record without a clock"},
-        "intervals": [{"start": None, "end": None, "state": "active", "source": "work record without clocks"}],
+        "intervals": [
+            {
+                "start": None,
+                "end": None,
+                "state": "active",
+                "source": "work record without clocks",
+            }
+        ],
     }
     body = render.render(p)
     assert "Учтённое рабочее время</b> — неизвестно" in body
-    assert "Подтверждённое начало</b> — неизвестно (start record without a clock)" in body
+    assert (
+        "Подтверждённое начало</b> — неизвестно (start record without a clock)" in body
+    )
     assert "Интервалы без подтверждённых границ</b> — 1" in body
 
 
-def test_historical_reader_returns_timestamps_without_private_transcript_details(tmp_path: Path, capsys) -> None:
+def test_historical_reader_returns_timestamps_without_private_transcript_details(
+    tmp_path: Path, capsys
+) -> None:
     project = "/tmp/demo"
     archive = tmp_path / session_hours.encode(project)
     archive.mkdir()
@@ -244,23 +353,48 @@ def test_historical_reader_returns_timestamps_without_private_transcript_details
     assert start.out.splitlines() == ["2026-01-03 11:00", "2026-01-03 11:05"]
     assert start.err == ""
 
-    assert session_hours.main(["hours", *common, "--from", "2026-01-03 11:00", "--to", "2026-01-03 11:05"]) == 0
+    assert (
+        session_hours.main(
+            ["hours", *common, "--from", "2026-01-03 11:00", "--to", "2026-01-03 11:05"]
+        )
+        == 0
+    )
     hours = capsys.readouterr()
     assert hours.out.startswith("estimated 0.08 h")
-    for private in (transcript.stem, "MOCK_PRIVATE_SESSION_ID", "MOCK_PRIVATE_CONTENT", str(tmp_path)):
+    for private in (
+        transcript.stem,
+        "MOCK_PRIVATE_SESSION_ID",
+        "MOCK_PRIVATE_CONTENT",
+        str(tmp_path),
+    ):
         assert private not in hours.out + hours.err
 
 
 def _archive_payload(content: object) -> str:
-    event = {"type": "user", "timestamp": "2026-01-03T11:00:00Z", "cwd": "/tmp/demo", "message": content}
+    event = {
+        "type": "user",
+        "timestamp": "2026-01-03T11:00:00Z",
+        "cwd": "/tmp/demo",
+        "message": content,
+    }
     return json.dumps(event)
 
 
 def _historical_start(root: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
-            sys.executable, "-I", session_hours.__file__, "start", "--project", "/tmp/demo",
-            "--history-root", str(root), "--pattern", "synthetic task", "--tz", "UTC",
+            sys.executable,
+            "-I",
+            session_hours.__file__,
+            "start",
+            "--project",
+            "/tmp/demo",
+            "--history-root",
+            str(root),
+            "--pattern",
+            "synthetic task",
+            "--tz",
+            "UTC",
         ],
         capture_output=True,
         text=True,
@@ -282,13 +416,19 @@ def test_historical_reader_holds_external_file_link(tmp_path: Path) -> None:
     assert "unknown" in result.stderr
 
 
-def test_historical_reader_holds_external_project_directory_link(tmp_path: Path) -> None:
+def test_historical_reader_holds_external_project_directory_link(
+    tmp_path: Path,
+) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "example.jsonl").write_text(_archive_payload({"content": "synthetic task"}))
+    (outside / "example.jsonl").write_text(
+        _archive_payload({"content": "synthetic task"})
+    )
     root = tmp_path / "archive"
     root.mkdir()
-    (root / session_hours.encode("/tmp/demo")).symlink_to(outside, target_is_directory=True)
+    (root / session_hours.encode("/tmp/demo")).symlink_to(
+        outside, target_is_directory=True
+    )
 
     result = _historical_start(root)
     assert result.returncode == 1
@@ -300,7 +440,9 @@ def test_historical_reader_holds_symlink_root(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     project = outside / session_hours.encode("/tmp/demo")
     project.mkdir(parents=True)
-    (project / "example.jsonl").write_text(_archive_payload({"content": "synthetic task"}))
+    (project / "example.jsonl").write_text(
+        _archive_payload({"content": "synthetic task"})
+    )
     root = tmp_path / "archive"
     root.symlink_to(outside, target_is_directory=True)
 
@@ -310,7 +452,9 @@ def test_historical_reader_holds_symlink_root(tmp_path: Path) -> None:
     assert "unknown" in result.stderr
 
 
-def test_historical_reader_ignores_fifo_even_with_a_transcript_suffix(tmp_path: Path) -> None:
+def test_historical_reader_ignores_fifo_even_with_a_transcript_suffix(
+    tmp_path: Path,
+) -> None:
     project = tmp_path / session_hours.encode("/tmp/demo")
     project.mkdir()
     os.mkfifo(project / "pipe.jsonl")
@@ -330,7 +474,12 @@ def test_historical_reader_ignores_malformed_messages(tmp_path: Path) -> None:
             for message in (
                 "invalid message object",
                 {"content": 7},
-                {"content": [{"type": "text", "text": 12}, {"type": "text", "text": "synthetic task"}]},
+                {
+                    "content": [
+                        {"type": "text", "text": 12},
+                        {"type": "text", "text": "synthetic task"},
+                    ]
+                },
             )
         )
     )
@@ -341,7 +490,9 @@ def test_historical_reader_ignores_malformed_messages(tmp_path: Path) -> None:
     assert result.stderr == ""
 
 
-def _history_request(root: Path, project: str, mode: str) -> subprocess.CompletedProcess[str]:
+def _history_request(
+    root: Path, project: str, mode: str
+) -> subprocess.CompletedProcess[str]:
     arguments = (
         ["--pattern", "synthetic task"]
         if mode == "start"
@@ -349,8 +500,17 @@ def _history_request(root: Path, project: str, mode: str) -> subprocess.Complete
     )
     return subprocess.run(
         [
-            sys.executable, "-I", session_hours.__file__, mode, "--project", project,
-            "--history-root", str(root), "--tz", "UTC", *arguments,
+            sys.executable,
+            "-I",
+            session_hours.__file__,
+            mode,
+            "--project",
+            project,
+            "--history-root",
+            str(root),
+            "--tz",
+            "UTC",
+            *arguments,
         ],
         capture_output=True,
         text=True,
@@ -372,18 +532,24 @@ def test_historical_reader_rejects_all_unproven_project_records(tmp_path: Path) 
                 raw + '"timestamp":"2026-01-03T11:01:00Z","cwd":"/tmp/demo/name"}',
                 raw + '"timestamp":"2026-01-03T11:02:00Z"}',
                 raw + '"timestamp":"2026-01-03T11:03:00Z","cwd":["/tmp/demo-name"]}',
-                raw + '"timestamp":"2026-01-03T11:04:00Z","cwd":"/tmp/demo/name","cwd":"/tmp/demo-name"}',
-                raw + '"timestamp":"2026-01-03T11:05:00Z","cwd":"/tmp/../tmp/demo-name"}',
+                raw
+                + '"timestamp":"2026-01-03T11:04:00Z","cwd":"/tmp/demo/name","cwd":"/tmp/demo-name"}',
+                raw
+                + '"timestamp":"2026-01-03T11:05:00Z","cwd":"/tmp/../tmp/demo-name"}',
             ]
         ),
         encoding="utf-8",
     )
-    results = [_history_request(tmp_path, requested, mode) for mode in ("start", "hours")]
+    results = [
+        _history_request(tmp_path, requested, mode) for mode in ("start", "hours")
+    ]
     assert [result.returncode for result in results] == [1, 1]
     assert all(result.stdout == "" and "unknown" in result.stderr for result in results)
 
 
-def test_historical_reader_uses_only_exact_project_timestamps_in_mixed_archive(tmp_path: Path) -> None:
+def test_historical_reader_uses_only_exact_project_timestamps_in_mixed_archive(
+    tmp_path: Path,
+) -> None:
     requested = "/tmp/demo-name"
     other = "/tmp/demo/name"
     directory = tmp_path / session_hours.encode(requested)

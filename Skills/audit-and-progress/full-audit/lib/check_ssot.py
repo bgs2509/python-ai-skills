@@ -8,10 +8,10 @@ Checks (best-effort; missing artefacts are skipped not failed):
 3. requirements.xml older than discovery.md frontmatter mtime (regen needed).
 4. technology.xml older than design.md frontmatter mtime.
 """
+
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -53,8 +53,12 @@ def check_xml_vs_code(dirs: list[str]) -> None:
     # Don't fail on missing_in_graph; just warn (info-level)
     if missing_in_graph:
         sample = ", ".join(missing_in_graph[:5])
-        more = f" (+{len(missing_in_graph) - 5} more)" if len(missing_in_graph) > 5 else ""
-        print(f"INFO: {len(missing_in_graph)} source *.py not in knowledge-graph.xml: {sample}{more}")
+        more = (
+            f" (+{len(missing_in_graph) - 5} more)" if len(missing_in_graph) > 5 else ""
+        )
+        print(
+            f"INFO: {len(missing_in_graph)} source *.py not in knowledge-graph.xml: {sample}{more}"
+        )
 
 
 def check_xml_freshness(pairs: list[tuple[str, Path, list[Path]]]) -> None:
@@ -78,7 +82,9 @@ def _extract_file(issue: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json-out", type=Path, default=None)
-    parser.add_argument("dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)")
+    parser.add_argument(
+        "dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)"
+    )
     args = parser.parse_args()
     if not (ROOT / "docs").exists():
         print("docs/ absent — skipping SSoT drift checks")
@@ -94,9 +100,7 @@ def main() -> int:
             for i in ISSUES:
                 print(f"DRIFT: {i}")
                 file = _extract_file(i)
-                emit_finding(
-                    sidecar, "10-ssot-drift", file, 0, "middle", "drift", i
-                )
+                emit_finding(sidecar, "10-ssot-drift", file, 0, "middle", "drift", i)
         return 1
     print("OK: no SSoT drift detected.")
     return 0

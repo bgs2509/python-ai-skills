@@ -1,4 +1,5 @@
 """Tests for lib/stagnation.py."""
+
 import json
 import sys
 from pathlib import Path
@@ -9,9 +10,13 @@ import stagnation  # noqa: E402
 
 
 def _write(path: Path, fps: list[tuple[str, str]]):
-    path.write_text(json.dumps({
-        "findings": [{"fingerprint": fp, "severity": sev} for fp, sev in fps],
-    }))
+    path.write_text(
+        json.dumps(
+            {
+                "findings": [{"fingerprint": fp, "severity": sev} for fp, sev in fps],
+            }
+        )
+    )
 
 
 def test_no_prev_returns_false(tmp_path):
@@ -42,7 +47,10 @@ def test_full_overlap_triggers_stagnation(tmp_path):
 
 def test_threshold_boundary(tmp_path):
     cur, prev = tmp_path / "r2.json", tmp_path / "r1.json"
-    _write(prev, [("a", "critical"), ("b", "critical"), ("c", "critical"), ("d", "critical")])
+    _write(
+        prev,
+        [("a", "critical"), ("b", "critical"), ("c", "critical"), ("d", "critical")],
+    )
     _write(cur, [("a", "critical"), ("b", "critical")])  # 2/4 = 0.5
     assert stagnation.detect(cur, prev, threshold=0.5)["stagnation"] is True
     assert stagnation.detect(cur, prev, threshold=0.6)["stagnation"] is False

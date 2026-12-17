@@ -9,6 +9,7 @@ Usage:
       --self-check-sidecar .full_audit_tmp/sidecars/10-ssot-drift.jsonl
       [--self-check-sidecar ... (repeatable)]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from check_ai_section import validate
-from fingerprint import compute_fingerprint, compute_fingerprint_loose, normalize_message
+from fingerprint import (
+    compute_fingerprint,
+    compute_fingerprint_loose,
+    normalize_message,
+)
 from normalize_findings import (
     normalize_ai_findings,
     parse_gitleaks,
@@ -71,7 +76,9 @@ def aggregate(
     if ai_report_path:
         if expected_revision is None:
             raise ValueError("AI findings require the expected audited commit")
-        findings = validate(ai_report_path.read_text(encoding="utf-8"), expected_revision)
+        findings = validate(
+            ai_report_path.read_text(encoding="utf-8"), expected_revision
+        )
         all_findings.extend(normalize_ai_findings(findings))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,7 +98,13 @@ def main() -> int:
     p.add_argument("--self-check-sidecar", type=Path, action="append", default=[])
     args = p.parse_args()
     try:
-        n = aggregate(args.excerpts, args.out, args.ai_report, args.self_check_sidecar, args.revision)
+        n = aggregate(
+            args.excerpts,
+            args.out,
+            args.ai_report,
+            args.self_check_sidecar,
+            args.revision,
+        )
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1

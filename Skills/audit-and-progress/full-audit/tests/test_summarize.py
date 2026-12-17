@@ -1,4 +1,5 @@
 """Final verdict line of summarize.py (bd python-ai-skills-aw0.2)."""
+
 from __future__ import annotations
 
 import json
@@ -18,18 +19,30 @@ def _summarize(tmp_path: Path, rows: list[dict]) -> subprocess.CompletedProcess[
 
 
 def _row(check_id: str, status: str) -> dict:
-    return {"id": check_id, "name": check_id, "status": status, "exit": 0, "metric": "-"}
+    return {
+        "id": check_id,
+        "name": check_id,
+        "status": status,
+        "exit": 0,
+        "metric": "-",
+    }
 
 
 def test_skipped_required_check_is_named_not_reported_as_pass(tmp_path: Path) -> None:
     result = _summarize(
         tmp_path,
-        [_row("01-ruff-check", "PASS"), _row("06-pytest-unit", "SKIPPED"),
-         _row("12-contracts", "SKIPPED")],
+        [
+            _row("01-ruff-check", "PASS"),
+            _row("06-pytest-unit", "SKIPPED"),
+            _row("12-contracts", "SKIPPED"),
+        ],
     )
     assert result.returncode == 0
     assert "all required checks PASS" not in result.stdout
-    assert "no required failures; 2 required check(s) SKIPPED:\n    06-pytest-unit, 12-contracts" in result.stdout
+    assert (
+        "no required failures; 2 required check(s) SKIPPED:\n    06-pytest-unit, 12-contracts"
+        in result.stdout
+    )
 
 
 def test_skipped_optional_check_keeps_all_pass_line(tmp_path: Path) -> None:

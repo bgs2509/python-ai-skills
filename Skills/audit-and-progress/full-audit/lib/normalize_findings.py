@@ -1,4 +1,5 @@
 """Per-tool parsers: raw tool output → list[Finding dict]."""
+
 from __future__ import annotations
 
 import json as _json
@@ -20,14 +21,16 @@ def parse_ruff(raw: str) -> list[dict[str, Any]]:
         m = _RUFF_LINE.match(line)
         if not m:
             continue
-        out.append({
-            "check_id": "01-ruff-check",
-            "file": m.group("file"),
-            "line": int(m.group("line")),
-            "severity": "middle",
-            "rule_id": m.group("rule"),
-            "message_raw": m.group("msg"),
-        })
+        out.append(
+            {
+                "check_id": "01-ruff-check",
+                "file": m.group("file"),
+                "line": int(m.group("line")),
+                "severity": "middle",
+                "rule_id": m.group("rule"),
+                "message_raw": m.group("msg"),
+            }
+        )
     return out
 
 
@@ -37,14 +40,16 @@ def parse_mypy(raw: str) -> list[dict[str, Any]]:
         m = _MYPY_LINE.match(line)
         if not m:
             continue
-        out.append({
-            "check_id": "03-mypy",
-            "file": m.group("file"),
-            "line": int(m.group("line")),
-            "severity": "middle",
-            "rule_id": m.group("rule") or "mypy",
-            "message_raw": m.group("msg"),
-        })
+        out.append(
+            {
+                "check_id": "03-mypy",
+                "file": m.group("file"),
+                "line": int(m.group("line")),
+                "severity": "middle",
+                "rule_id": m.group("rule") or "mypy",
+                "message_raw": m.group("msg"),
+            }
+        )
     return out
 
 
@@ -55,14 +60,16 @@ def parse_gitleaks(raw: str) -> list[dict[str, Any]]:
         return []
     out: list[dict[str, Any]] = []
     for item in data or []:
-        out.append({
-            "check_id": "04-gitleaks",
-            "file": item.get("File", "<unknown>"),
-            "line": int(item.get("StartLine", 0)),
-            "severity": "critical",
-            "rule_id": item.get("RuleID", "leak"),
-            "message_raw": item.get("Description", "secret detected"),
-        })
+        out.append(
+            {
+                "check_id": "04-gitleaks",
+                "file": item.get("File", "<unknown>"),
+                "line": int(item.get("StartLine", 0)),
+                "severity": "critical",
+                "rule_id": item.get("RuleID", "leak"),
+                "message_raw": item.get("Description", "secret detected"),
+            }
+        )
     return out
 
 

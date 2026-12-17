@@ -3,6 +3,7 @@
 Pure parsing + classification logic is tested directly; the subprocess-backed
 ``diagnose_repo`` is tested with an injected fake runner so no real git is touched.
 """
+
 from __future__ import annotations
 
 import json
@@ -28,6 +29,7 @@ SYNC = Path(__file__).resolve().parents[1] / "lib/sync.py"
 
 # --- parse_status_porcelain ------------------------------------------------
 
+
 def test_porcelain_empty_means_clean():
     assert parse_status_porcelain("") == []
     assert parse_status_porcelain("\n") == []
@@ -40,6 +42,7 @@ def test_porcelain_lists_changed_files():
 
 # --- parse_ahead_behind ----------------------------------------------------
 
+
 def test_ahead_behind_parses_left_right_count():
     # `git rev-list --left-right --count @{u}...HEAD` => "<behind>\t<ahead>"
     assert parse_ahead_behind("0\t0\n") == (0, 0)
@@ -51,6 +54,7 @@ def test_ahead_behind_handles_spaces():
 
 
 # --- classify (the decision heart) -----------------------------------------
+
 
 def test_classify_no_remote_takes_priority():
     assert classify(has_remote=False, dirty=True, ahead=5, behind=5) == "no_remote"
@@ -78,6 +82,7 @@ def test_classify_up_to_date():
 
 # --- diagnose_repo with an injected fake runner ----------------------------
 
+
 class _FakeResult:
     def __init__(self, stdout: str = "", returncode: int = 0):
         self.stdout = stdout
@@ -103,7 +108,9 @@ def _make_runner(responses):
         if args[0] == "symbolic-ref" and args[-1] != "HEAD":
             return _FakeResult(returncode=1)
         if args[0] == "for-each-ref":
-            return _FakeResult(f"{args[-1]}\0origin\0refs/heads/main\0refs/remotes/origin/main\n")
+            return _FakeResult(
+                f"{args[-1]}\0origin\0refs/heads/main\0refs/remotes/origin/main\n"
+            )
         key = " ".join([cmd[0], *args[:2]])
         return responses.get(key, _FakeResult(defaults.get(key, "")))
 
@@ -111,12 +118,14 @@ def _make_runner(responses):
 
 
 def test_diagnose_clean_repo_up_to_date():
-    run = _make_runner({
-        "git symbolic-ref --quiet": _FakeResult("refs/heads/main\n"),
-        "git remote": _FakeResult("origin\n"),
-        "git status --porcelain=v1": _FakeResult(""),
-        "git rev-list --left-right": _FakeResult("0\t0\n"),
-    })
+    run = _make_runner(
+        {
+            "git symbolic-ref --quiet": _FakeResult("refs/heads/main\n"),
+            "git remote": _FakeResult("origin\n"),
+            "git status --porcelain=v1": _FakeResult(""),
+            "git rev-list --left-right": _FakeResult("0\t0\n"),
+        }
+    )
     st = diagnose_repo("/repo", run=run)
     assert isinstance(st, RepoStatus)
     assert st.state == "up_to_date"
@@ -126,23 +135,27 @@ def test_diagnose_clean_repo_up_to_date():
 
 
 def test_diagnose_dirty_repo():
-    run = _make_runner({
-        "git symbolic-ref --quiet": _FakeResult("refs/heads/dev\n"),
-        "git remote": _FakeResult("origin\n"),
-        "git status --porcelain=v1": _FakeResult(" M a.py\n"),
-        "git rev-list --left-right": _FakeResult("0\t0\n"),
-    })
+    run = _make_runner(
+        {
+            "git symbolic-ref --quiet": _FakeResult("refs/heads/dev\n"),
+            "git remote": _FakeResult("origin\n"),
+            "git status --porcelain=v1": _FakeResult(" M a.py\n"),
+            "git rev-list --left-right": _FakeResult("0\t0\n"),
+        }
+    )
     st = diagnose_repo("/repo", run=run)
     assert st.state == "dirty"
     assert st.dirty_files == ["a.py"]
 
 
 def test_diagnose_no_remote_skips_ahead_behind():
-    run = _make_runner({
-        "git symbolic-ref --quiet": _FakeResult("refs/heads/main\n"),
-        "git remote": _FakeResult("\n"),
-        "git status --porcelain=v1": _FakeResult(""),
-    })
+    run = _make_runner(
+        {
+            "git symbolic-ref --quiet": _FakeResult("refs/heads/main\n"),
+            "git remote": _FakeResult("\n"),
+            "git status --porcelain=v1": _FakeResult(""),
+        }
+    )
     st = diagnose_repo("/repo", run=run)
     assert st.has_remote is False
     assert st.state == "no_remote"
@@ -150,6 +163,7 @@ def test_diagnose_no_remote_skips_ahead_behind():
 
 
 # --- parse_find_output (projects-sync discovery) ---------------------------
+
 
 def test_find_output_strips_git_suffix_and_sorts():
     out = "/home/u/b/.git\n/home/u/a/.git\n"
@@ -168,10 +182,16 @@ def test_find_output_dedups():
 
 # --- status_to_dict (CLI serialization) ------------------------------------
 
+
 def test_status_to_dict_adds_derived_dirty_flag():
     st = RepoStatus(
-        path="/r", branch="main", has_remote=True,
-        dirty_files=["a.py"], ahead=1, behind=0, state="dirty",
+        path="/r",
+        branch="main",
+        has_remote=True,
+        dirty_files=["a.py"],
+        ahead=1,
+        behind=0,
+        state="dirty",
     )
     d = status_to_dict(st)
     assert d["dirty"] is True
@@ -181,7 +201,9 @@ def test_status_to_dict_adds_derived_dirty_flag():
 
 
 def git(path, *args):
-    return subprocess.run(["git", *args], cwd=path, text=True, capture_output=True, check=True)
+    return subprocess.run(
+        ["git", *args], cwd=path, text=True, capture_output=True, check=True
+    )
 
 
 @pytest.fixture
@@ -197,7 +219,9 @@ def checkout(tmp_path, monkeypatch):
     root.mkdir()
     git(root, "init", "-qb", "main")
     (root / "a").write_text("checkout\n")
-    (root / ".gitignore").write_text("*.ignored\nartifacts/*\n!artifacts/keep\ntracked*\n")
+    (root / ".gitignore").write_text(
+        "*.ignored\nartifacts/*\n!artifacts/keep\ntracked*\n"
+    )
     (root / "tracked").write_text("tracked despite ignore pattern\n")
     git(root, "add", "--", "a", ".gitignore")
     git(root, "add", "-f", "--", "tracked")
@@ -206,13 +230,30 @@ def checkout(tmp_path, monkeypatch):
 
 
 def sync_cli(*args, env=None):
-    result = subprocess.run([sys.executable, "-B", str(SYNC), *map(str, args)],
-                            capture_output=True, text=True, env=env, check=False)
+    result = subprocess.run(
+        [sys.executable, "-B", str(SYNC), *map(str, args)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
     return result.returncode, json.loads(result.stdout)
 
 
-@pytest.mark.parametrize("kind", ["missing", "nested", "detached", "untracked-origin", "wrong-origin", "broken-tracking"])
-def test_diagnose_fails_closed_for_unverified_identity_or_tracking(checkout, tmp_path, kind):
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "missing",
+        "nested",
+        "detached",
+        "untracked-origin",
+        "wrong-origin",
+        "broken-tracking",
+    ],
+)
+def test_diagnose_fails_closed_for_unverified_identity_or_tracking(
+    checkout, tmp_path, kind
+):
     path = checkout
     if kind == "missing":
         path = tmp_path
@@ -224,7 +265,14 @@ def test_diagnose_fails_closed_for_unverified_identity_or_tracking(checkout, tmp
     else:
         git(checkout, "remote", "add", "origin", "https://github.com/acme/fixture")
         if kind == "wrong-origin":
-            git(checkout, "remote", "set-url", "--push", "origin", "git@github.com:someone/other.git")
+            git(
+                checkout,
+                "remote",
+                "set-url",
+                "--push",
+                "origin",
+                "git@github.com:someone/other.git",
+            )
         elif kind == "broken-tracking":
             git(checkout, "config", "branch.main.remote", "origin")
             git(checkout, "config", "branch.main.merge", "refs/heads/gone")
@@ -236,30 +284,57 @@ def test_report_uses_explicit_repo_and_keeps_index_refs_and_files(checkout, tmp_
     other = tmp_path / "other"
     git(tmp_path, "clone", "-q", str(checkout), str(other))
     git(checkout, "remote", "add", "origin", "https://github.com/Acme/Fixture.git")
-    git(checkout, "remote", "set-url", "--push", "origin", "git@github.com:acme/fixture.git")
+    git(
+        checkout,
+        "remote",
+        "set-url",
+        "--push",
+        "origin",
+        "git@github.com:acme/fixture.git",
+    )
     tip = git(checkout, "rev-parse", "HEAD").stdout.strip()
     git(checkout, "update-ref", "refs/remotes/origin/main", tip)
     git(checkout, "branch", "--set-upstream-to=origin/main")
     (checkout / "a").write_text("ahead\n")
     git(checkout, "commit", "-qam", "ahead")
-    before = ((checkout / ".git/index").read_bytes(), git(checkout, "show-ref").stdout, (checkout / "a").read_bytes())
-    redirected = {**os.environ, "GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(other),
-                  "GIT_INDEX_FILE": str(other / ".git/index")}
+    before = (
+        (checkout / ".git/index").read_bytes(),
+        git(checkout, "show-ref").stdout,
+        (checkout / "a").read_bytes(),
+    )
+    redirected = {
+        **os.environ,
+        "GIT_DIR": str(other / ".git"),
+        "GIT_WORK_TREE": str(other),
+        "GIT_INDEX_FILE": str(other / ".git/index"),
+    }
     code, report = sync_cli("diagnose", checkout, env=redirected)
     assert code == 0 and report["state"] == "ahead" and report["ahead"] == 1
     assert report["path"] == str(checkout)
     assert report["origin"] == "acme/fixture" and report["tracking_tip"] == tip
-    assert ((checkout / ".git/index").read_bytes(), git(checkout, "show-ref").stdout, (checkout / "a").read_bytes()) == before
+    assert (
+        (checkout / ".git/index").read_bytes(),
+        git(checkout, "show-ref").stdout,
+        (checkout / "a").read_bytes(),
+    ) == before
 
 
-def test_ignore_only_artifact_check_fails_for_tracked_unignored_and_symlink_paths(checkout):
+def test_ignore_only_artifact_check_fails_for_tracked_unignored_and_symlink_paths(
+    checkout,
+):
     (checkout / "a.ignored").write_text("ignored")
     (checkout / "alias.ignored").symlink_to(checkout / "a")
     artifacts = checkout / "artifacts"
     artifacts.mkdir()
     (artifacts / "keep").write_text("unignored")
     assert sync_cli("artifact", checkout, "a.ignored")[0] == 0
-    for unsafe in ("tracked", "a", "alias.ignored", "artifacts", "../checkout/a.ignored"):
+    for unsafe in (
+        "tracked",
+        "a",
+        "alias.ignored",
+        "artifacts",
+        "../checkout/a.ignored",
+    ):
         code, report = sync_cli("artifact", checkout, unsafe)
         assert code == 2 and report["state"] == "blocked"
 
@@ -290,7 +365,13 @@ def test_push_holds_when_origin_changes_during_remote_observation(checkout):
 
     def run(cmd, cwd):
         if "ls-remote" in cmd:
-            git(checkout, "remote", "set-url", "origin", "https://github.com/acme/replacement")
+            git(
+                checkout,
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/acme/replacement",
+            )
             return subprocess.CompletedProcess(cmd, 0, f"{tip}\trefs/heads/main\n", "")
         if "push" in cmd:
             transfers.append(cmd)
@@ -314,7 +395,12 @@ def test_fetch_uses_exact_checked_out_branch_and_upstream(checkout):
     git(checkout, "checkout", "-qb", branch, "--track", "origin/feature")
     (checkout / "a").write_text("different tip\n")
     git(checkout, "commit", "-qam", "different tip")
-    git(checkout, "update-ref", "refs/remotes/origin/main", git(checkout, "rev-parse", "HEAD").stdout.strip())
+    git(
+        checkout,
+        "update-ref",
+        "refs/remotes/origin/main",
+        git(checkout, "rev-parse", "HEAD").stdout.strip(),
+    )
     transfers = []
 
     def run(cmd, cwd):
@@ -357,11 +443,15 @@ def test_action_refuses_a_report_from_another_checkout(checkout, tmp_path):
     git(other, "remote", "remove", "origin")
     report = status_to_dict(diagnose_repo(str(checkout)))
     with pytest.raises(SyncError, match="changed"):
-        create_github_remote_and_push(str(other), expected=report, repository="acme/fixture")
+        create_github_remote_and_push(
+            str(other), expected=report, repository="acme/fixture"
+        )
 
 
 @pytest.mark.parametrize("action", ["fetch", "pull"])
-def test_fetch_and_pull_leave_ancillary_configured_refs_intact(checkout, tmp_path, monkeypatch, action):
+def test_fetch_and_pull_leave_ancillary_configured_refs_intact(
+    checkout, tmp_path, monkeypatch, action
+):
     from sync import _run, fast_forward_pull, fetch
 
     # Keep the effective URL check synthetic, while Git uses the real local transport
@@ -382,7 +472,13 @@ def test_fetch_and_pull_leave_ancillary_configured_refs_intact(checkout, tmp_pat
     git(checkout, "update-ref", "refs/remotes/origin/main", old)
     git(checkout, "branch", "--set-upstream-to=origin/main")
     git(checkout, "branch", "unrelated")
-    git(checkout, "config", "--add", "remote.origin.fetch", "+refs/heads/main:refs/heads/unrelated")
+    git(
+        checkout,
+        "config",
+        "--add",
+        "remote.origin.fetch",
+        "+refs/heads/main:refs/heads/unrelated",
+    )
     (checkout / "a").write_text("new origin content\n")
     tracked_child.unlink()
     tracked_dir.rmdir()
@@ -390,7 +486,14 @@ def test_fetch_and_pull_leave_ancillary_configured_refs_intact(checkout, tmp_pat
     git(checkout, "add", "-f", "-A", "--", "tracked-dir")
     git(checkout, "commit", "-qam", "new origin content")
     new = git(checkout, "rev-parse", "HEAD").stdout.strip()
-    git(origin, "fetch", "-q", "--no-write-fetch-head", str(checkout), "main:refs/heads/main")
+    git(
+        origin,
+        "fetch",
+        "-q",
+        "--no-write-fetch-head",
+        str(checkout),
+        "main:refs/heads/main",
+    )
     git(checkout, "reset", "--hard", old)
     if action == "pull":
         git(checkout, "update-ref", "refs/remotes/origin/main", new)
@@ -408,7 +511,9 @@ def test_fetch_and_pull_leave_ancillary_configured_refs_intact(checkout, tmp_pat
     assert result.returncode == 0, result.stderr
     assert git(checkout, "rev-parse", "refs/remotes/origin/main").stdout.strip() == new
     assert git(checkout, "rev-parse", "refs/heads/unrelated").stdout.strip() == old
-    assert git(checkout, "rev-parse", "HEAD").stdout.strip() == (new if action == "pull" else old)
+    assert git(checkout, "rev-parse", "HEAD").stdout.strip() == (
+        new if action == "pull" else old
+    )
     assert unrelated_artifact.read_bytes() == b"keep local data\n"
     if action == "pull":
         assert tracked_dir.read_text() == "new tracked file\n"
@@ -416,16 +521,19 @@ def test_fetch_and_pull_leave_ancillary_configured_refs_intact(checkout, tmp_pat
         assert tracked_child.read_text() == "old tracked entry\n"
 
 
-@pytest.mark.parametrize("local,incoming", [
-    ("payload.ignored", "payload.ignored"),
-    ("payload.ignored", "payload.ignored/nested"),
-    ("payload.ignored/nested", "payload.ignored"),
-    ("payload.ignored/keep", "payload.ignored/incoming"),
-    ("payload\nold.ignored", "payload\nold.ignored"),
-    ("dangling.ignored", "dangling.ignored/nested"),
-    ("late.ignored", "late.ignored"),
-    ("empty.ignored", "empty.ignored"),
-])
+@pytest.mark.parametrize(
+    "local,incoming",
+    [
+        ("payload.ignored", "payload.ignored"),
+        ("payload.ignored", "payload.ignored/nested"),
+        ("payload.ignored/nested", "payload.ignored"),
+        ("payload.ignored/keep", "payload.ignored/incoming"),
+        ("payload\nold.ignored", "payload\nold.ignored"),
+        ("dangling.ignored", "dangling.ignored/nested"),
+        ("late.ignored", "late.ignored"),
+        ("empty.ignored", "empty.ignored"),
+    ],
+)
 def test_pull_preserves_ignored_paths(checkout, tmp_path, monkeypatch, local, incoming):
     from sync import SyncError, _run, fast_forward_pull
 
@@ -489,7 +597,9 @@ def test_pull_preserves_ignored_paths(checkout, tmp_path, monkeypatch, local, in
         assert artifact.read_bytes() == artifact_bytes
 
 
-def test_fetch_holds_symbolic_tracking_destination_even_when_the_tip_matches(checkout, tmp_path, monkeypatch):
+def test_fetch_holds_symbolic_tracking_destination_even_when_the_tip_matches(
+    checkout, tmp_path, monkeypatch
+):
     from sync import SyncError, _run, fetch
 
     monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
@@ -504,7 +614,14 @@ def test_fetch_holds_symbolic_tracking_destination_even_when_the_tip_matches(che
     git(checkout, "branch", "unrelated")
     (checkout / "a").write_text("new origin content\n")
     git(checkout, "commit", "-qam", "new origin content")
-    git(origin, "fetch", "-q", "--no-write-fetch-head", str(checkout), "refs/heads/main:refs/heads/main")
+    git(
+        origin,
+        "fetch",
+        "-q",
+        "--no-write-fetch-head",
+        str(checkout),
+        "refs/heads/main:refs/heads/main",
+    )
     git(checkout, "reset", "--hard", old)
 
     def run(cmd, cwd):
@@ -543,9 +660,23 @@ def test_report_preserves_literal_cr_lf_and_non_utf8_filename_bytes(checkout):
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
-@pytest.mark.parametrize("kind", ["tracked", "symlink", "directory", "contents", "nested-repo", "substitute-target",
-                                  "ignored", "ignored-contents", "ignored-nested"])
-def test_artifact_transfer_requires_verified_ignored_receiving_target(checkout, tmp_path, dry_run, kind):
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "tracked",
+        "symlink",
+        "directory",
+        "contents",
+        "nested-repo",
+        "substitute-target",
+        "ignored",
+        "ignored-contents",
+        "ignored-nested",
+    ],
+)
+def test_artifact_transfer_requires_verified_ignored_receiving_target(
+    checkout, tmp_path, dry_run, kind
+):
     from sync import SyncError, _run, rsync_artifacts
 
     receiver = tmp_path / "receiver"
@@ -585,14 +716,23 @@ def test_artifact_transfer_requires_verified_ignored_receiving_target(checkout, 
         return _run(cmd, cwd)
 
     args = (str(checkout), artifact, "fixture-host", str(destination))
-    options = {"destination_root": str(receiver), "destination_engine": str(SYNC), "dry_run": dry_run, "run": run}
+    options = {
+        "destination_root": str(receiver),
+        "destination_engine": str(SYNC),
+        "dry_run": dry_run,
+        "run": run,
+    }
     if not dry_run:
         preview, approved = rsync_artifacts(*args, **(options | {"dry_run": True}))
         assert preview.returncode == 0
         transfers.clear()
         options["expected_receiver"] = approved
 
-    tracked = {"tracked": destination, "directory": destination / artifact, "contents": destination / "tracked"}
+    tracked = {
+        "tracked": destination,
+        "directory": destination / artifact,
+        "contents": destination / "tracked",
+    }
     if kind in tracked:
         tracked[kind].write_text("tracked receiver content\n")
         git(receiver, "add", "-f", "--", str(tracked[kind]))
@@ -626,9 +766,22 @@ def test_artifact_source_holds_a_file_tracked_in_nested_checkout(checkout):
     assert code == 2 and "checkout" in report["error"]
 
 
-@pytest.mark.parametrize("changed", ["source", "source-slash", "checkout", "git-dir", "common-dir",
-                                     "host", "destination", "engine"])
-def test_artifact_preview_cannot_authorize_another_transfer(checkout, tmp_path, changed):
+@pytest.mark.parametrize(
+    "changed",
+    [
+        "source",
+        "source-slash",
+        "checkout",
+        "git-dir",
+        "common-dir",
+        "host",
+        "destination",
+        "engine",
+    ],
+)
+def test_artifact_preview_cannot_authorize_another_transfer(
+    checkout, tmp_path, changed
+):
     from sync import SyncError, _run, rsync_artifacts
 
     for name in ("one.ignored", "two.ignored"):
@@ -657,7 +810,11 @@ def test_artifact_preview_cannot_authorize_another_transfer(checkout, tmp_path, 
         return _run(cmd, cwd)
 
     args = [str(checkout), "one.ignored/", "fixture-host", destination]
-    options = {"destination_root": str(receiver), "destination_engine": str(SYNC), "run": run}
+    options = {
+        "destination_root": str(receiver),
+        "destination_engine": str(SYNC),
+        "run": run,
+    }
     result, approved = rsync_artifacts(*args, dry_run=True, **options)
     assert result.returncode == 0 and approved["target"] == destination
     if changed == "git-dir":
@@ -667,9 +824,13 @@ def test_artifact_preview_cannot_authorize_another_transfer(checkout, tmp_path, 
     elif changed == "engine":
         options["destination_engine"] = str(engine)
     else:
-        index, value = {"source": (1, "two.ignored/"), "source-slash": (1, "one.ignored"),
-                        "checkout": (0, str(other)), "host": (2, "another-host"),
-                        "destination": (3, destination + "/")}[changed]
+        index, value = {
+            "source": (1, "two.ignored/"),
+            "source-slash": (1, "one.ignored"),
+            "checkout": (0, str(other)),
+            "host": (2, "another-host"),
+            "destination": (3, destination + "/"),
+        }[changed]
         args[index] = value
     commands.clear()
 
@@ -678,7 +839,9 @@ def test_artifact_preview_cannot_authorize_another_transfer(checkout, tmp_path, 
     assert commands == []
 
 
-def test_artifact_receiver_rechecks_git_at_start_and_holds_changed_target(checkout, tmp_path):
+def test_artifact_receiver_rechecks_git_at_start_and_holds_changed_target(
+    checkout, tmp_path
+):
     from sync import _run, rsync_artifacts
 
     receiver = tmp_path / "receiver"
@@ -695,15 +858,27 @@ def test_artifact_receiver_rechecks_git_at_start_and_holds_changed_target(checko
         if cmd[0] == "ssh":
             return _run(["sh", "-c", cmd[-1]], str(receiver))
         if cmd[0] == "rsync":
-            command = next(arg.split("=", 1)[1] for arg in cmd if arg.startswith("--rsync-path="))
+            command = next(
+                arg.split("=", 1)[1] for arg in cmd if arg.startswith("--rsync-path=")
+            )
             env = os.environ | {"PATH": f"{tmp_path}:{os.environ['PATH']}"}
             shell = f'{command} --server -n . "$1"'
-            return subprocess.run(["sh", "-c", shell, "fixture", str(destination)], env=env,
-                                  cwd=receiver, text=True, capture_output=True, check=False)
+            return subprocess.run(
+                ["sh", "-c", shell, "fixture", str(destination)],
+                env=env,
+                cwd=receiver,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
         return _run(cmd, cwd)
 
     args = (str(checkout), source.name, "fixture-host", str(destination))
-    options = {"destination_root": str(receiver), "destination_engine": str(SYNC), "run": run}
+    options = {
+        "destination_root": str(receiver),
+        "destination_engine": str(SYNC),
+        "run": run,
+    }
     result, approved = rsync_artifacts(*args, dry_run=True, **options)
     assert result.returncode == 0, result.stderr
     assert marker.exists()
@@ -715,7 +890,11 @@ def test_artifact_receiver_rechecks_git_at_start_and_holds_changed_target(checko
             git(receiver, "add", "-f", "--", str(destination))
         return run(cmd, cwd)
 
-    result, _ = rsync_artifacts(*args, **(options | {"run": changed_after_preflight}), expected_receiver=approved)
+    result, _ = rsync_artifacts(
+        *args,
+        **(options | {"run": changed_after_preflight}),
+        expected_receiver=approved,
+    )
     assert result.returncode != 0 and "Tracked files" in result.stderr
     assert not marker.exists()
     assert destination.read_text() == "newly tracked receiver bytes\n"

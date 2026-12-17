@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify every non-trivial *.py in the given source dirs has START_MODULE_CONTRACT / END_MODULE_CONTRACT."""
+
 from __future__ import annotations
 
 import argparse
@@ -15,7 +16,9 @@ EXEMPT_DIRS = ("alembic/versions",)
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--json-out", type=Path, default=None)
-    parser.add_argument("dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)")
+    parser.add_argument(
+        "dirs", nargs="*", help="source dirs, relative to cwd (from run.sh)"
+    )
     args = parser.parse_args()
     if not args.dirs:
         print("no source dirs given — skipping")
@@ -41,8 +44,12 @@ def main() -> int:
             for m in missing[:30]:
                 print(f"  {m}")
                 emit_finding(
-                    sidecar, "12-contracts",
-                    m, 0, "middle", "missing-contract",
+                    sidecar,
+                    "12-contracts",
+                    m,
+                    0,
+                    "middle",
+                    "missing-contract",
                     f"file missing MODULE_CONTRACT: {m}",
                 )
         if len(missing) > 30:

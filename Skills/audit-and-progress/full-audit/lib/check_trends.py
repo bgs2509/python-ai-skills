@@ -8,6 +8,7 @@ Three detectors:
 
 All three are read-only over history. No git operations.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -62,7 +63,9 @@ def _module_of(file: str) -> str:
     return file
 
 
-def find_sticky(history: list[dict[str, Any]], min_consecutive: int = 3) -> list[dict[str, Any]]:
+def find_sticky(
+    history: list[dict[str, Any]], min_consecutive: int = 3
+) -> list[dict[str, Any]]:
     runs = _runs_in_order(history)
     if len(runs) < min_consecutive:
         return []
@@ -74,17 +77,19 @@ def find_sticky(history: list[dict[str, Any]], min_consecutive: int = 3) -> list
     for fp in common:
         latest = _last_seen(history, fp)
         first = _first_seen(history, fp)
-        out.append({
-            "fingerprint": fp,
-            "check_id": latest["check_id"],
-            "file": latest["file"],
-            "line": latest["line"],
-            "severity": latest["severity"],
-            "message_raw": latest["message_raw"],
-            "consecutive_runs": min_consecutive,
-            "first_seen_commit": first["commit"],
-            "last_seen_commit": latest["commit"],
-        })
+        out.append(
+            {
+                "fingerprint": fp,
+                "check_id": latest["check_id"],
+                "file": latest["file"],
+                "line": latest["line"],
+                "severity": latest["severity"],
+                "message_raw": latest["message_raw"],
+                "consecutive_runs": min_consecutive,
+                "first_seen_commit": first["commit"],
+                "last_seen_commit": latest["commit"],
+            }
+        )
     return out
 
 
@@ -110,17 +115,19 @@ def find_oscillating(
         cycles = transitions // 2
         if cycles >= min_cycles:
             latest = _last_seen(history, fp)
-            out.append({
-                "fingerprint": fp,
-                "check_id": latest["check_id"],
-                "file": latest["file"],
-                "line": latest["line"],
-                "severity": latest["severity"],
-                "message_raw": latest["message_raw"],
-                "cycles": cycles,
-                "pattern": "".join("X" if p else "." for p in pattern),
-                "runs_window": runs,
-            })
+            out.append(
+                {
+                    "fingerprint": fp,
+                    "check_id": latest["check_id"],
+                    "file": latest["file"],
+                    "line": latest["line"],
+                    "severity": latest["severity"],
+                    "message_raw": latest["message_raw"],
+                    "cycles": cycles,
+                    "pattern": "".join("X" if p else "." for p in pattern),
+                    "runs_window": runs,
+                }
+            )
     return out
 
 
@@ -157,11 +164,13 @@ def find_cross_breaking(
     out: list[dict[str, Any]] = []
     for (module, a, b), boundaries in swaps.items():
         if len(boundaries) >= min_repeats:
-            out.append({
-                "module": module,
-                "fingerprint_a": a,
-                "fingerprint_b": b,
-                "repeats": len(boundaries),
-                "boundaries": boundaries,
-            })
+            out.append(
+                {
+                    "module": module,
+                    "fingerprint_a": a,
+                    "fingerprint_b": b,
+                    "repeats": len(boundaries),
+                    "boundaries": boundaries,
+                }
+            )
     return out

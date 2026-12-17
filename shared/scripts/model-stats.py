@@ -24,7 +24,14 @@ from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from operation_usage import delivery_line, delivery_summary, in_window, operation_attempts, operation_summary, usage_line
+from operation_usage import (
+    delivery_line,
+    delivery_summary,
+    in_window,
+    operation_attempts,
+    operation_summary,
+    usage_line,
+)
 
 SCARCE_POOL = "anthropic"
 
@@ -92,7 +99,9 @@ def summarize(rows: list[dict]) -> dict:
     return {
         "total_attempts": total,
         **delivery_summary(rows),
-        "historical_ok": sum(row.get("outcome") == "ok" and "output_delivered" not in row for row in rows),
+        "historical_ok": sum(
+            row.get("outcome") == "ok" and "output_delivered" not in row for row in rows
+        ),
         "by_model": {
             name: {
                 "pool": data["pool"],
@@ -105,10 +114,16 @@ def summarize(rows: list[dict]) -> dict:
         },
         "by_pool": {name: dict(data) for name, data in by_pool.items()},
         "by_role": {name: dict(data) for name, data in by_role.items()},
-        "off_scarce_pool_pct": round(100 * (total - scarce_calls) / total, 1) if total else 0.0,
+        "off_scarce_pool_pct": round(100 * (total - scarce_calls) / total, 1)
+        if total
+        else 0.0,
         "window": {
-            "first": min((r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""),
-            "last": max((r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""),
+            "first": min(
+                (r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""
+            ),
+            "last": max(
+                (r["ts"] for r in rows if isinstance(r.get("ts"), str)), default=""
+            ),
         },
     }
 
@@ -124,9 +139,14 @@ def active_penalties(path: Path) -> dict[str, dict]:
         return {}
     now = time.time()
     return {
-        model: {"reason": body.get("reason", "?"), "minutes_left": round((body["until"] - now) / 60)}
+        model: {
+            "reason": body.get("reason", "?"),
+            "minutes_left": round((body["until"] - now) / 60),
+        }
         for model, body in data.items()
-        if isinstance(body, dict) and type(body.get("until")) in (float, int) and body["until"] > now
+        if isinstance(body, dict)
+        and type(body.get("until")) in (float, int)
+        and body["until"] > now
     }
 
 
@@ -136,14 +156,20 @@ def render(stats: dict, penalties: dict[str, dict]) -> str:
 
     out = []
     w = stats["window"]
-    out.append(f"attempts: {stats['total_attempts']}   window: {w['first'][:19]} .. {w['last'][:19]}")
-    out.append(f"Other pools account for {stats['off_scarce_pool_pct']}% of {stats['total_attempts']} recorded attempts.")
+    out.append(
+        f"attempts: {stats['total_attempts']}   window: {w['first'][:19]} .. {w['last'][:19]}"
+    )
+    out.append(
+        f"Other pools account for {stats['off_scarce_pool_pct']}% of {stats['total_attempts']} recorded attempts."
+    )
     out.append(delivery_line(stats))
     if "operations" in stats:
         out.append(usage_line(stats["operations"]))
     out.append("")
 
-    out.append(f"{'model':<18}{'pool':<11}{'calls':>6}{'median':>8}{'p90':>7}  outcomes")
+    out.append(
+        f"{'model':<18}{'pool':<11}{'calls':>6}{'median':>8}{'p90':>7}  outcomes"
+    )
     for name, data in sorted(stats["by_model"].items(), key=lambda kv: -kv[1]["calls"]):
         outcomes = " ".join(f"{k}={v}" for k, v in sorted(data["outcomes"].items()))
         out.append(
@@ -165,7 +191,9 @@ def render(stats: dict, penalties: dict[str, dict]) -> str:
     if penalties:
         out.append("active penalties:")
         for model, body in sorted(penalties.items()):
-            out.append(f"  {model:<16} {body['reason']:<14} {body['minutes_left']} min left")
+            out.append(
+                f"  {model:<16} {body['reason']:<14} {body['minutes_left']} min left"
+            )
     else:
         out.append("active penalties: none")
 
@@ -173,11 +201,17 @@ def render(stats: dict, penalties: dict[str, dict]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--journal", type=Path, help="historical records")
     parser.add_argument("--penalties", type=Path, help="historical records")
-    parser.add_argument("--operations", type=Path, help="directory of durable operation receipts")
-    parser.add_argument("--since", type=float, metavar="HOURS", help="only attempts newer than this")
+    parser.add_argument(
+        "--operations", type=Path, help="directory of durable operation receipts"
+    )
+    parser.add_argument(
+        "--since", type=float, metavar="HOURS", help="only attempts newer than this"
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
@@ -188,7 +222,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.operations is not None:
         if not args.operations.is_dir():
             parser.error("--operations requires a readable directory")
-        cutoff = datetime.now().astimezone() - timedelta(hours=args.since) if args.since is not None else None
+        cutoff = (
+            datetime.now().astimezone() - timedelta(hours=args.since)
+            if args.since is not None
+            else None
+        )
         operations = operation_attempts(args.operations, cutoff)
     stats = summarize(rows + operations)
     if args.operations is not None:

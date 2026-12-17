@@ -347,32 +347,52 @@ def test_r06_only_parse_invocation_arguments(registry_file):
     assert report["forwarded_arguments"] == forwarded
 
 
-@pytest.mark.parametrize(("entrypoint", "operation", "flags"), [
-    ("git-branch", "branch-report", ["--stale-days", "45", "--report", "--include-remote"]),
-    ("git-commit", "maintenance", ["--all"]),
-    ("git-finish", "maintenance", ["--base", "main", "--no-push", "--keep-branch"]),
-])
-@pytest.mark.parametrize(("mode", "model", "effort"), [
-    (None, SOL, "high"),
-    ("default", SOL, "high"),
-    ("fast", LUNA, "low"),
-    ("balanced", SOL, "medium"),
-    ("local", "synthetic-qwen-medium", "medium"),
-    ("glm", "glm-5.3-flash", "high"),
-])
-def test_git_entry_modes_keep_argument_order_and_operation(registry_file, entrypoint, operation, flags, mode, model, effort):
+@pytest.mark.parametrize(
+    ("entrypoint", "operation", "flags"),
+    [
+        (
+            "git-branch",
+            "branch-report",
+            ["--stale-days", "45", "--report", "--include-remote"],
+        ),
+        ("git-commit", "maintenance", ["--all"]),
+        ("git-finish", "maintenance", ["--base", "main", "--no-push", "--keep-branch"]),
+    ],
+)
+@pytest.mark.parametrize(
+    ("mode", "model", "effort"),
+    [
+        (None, SOL, "high"),
+        ("default", SOL, "high"),
+        ("fast", LUNA, "low"),
+        ("balanced", SOL, "medium"),
+        ("local", "synthetic-qwen-medium", "medium"),
+        ("glm", "glm-5.3-flash", "high"),
+    ],
+)
+def test_git_entry_modes_keep_argument_order_and_operation(
+    registry_file, entrypoint, operation, flags, mode, model, effort
+):
     arguments = [*flags[:1], f"--mode={mode}", *flags[1:]] if mode else flags
-    report = preview(registry_file, entrypoint=entrypoint, operation=operation, arguments=arguments)
+    report = preview(
+        registry_file, entrypoint=entrypoint, operation=operation, arguments=arguments
+    )
     assert (selection(report)["model"], selection(report)["effort"]) == (model, effort)
     assert report["operation"] == operation and report["forwarded_arguments"] == flags
     assert report["launch_allowed"] is False
 
 
 @pytest.mark.parametrize("entrypoint", ["git-branch", "git-commit", "git-finish"])
-def test_git_legacy_arguments_cannot_relax_inherited_locality(registry_file, entrypoint):
+def test_git_legacy_arguments_cannot_relax_inherited_locality(
+    registry_file, entrypoint
+):
     route = request(registry_file, entrypoint=entrypoint)
-    decision = preview(registry_file, entrypoint=entrypoint, arguments=["--mode=local"],
-                       scope={**route["scope"], "local_only": True})
+    decision = preview(
+        registry_file,
+        entrypoint=entrypoint,
+        arguments=["--mode=local"],
+        scope={**route["scope"], "local_only": True},
+    )
     assert decision["status"] == "hold"
     assert decision["selection"] is None and not decision["launch_allowed"]
     assert "locally initiated" in decision["reason"]
@@ -388,12 +408,16 @@ def test_git_finish_routes_each_approved_effect_through_the_checked_helper():
     assert {"kind": "data", "target": "lib/remote.py"} in contract["dependencies"]
     assert (skill / "lib/remote.py").is_file()
     assert 'python3 -B "$finish_remote" delete-branch "$deletion_scope"' in cleanup
-    assert 'python3 -B "$finish_remote" publish-base "$publication_scope"' in publication
+    assert (
+        'python3 -B "$finish_remote" publish-base "$publication_scope"' in publication
+    )
     assert "separate approval" in cleanup and "deletion_authority" in publication
     assert "git push " not in cleanup + publication
 
 
-def test_git_commit_draft_uses_only_the_approved_offline_evidence(safe_tmp_path, registry_file):
+def test_git_commit_draft_uses_only_the_approved_offline_evidence(
+    safe_tmp_path, registry_file
+):
     from test_run_operation import Operation
 
     skill = ROOT / "Skills/git-and-sync/git-commit/SKILL.md"
@@ -402,27 +426,48 @@ def test_git_commit_draft_uses_only_the_approved_offline_evidence(safe_tmp_path,
     unapproved = safe_tmp_path / "other.txt"
     unapproved.write_text("unapproved evidence")
     data = b"permitted"
-    bounded = json.loads(registry_file.read_bytes())["routing_preview"]["bindings"]["bounded"]
-    tools = {"read-files": {"status": "working", "source": "fixture", "locality": "local"}}
+    bounded = json.loads(registry_file.read_bytes())["routing_preview"]["bindings"][
+        "bounded"
+    ]
+    tools = {
+        "read-files": {"status": "working", "source": "fixture", "locality": "local"}
+    }
     op = Operation(
-        safe_tmp_path, registry_file,
+        safe_tmp_path,
+        registry_file,
         task={"mode": "isolation", "host": str(unapproved), "answer": text},
         choices={
-            "entrypoint": "git-commit", "operation": "maintenance",
-            "arguments": [f"--mode={bounded['mode_ref']}", f"--effort={bounded['effort']}", "--all"],
-            "input_data": ["synthetic"], "required_tools": ["read-files"],
+            "entrypoint": "git-commit",
+            "operation": "maintenance",
+            "arguments": [
+                f"--mode={bounded['mode_ref']}",
+                f"--effort={bounded['effort']}",
+                "--all",
+            ],
+            "input_data": ["synthetic"],
+            "required_tools": ["read-files"],
             "observations": [row | {"tools": tools} for row in executor_observations()],
-            "scope": {"operations": ["maintenance"], "providers": ["openai"], "tools": ["read-files"],
-                      "destinations": ["openai"], "data": ["synthetic"], "paths": [workspace_input, "answer.json"]},
+            "scope": {
+                "operations": ["maintenance"],
+                "providers": ["openai"],
+                "tools": ["read-files"],
+                "destinations": ["openai"],
+                "data": ["synthetic"],
+                "paths": [workspace_input, "answer.json"],
+            },
         },
-        skill="git-commit", skill_revision=digest(skill),
+        skill="git-commit",
+        skill_revision=digest(skill),
         inputs=[{"path": workspace_input, "sha256": hashlib.sha256(data).hexdigest()}],
     )
     (op.workspace / workspace_input).write_bytes(data)
     delivered = op.run()
     assert delivered.returncode == 0, delivered.stdout + delivered.stderr
     assert json.loads(delivered.stdout)["status"] == "delivered"
-    assert set(p.name for p in op.workspace.iterdir()) == {workspace_input, "answer.json"}
+    assert set(p.name for p in op.workspace.iterdir()) == {
+        workspace_input,
+        "answer.json",
+    }
     assert (op.workspace / workspace_input).read_bytes() == data
     assert json.loads((op.workspace / "answer.json").read_text())["answer"] == text
     assert not op.state().get("accepted")
@@ -1605,7 +1650,9 @@ def test_registry_only_pre_commit_selects_real_gate(staged_registry, case, diagn
     assert (diagnostic or "Passed") in gate.stdout
 
 
-def vacancy_preview(registry, *, entrypoint="v-update", operation="extraction", **options):
+def vacancy_preview(
+    registry, *, entrypoint="v-update", operation="extraction", **options
+):
     source = request(registry, entrypoint=entrypoint, operation=operation)
     return preview(registry, **(source | {"vacancy_operation_routing": True} | options))
 
@@ -1619,9 +1666,12 @@ def test_w09_operation_routing_requires_separate_opt_in(registry_file):
     assert report["effect_scope"] == "read-only"
     assert not report["fallback"]["reserves"]
     for entrypoint in ("customer-tz", "git-finish", "do-feature"):
-        assert vacancy_preview(
-            registry_file, entrypoint=entrypoint, input_data=["synthetic"]
-        )["status"] == "hold"
+        assert (
+            vacancy_preview(
+                registry_file, entrypoint=entrypoint, input_data=["synthetic"]
+            )["status"]
+            == "hold"
+        )
 
 
 @pytest.mark.parametrize("mode", ["fast", "balanced", "glm", "default"])
@@ -1642,13 +1692,19 @@ def test_w09_nested_local_restrictions_and_tools_are_inherited(registry_file):
     data = request(registry_file, entrypoint="v-review-round", operation="extraction")
     scope = dict(data["scope"], local_only=True)
     cloud = vacancy_preview(
-        registry_file, entrypoint="v-review-round", scope=scope, input_data=["synthetic"]
+        registry_file,
+        entrypoint="v-review-round",
+        scope=scope,
+        input_data=["synthetic"],
     )
     assert cloud["status"] == "hold"
     assert "locally initiated" in cloud["reason"]
     unavailable = vacancy_preview(
-        registry_file, entrypoint="v-review-round", scope=scope,
-        input_data=["synthetic"], session=dict(local_session(), model="unavailable"),
+        registry_file,
+        entrypoint="v-review-round",
+        scope=scope,
+        input_data=["synthetic"],
+        session=dict(local_session(), model="unavailable"),
         observations=[],
     )
     assert unavailable["status"] == "hold"
@@ -1677,7 +1733,10 @@ def test_w09_public_retrieval_needs_a_working_authorized_tool(registry_file):
     assert selection(collection)["model"] == SOL
     assert collection["retrieval_verified"] is False
     assert collection["follow_up"] == [
-        "alternate-queries", "alternate-index", "open-primary-sources", "analysis",
+        "alternate-queries",
+        "alternate-index",
+        "open-primary-sources",
+        "analysis",
     ]
     for override in (
         {"observations": options["observations"][:1]},
@@ -1689,8 +1748,11 @@ def test_w09_public_retrieval_needs_a_working_authorized_tool(registry_file):
         assert held["status"] == "hold"
         assert not held["retrieval_verified"]
     synthesize = vacancy_preview(
-        registry_file, entrypoint="v-research", operation="analysis",
-        input_data=["public-query"], signals=options["signals"],
+        registry_file,
+        entrypoint="v-research",
+        operation="analysis",
+        input_data=["public-query"],
+        signals=options["signals"],
     )
     assert selection(synthesize)["effort"] == "xhigh"
     assert synthesize["gaps"] == options["signals"]
@@ -1721,8 +1783,14 @@ class FixtureVacancySearch:
         self.events = []
         self.documents = {
             self.stale: ("2025-01-02", "The archive lists a mixed schedule."),
-            self.policy: ("2031-03-01", "Engineering roles can work remotely worldwide."),
-            self.posting: ("2031-03-05", "The engineering role requires office attendance."),
+            self.policy: (
+                "2031-03-01",
+                "Engineering roles can work remotely worldwide.",
+            ),
+            self.posting: (
+                "2031-03-05",
+                "The engineering role requires office attendance.",
+            ),
         }
 
     def search(self, index, packet):
@@ -1763,25 +1831,35 @@ def vacancy_lookup_route(registry, observations, *, allow_parallel=False, **opti
         source["scope"]["destinations"].append("parallel")
     return vacancy_preview(
         registry,
-        **(source | {
-            "required_tools": ["web-search"],
-            "input_data": ["public-query"],
-            "observations": observations,
-        } | options),
+        **(
+            source
+            | {
+                "required_tools": ["web-search"],
+                "input_data": ["public-query"],
+                "observations": observations,
+            }
+            | options
+        ),
     )
 
 
-def test_w09_r15_query_capture_excludes_private_context(registry_file, vacancy_public_context):
+def test_w09_r15_query_capture_excludes_private_context(
+    registry_file, vacancy_public_context
+):
     tool = FixtureVacancySearch()
     observations = [observed(LUNA, "low", tools=search_evidence("working"))]
     approved = vacancy_public_context["public_queries"]
-    held = vacancy_lookup_route(registry_file, observations, input_data=["public-query", "private"])
+    held = vacancy_lookup_route(
+        registry_file, observations, input_data=["public-query", "private"]
+    )
     assert fixture_lookup(held, tool, approved, "original") == ()
     route = vacancy_lookup_route(registry_file, observations)
     assert fixture_lookup(route, tool, approved, "correspondence") == ()
     assert tool.events == []
     assert fixture_lookup(route, tool, approved, "original") == (tool.stale,)
-    assert tool.events == [("search", "exa", approved["original"], "success", (tool.stale,))]
+    assert tool.events == [
+        ("search", "exa", approved["original"], "success", (tool.stale,))
+    ]
     assert "FIXTURE_PRIVATE_" not in json.dumps(tool.events)
 
 
@@ -1803,7 +1881,9 @@ def test_w09_r16_requires_actual_success_from_authorized_alternative(
         assert fixture_lookup(route, tool, approved, "original") == ()
         assert tool.events == []
     assert fixture_lookup(route, tool, approved, "original") == (tool.stale,)
-    assert tool.events == [("search", "exa", approved["original"], "success", (tool.stale,))]
+    assert tool.events == [
+        ("search", "exa", approved["original"], "success", (tool.stale,))
+    ]
 
 
 def test_w09_r17_alternate_queries_open_conflicting_dated_sources(
@@ -1813,11 +1893,14 @@ def test_w09_r17_alternate_queries_open_conflicting_dated_sources(
     approved = vacancy_public_context["public_queries"]
     exa = [observed(LUNA, "low", tools=search_evidence("working"))]
     original = vacancy_lookup_route(registry_file, exa)
-    stale, = fixture_lookup(original, tool, approved, "original")
+    (stale,) = fixture_lookup(original, tool, approved, "original")
     assert tool.open(stale)[0] < "2031-03-01"
     broaden = vacancy_lookup_route(registry_file, exa, signals=["stale-result"])
     assert broaden["follow_up"] == [
-        "alternate-queries", "alternate-index", "open-primary-sources", "analysis",
+        "alternate-queries",
+        "alternate-index",
+        "open-primary-sources",
+        "analysis",
     ]
     assert fixture_lookup(broaden, tool, approved, "alternate") == ()
     assert tool.events[-1] == ("search", "exa", approved["alternate"], "throttled", ())
@@ -1829,21 +1912,36 @@ def test_w09_r17_alternate_queries_open_conflicting_dated_sources(
     assert unauthorized["status"] == "hold"
     assert fixture_lookup(unauthorized, tool, approved, "alternate") == ()
     assert len(tool.events) == 3
-    alternative = vacancy_lookup_route(registry_file, parallel, allow_parallel=True, signals=gaps)
+    alternative = vacancy_lookup_route(
+        registry_file, parallel, allow_parallel=True, signals=gaps
+    )
     hits = fixture_lookup(alternative, tool, approved, "alternate")
-    assert tool.events[-1] == ("search", "parallel", approved["alternate"], "success", hits)
+    assert tool.events[-1] == (
+        "search",
+        "parallel",
+        approved["alternate"],
+        "success",
+        hits,
+    )
     passages = {url: tool.open(url) for url in hits}
     assert passages == {
-        "https://example-orbit.test/company/workplace":
-            ("2031-03-01", "Engineering roles can work remotely worldwide."),
-        "https://example-orbit.test/careers/engineering":
-            ("2031-03-05", "The engineering role requires office attendance."),
+        "https://example-orbit.test/company/workplace": (
+            "2031-03-01",
+            "Engineering roles can work remotely worldwide.",
+        ),
+        "https://example-orbit.test/careers/engineering": (
+            "2031-03-05",
+            "The engineering role requires office attendance.",
+        ),
     }
     assert tool.events[-2:] == [("open", url, page) for url, page in passages.items()]
     gaps.append("contradictory-sources")
     analysis = vacancy_preview(
-        registry_file, entrypoint="v-research", operation="analysis",
-        input_data=["public-query"], signals=gaps,
+        registry_file,
+        entrypoint="v-research",
+        operation="analysis",
+        input_data=["public-query"],
+        signals=gaps,
     )
     assert selection(analysis)["effort"] == "xhigh"
     assert analysis["gaps"] == gaps

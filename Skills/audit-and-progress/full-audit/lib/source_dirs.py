@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Print source directories, audit capabilities, or vulture arguments."""
+
 from __future__ import annotations
 
 import os
@@ -90,7 +91,9 @@ def project_matches(
                 if child.name.startswith(".") and not part.startswith("."):
                     continue
                 if fnmatchcase(child.name, part):
-                    yield from project_matches(child, parts if part == "**" else rest, links)
+                    yield from project_matches(
+                        child, parts if part == "**" else rest, links
+                    )
     elif parts == ("**",) and path.is_file():
         yield path
 
@@ -107,7 +110,9 @@ def derive(root: Path) -> list[str]:
             for name in _declared(cfg, key) or []
             if (path := project_path(root, name)) is not None
             and not has_magic(path.as_posix())
-            and any(candidate.is_dir() for candidate in project_matches(root, path.parts))
+            and any(
+                candidate.is_dir() for candidate in project_matches(root, path.parts)
+            )
         ]
         if found:
             return found
@@ -146,7 +151,8 @@ def collection_scripts(root: Path) -> list[str]:
     return sorted(
         path.relative_to(root).as_posix()
         for path in paths
-        if path.is_file() and not path.is_symlink()
+        if path.is_file()
+        and not path.is_symlink()
         and not (path.match("test_*.py") or path.match("*_test.py"))
     )
 
@@ -163,7 +169,9 @@ def mypy_excludes(root: Path, cfg: dict) -> tuple[list[re.Pattern[str]], str]:
         return [], "discovery exclusions are set by another mypy configuration"
     value = config_value(cfg, ("tool", "mypy", "exclude"))
     expressions = [value] if isinstance(value, str) else [] if value is None else value
-    if not isinstance(expressions, list) or not all(isinstance(expr, str) for expr in expressions):
+    if not isinstance(expressions, list) or not all(
+        isinstance(expr, str) for expr in expressions
+    ):
         return [], "mypy exclude patterns could not be verified"
     try:
         excludes = [re.compile(expr.strip()) for expr in expressions if expr.strip()]
@@ -280,7 +288,9 @@ class MypyInventory:
         return matches
 
 
-def mypy_selection(root: Path, dirs: list[str], collection: bool) -> tuple[list[str], list[str]]:
+def mypy_selection(
+    root: Path, dirs: list[str], collection: bool
+) -> tuple[list[str], list[str]]:
     root = root.resolve()
     cfg = _pyproject(root)
     excludes, uncertainty = mypy_excludes(root, cfg)
@@ -288,7 +298,8 @@ def mypy_selection(root: Path, dirs: list[str], collection: bool) -> tuple[list[
     configured = config_value(cfg, KEYS[0])
     if configured is not None and not (
         isinstance(configured, str)
-        or isinstance(configured, list) and all(isinstance(item, str) for item in configured)
+        or isinstance(configured, list)
+        and all(isinstance(item, str) for item in configured)
     ):
         inventory.issues.add("unsupported [tool.mypy].files value")
     declared = _declared(cfg, KEYS[0])
@@ -328,8 +339,12 @@ def mypy_selection(root: Path, dirs: list[str], collection: bool) -> tuple[list[
         inventory.issues.add(uncertainty)
     targets.update(files - covered)
     if not targets and inventory.links:
-        inventory.issues.add("symbolic links were excluded and no regular sources were selected")
-    return sorted(path.relative_to(root).as_posix() for path in targets), sorted(inventory.issues)
+        inventory.issues.add(
+            "symbolic links were excluded and no regular sources were selected"
+        )
+    return sorted(path.relative_to(root).as_posix() for path in targets), sorted(
+        inventory.issues
+    )
 
 
 def test_files(directory: Path) -> Iterator[Path]:
@@ -341,11 +356,13 @@ def manages_spec_xml(root: Path) -> bool:
     config = root / ".pre-commit-config.yaml"
     if not config.is_file():
         return False
-    return bool(re.search(
-        r"^[ \t]*(?:-[ \t]*)?(?:entry|args):[^\n#]*\bmd_to_xml\.py\b",
-        config.read_text(encoding="utf-8"),
-        re.M,
-    ))
+    return bool(
+        re.search(
+            r"^[ \t]*(?:-[ \t]*)?(?:entry|args):[^\n#]*\bmd_to_xml\.py\b",
+            config.read_text(encoding="utf-8"),
+            re.M,
+        )
+    )
 
 
 def spec_xml_pairs(root: Path) -> Iterator[tuple[str, Path, list[Path]]]:
@@ -375,8 +392,10 @@ def capabilities(root: Path) -> list[str]:
     lines.extend(f"mypy\t{path}" for path in mypy)
     lines.extend(f"mypy-incomplete\t{problem}" for problem in problems)
     makefile = root / "Makefile"
-    if collection and makefile.is_file() and re.search(
-        r"^test[ \t]*:", makefile.read_text(encoding="utf-8"), re.M
+    if (
+        collection
+        and makefile.is_file()
+        and re.search(r"^test[ \t]*:", makefile.read_text(encoding="utf-8"), re.M)
     ):
         lines.append("make-test")
     else:
@@ -397,7 +416,9 @@ def capabilities(root: Path) -> list[str]:
     graph_target = (docs / "knowledge-graph.xml").is_file() and any(
         path.split("/", 1)[0] != "tests" for path in dirs
     )
-    if graph_target or ((governed or manages_spec_xml(root)) and any(spec_xml_pairs(root))):
+    if graph_target or (
+        (governed or manages_spec_xml(root)) and any(spec_xml_pairs(root))
+    ):
         lines.append("ssot")
     return lines
 
