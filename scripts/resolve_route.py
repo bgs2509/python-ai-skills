@@ -1071,7 +1071,7 @@ def candidate_identity(
     provider: str,
     observation: Json,
     exclusions: tuple | None,
-) -> Json | None:
+) -> Json:
     revisions = record(
         request.get("catalog_revisions", {}), "current catalog revisions"
     )
@@ -1083,12 +1083,26 @@ def candidate_identity(
             "Executor evidence does not match the current catalog revision",
         )
     identity = evidence(policy, observation) if current else None
-    if exclusions is not None:
-        require(current, "Current reviewer catalog revision is unverified")
+    if exclusions is None:
+        return {"identity": identity}
+    require(current, "Current reviewer catalog revision is unverified")
+    result = {"identity": identity}
+    if request["review"].get("provisional") is True and "identity" not in observation:
+        family = text(
+            policy.model(binding_from_observation(observation)).get("family"),
+            "prospective reviewer family",
+        )
+        result.update(
+            provisional=True,
+            prospective_family=family,
+            catalog_revision=observation["catalog_revision"],
+        )
+    else:
         require(identity, "Reviewer identity is unverified")
-        require(identity["family"] not in exclusions[0], "contributor identity")
-        require(identity["family"] not in exclusions[1], "attempted identity")
-    return identity
+        family = identity["family"]
+    require(family not in exclusions[0], "contributor identity")
+    require(family not in exclusions[1], "attempted identity")
+    return result
 
 
 def candidate_preview(
@@ -1124,7 +1138,7 @@ def candidate_preview(
         policy, request, candidate.provider, observation, exclusions
     )
     return {
-        "selection": candidate.selection() | {"binding": ref, "identity": identity},
+        "selection": candidate.selection() | {"binding": ref} | identity,
         "data_destination": destination,
         "reason": reason,
         "tool_evidence": tools,
@@ -1145,6 +1159,10 @@ def select_route(
     scope: Json,
     review: bool,
 ) -> None:
+    review_options = request.get("review")
+    if isinstance(review_options, dict) and "provisional" in review_options:
+        require(review, "Provisional selection applies only to review")
+        boolean(review_options["provisional"], "review.provisional")
     exclusions = review_history(policy, request, report) if review else None
     eligible = []
     for route in routes:

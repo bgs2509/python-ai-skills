@@ -100,7 +100,17 @@ EOF
 
 ### Review, locality and approvals
 
-- Supply the authoritative `review` current base and plan revisions and, for review of changes, the current change revision. A plan-only review declares `reviewed_material: "plan"`. The history repeats the applicable revisions and declares completeness across the coordinator, every material planner and, for changes, every author. Include aliases, inline contributions, late changes and contributions across retries. Each contributor and prior reviewer attempt carries its actual observed identity. An identity attestation names the canonical family, attestation kind, source and its own `identity.catalog_revision`, which must match the revision of the corresponding observation. Model, profile and effort spellings remain selection coordinates. Supply `review.attempts` as an empty array for the first review and include later attempts when resuming. A prospective reviewer's observation and attestation must match the current revision in `catalog_revisions.<provider>`. Historical contributor evidence retains its original observed revision. Unverified identities, stale history and an exhausted independent set leave review pending. A negative independent verdict requires investigation before continuation.
+- Supply the authoritative `review` current base and plan revisions and, for review of changes, the current change revision. A plan-only review declares `reviewed_material: "plan"`. The history repeats the applicable revisions and declares completeness across the coordinator, every material planner and, for changes, every author. Include aliases, inline contributions, late changes and contributions across retries. Each contributor and prior reviewer attempt carries its actual observed identity. An identity attestation names the canonical family, attestation kind, source and its own `identity.catalog_revision`, which must match the revision of the corresponding observation. Model, profile and effort spellings remain selection coordinates. Supply `review.attempts` as an empty array for the first review and include later attempts when resuming. A prospective reviewer's observation and any supplied attestation must match the current revision in `catalog_revisions.<provider>`. Historical contributor evidence retains its original observed revision. Unverified identities, stale history and an exhausted independent set leave review pending. A negative independent verdict requires investigation before continuation.
+- Strict review is the default. Only for `operation=review`, the caller can set
+  `review.provisional` to boolean `true` when a future reviewer has no attestation.
+  Omit the observation's `identity` field entirely in that case. An invalid or
+  conflicting claim still fails. The registry must establish a candidate family
+  outside both exclusion sets. Current catalog, verified contributor and attempt
+  history, availability, capabilities, locality and authorized scope remain required.
+  An eligible provisional selection carries `provisional: true`, `identity: null`,
+  `prospective_family` and `catalog_revision`. The same rules apply to reserves.
+  A preview grants no launch, data transfer or acceptance authority. Pin the exact
+  selection separately for each approved read-only adapter.
 - Strict locality requires a locally initiated and contained calling path. The selected executor also needs local containment evidence. External tools, telemetry, remote verification and cloud destinations are outside the strict preview. A cloud caller receives a hold at the metadata boundary. Local catalog names identify launch settings. Attestation of the weights that served a request requires separate evidence.
 - The caller supplies each `approval` gate's revision, risk, evidence classification and evidence reference. An explicit approval flag takes precedence over standing opt-in. `--ask` requires interaction, and `--auto-approve` may qualify a gate under the workflow's existing matrix. Without an explicit flag, auto-approval requires verified standing opt-in and a passing matrix. A standing opt-in supplies a source, `kind: "memory"` or `kind: "orchestrator"`, and an `opt_in.scope` with the exact `gate` and `revision` under evaluation. Evaluate deviations on their new evidence and retain separate destructive confirmations. [Approval matrix](../Skills/development-workflows/do-feature/SKILL.md#auto-approve-precondition--risk--evidence-matrix)
 
@@ -177,6 +187,43 @@ attempt limit. If the initial write fails before the expiry is recorded, the ope
 holds with an uncertain attempt.
 
 The independent coordinator runs the declared checks against the actual revision and effects. The separate verification object supplies `format`, `operation_ref`, the approved base, plan and change revisions, the delivered `answer_sha256`, and a `checks` object mapping each required check name to its evidence reference. Keep this object outside the workspace and the execution state directory. Valid evidence finalizes a review with `NOT READY` or `READY WITH FIXES` as rejected. A stale or incomplete verification leaves the delivered result pending, so the coordinator can provide current evidence.
+
+### Verify a delivered review
+
+For every `READY` review, including strict selection, the trusted coordinator must
+independently authenticate execution and bind the observation to the delivered answer.
+Keep the verification bytes and the separately approved SHA-256 outside the provider's
+control. A digest only detects substitution. Computing it from an untrusted claim
+cannot establish provenance. Never use adapter echoes, client settings or Codex turn
+observations as execution proof. Without a trusted source, leave the review pending.
+
+Add an `execution` object to the verification file with exactly these fields:
+
+- `kind` equal to `served-model` or `weights`, and `source` containing an independent
+  evidence reference. For an explicitly authorized synthetic simulation use only
+  `kind: synthetic`. Review simulation requires exclusively synthetic input and the
+  report marks `simulation: true`. Acceptance applies only to the simulation.
+- `attempt` as the positive integer of the prepared attempt, `binding` for the
+  actual executor, and `coordinates` with `provider`, `runner`, `profile`, `model`
+  and `effort`. Include null values. A reserve needs its own observation.
+- `family`, `catalog_revision`, `policy_digest` and `input_revision` matching
+  that execution and the pinned operation. A reroute to different coordinates holds
+  acceptance even if the answer appears valid.
+
+Pass the separately obtained digest at verification time:
+
+```bash
+python3 -B scripts/run_operation.py --registry /path/to/verified-registry.json \
+  --state-dir /path/to/private-state verify /path/to/authority.json \
+  /path/to/verification.json --verification-sha256 "$APPROVED_VERIFICATION_SHA256"
+```
+
+A missing or mismatched proof leaves the delivered answer available for verification
+within budget. A repeated `run` cannot confirm a past acceptance. Repeat `verify` with
+the identical verification bytes and pin. The stored `verification.execution_sha256`
+covers the entire verification file. Legacy accepted reviews without the pin require
+a fresh authorized review. Preserve their original state. Complete adverse verdicts
+remain rejected without a positive execution proof.
 
 Add `--operations` with that state directory to either statistics reader. Provider counters `input`, `cache_read`, `cache_write` and `output` count disjoint token categories. The readers report measured counters once per attempt, include discarded work, and disclose missing counters. Historical journal and transcript estimates retain their own source labels. A delivered answer alone provides no token-savings estimate or accepted change.
 

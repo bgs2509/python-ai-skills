@@ -1847,3 +1847,105 @@ def test_w09_r17_alternate_queries_open_conflicting_dated_sources(
     assert selection(analysis)["effort"] == "xhigh"
     assert analysis["gaps"] == gaps
     assert "FIXTURE_PRIVATE_" not in json.dumps(tool.events)
+
+
+def provisional_request(registry):
+    options = request(registry, operation="review", review=review_context())
+    options["review"]["provisional"] = True
+    options["scope"]["providers"] = ["openai"]
+    for row in options["observations"]:
+        if row["model"] == REVIEWER:
+            del row["identity"]
+    return options
+
+
+def test_provisional_review_never_claims_attestation(registry_file):
+    options = provisional_request(registry_file)
+    result = preview(registry_file, **options)
+    assert result["status"] == "preview"
+    candidate = result["selection"]
+    assert candidate["identity"] is None
+    assert candidate["provisional"] is True
+    assert candidate["prospective_family"] == REVIEWER
+    assert candidate["catalog_revision"] == CATALOG
+    assert result["launch_allowed"] is False
+    del options["review"]["provisional"]
+    assert preview(registry_file, **options)["status"] == "review_pending"
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "author",
+        "prior",
+        "missing-catalog",
+        "stale",
+        "malformed",
+        "family",
+        "alias",
+        "provider",
+        "unavailable",
+        "wrong-type",
+        "null",
+        "disabled",
+    ],
+)
+def test_provisional_review_keeps_exclusions(registry_file, problem):
+    options = provisional_request(registry_file)
+    review = options["review"]
+    row = next(item for item in options["observations"] if item["model"] == REVIEWER)
+    authors = review["history"]["contributors"]
+    if problem == "author":
+        del authors[0]["identity"]
+    elif problem == "prior":
+        review["attempts"] = [
+            dict(observed(REVIEWER, "high", family=REVIEWER), outcome="timeout-stopped")
+        ]
+    elif problem == "missing-catalog":
+        del options["catalog_revisions"]["openai"]
+    elif problem == "stale":
+        row["catalog_revision"] = "old"
+    elif problem == "malformed":
+        row["identity"] = {}
+    elif problem == "family":
+        row["identity"] = observed(REVIEWER, "high", family=SOL)["identity"]
+    elif problem == "alias":
+        authors.append(
+            dict(observed(REVIEWER, "xhigh", family=REVIEWER), role="planner")
+        )
+    elif problem == "provider":
+        options["arguments"] = ["--reviewer=external"]
+    elif problem == "unavailable":
+        row["available"] = False
+    elif problem == "wrong-type":
+        review["provisional"] = 1
+    elif problem == "null":
+        row["identity"] = None
+    else:
+        review["provisional"] = False
+    assert preview(registry_file, **options)["status"] == "review_pending"
+
+
+def test_provisional_requires_review_operation(registry_file):
+    result = preview(registry_file, operation="planning", review={"provisional": True})
+    assert result["status"] == "hold"
+
+
+def test_provisional_legacy_family_exclusion(registry_file):
+    options = provisional_request(registry_file)
+    options["scope"]["providers"] = ["ZAI"]
+    options["arguments"] = ["--reviewer=external"]
+    for row in options["observations"]:
+        if row["provider"] == "ZAI":
+            row.pop("identity", None)
+    assert (
+        preview(registry_file, **options)["selection"]["prospective_family"]
+        == "glm-5.3"
+    )
+    alias = observed(
+        "fable", "high", provider="ZAI", runner="claude-glm", family="glm-5.3"
+    )
+    options["review"]["history"]["contributors"].append(dict(alias, role="planner"))
+    result = preview(registry_file, **options)
+    assert result["status"] == "review_pending"
+    assert result["rejections"][0]["reason"] == "contributor identity"

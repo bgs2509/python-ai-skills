@@ -14,6 +14,7 @@ import pytest
 
 import test_routing_acceptance
 import test_skill_inventory
+from operation_receipts import verify_execution
 from test_routing_acceptance import (
     ROOT,
     executor_observations,
@@ -213,7 +214,25 @@ class Operation:
     def state(self):
         return json.loads(self.state_path.read_bytes())
 
-    def verification(self, **extra):
+    def review_proof(self, binding="independent", attempt=1, **overrides):
+        selected = self.spec["adapters"][binding]["selection"]
+        return {
+            "kind": "synthetic",
+            "source": "fixture-observer",
+            "attempt": attempt,
+            "policy_digest": self.spec["policy_digest"],
+            "input_revision": self.spec["input_revision"],
+            "binding": binding,
+            "coordinates": {
+                key: selected[key]
+                for key in ("provider", "runner", "profile", "model", "effort")
+            },
+            "family": selected["model"],
+            "catalog_revision": test_routing_acceptance.CATALOG,
+            **overrides,
+        }
+
+    def verification(self, *, pin=None, **extra):
         evidence = {
             "format": 1,
             "operation_ref": self.spec["operation_ref"],
@@ -227,8 +246,16 @@ class Operation:
             **extra,
         }
         evidence_path = saved(self.root / "verification.json", evidence)
+        args = self.argv("verify", str(self.authority), str(evidence_path))
+        if pin is not None:
+            args.extend(
+                [
+                    "--verification-sha256",
+                    digest(evidence_path.read_bytes()) if pin is True else pin,
+                ]
+            )
         return subprocess.run(
-            self.argv("verify", str(self.authority), str(evidence_path)),
+            args,
             text=True,
             capture_output=True,
             timeout=5,
@@ -908,8 +935,15 @@ def reviewing(
     findings=(),
     unproven=(),
     stale_route=False,
+    provisional=False,
+    retry=False,
 ):
     context = review_context()
+    observations = executor_observations()
+    if provisional:
+        context["provisional"] = True
+        for item in observations:
+            item.pop("identity", None)
     revisions = {
         name: context[name]
         for name in ("base_revision", "plan_revision", "change_revision")
@@ -920,14 +954,19 @@ def reviewing(
     return Operation(
         path,
         registry,
-        choices={"operation": "review", "review": context},
+        choices={
+            "operation": "review",
+            "review": context,
+            "observations": observations,
+        },
         task={
+            "mode": "retry" if retry else None,
             "review": {
                 "verdict": verdict,
                 "coverage": files if coverage is None else coverage,
                 "findings": list(findings),
                 "unproven": list(unproven),
-            }
+            },
         },
         review={
             "paths": files,
@@ -1016,7 +1055,7 @@ def test_missing_current_phase_evidence_restores_full_review(
     saved(op.task, task)
     op.spec["input_revision"] = digest(op.task.read_bytes())
     assert op.run().returncode == 0
-    assert op.verification().returncode == 0
+    assert op.verification(execution=op.review_proof(), pin=True).returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -1049,7 +1088,7 @@ def test_r26_mixed_phase_evidence_requires_full_review(
     result = op.run()
     if accepted:
         assert result.returncode == 0, (result.stderr, result.stdout)
-        assert op.verification().returncode == 0
+        assert op.verification(execution=op.review_proof(), pin=True).returncode == 0
     else:
         assert result.returncode != 0, result.stdout
         assert {attempt["reason"] for attempt in op.state()["attempts"]} == {
@@ -1115,11 +1154,21 @@ def test_revised_review_requires_current_recheck_evidence(safe_tmp_path, registr
     checks = VERIFY | {"recheck-startup": "startup-passed-on-the-candidate"}
     op.spec["required_checks"] = list(checks)
     assert json.loads(op.run().stdout)["status"] == "delivered"
-    assert json.loads(op.verification().stdout)["status"] == "hold"
-    stale = op.verification(plan_revision="earlier-plan", checks=checks)
+    assert (
+        json.loads(op.verification(execution=op.review_proof(), pin=True).stdout)[
+            "status"
+        ]
+        == "hold"
+    )
+    stale = op.verification(
+        execution=op.review_proof(),
+        pin=True,
+        plan_revision="earlier-plan",
+        checks=checks,
+    )
     assert json.loads(stale.stdout)["status"] == "hold"
     assert op.state()["checkpoint"] == "delivered"
-    confirmed = op.verification(checks=checks)
+    confirmed = op.verification(execution=op.review_proof(), pin=True, checks=checks)
     assert confirmed.returncode == 0
     assert json.loads(confirmed.stdout)["status"] == "accepted"
     assert op.state()["verification"]["checks"] == checks
@@ -1348,3 +1397,118 @@ def test_error_after_spawn_keeps_uncertain_slot_and_blocks_replacement(
         assert "writer is active" in repeated.stdout and time.monotonic() < until
         time.sleep(0.02)
     assert op.state()["attempts"] == [attempt]
+
+
+def test_ready_requires_independent_execution_proof(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    assert json.loads(op.run().stdout)["status"] == "delivered"
+    result = op.verification()
+    assert json.loads(result.stdout)["status"] == "hold"
+    assert op.state()["checkpoint"] == "delivered"
+
+
+def test_provisional_review_uses_actual_reserve(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY", provisional=True, retry=True)
+    result = json.loads(op.run().stdout)
+    assert result["status"] == "delivered", result
+    assert [a["binding"] for a in result["attempts"]] == ["independent", "external"]
+    assert result["attempts"][1]["reviewer_family"] == "glm-5.3"
+    assert op.verification(execution=op.review_proof(attempt=2), pin=True).returncode
+    proof = op.review_proof(binding="external", attempt=2)
+    accepted = json.loads(op.verification(execution=proof, pin=True).stdout)
+    assert accepted["status"] == "accepted", accepted
+    assert accepted["simulation"] is True
+
+
+@pytest.mark.parametrize("provisional", [False, True])
+def test_review_pin_and_replay(safe_tmp_path, registry_file, provisional):
+    op = reviewing(safe_tmp_path, registry_file, "READY", provisional=provisional)
+    assert op.run().returncode == 0
+    proof = op.review_proof()
+    for pin in (None, "0" * 64):
+        result = op.verification(execution=proof, pin=pin)
+        assert json.loads(result.stdout)["status"] == "hold"
+    assert op.verification(pin=True).returncode != 0
+    assert op.state()["checkpoint"] == "delivered"
+    for _ in range(2):
+        result = json.loads(op.verification(execution=proof, pin=True).stdout)
+        assert result["status"] == "accepted"
+    assert op.verification(execution=dict(proof, source="other"), pin=True).returncode
+    assert json.loads(op.run().stdout)["status"] == "hold"
+    assert len(op.state()["attempts"]) == 1
+    legacy = op.state()
+    del legacy["verification"]["execution_sha256"]
+    saved(op.state_path, legacy)
+    assert op.run().returncode != 0
+    assert op.verification(execution=proof, pin=True).returncode != 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"attempt": 2},
+        {"attempt": True},
+        {"kind": "served-model"},
+        {"kind": "weights"},
+        {"kind": "adapter-reported"},
+        {"source": ""},
+        {"input_revision": "stale"},
+        {"family": "another"},
+        {"policy_digest": "0" * 64},
+        {"catalog_revision": "old"},
+        {"rerouted": True},
+    ],
+)
+def test_review_proof_conflict_holds_delivery(safe_tmp_path, registry_file, change):
+    op = reviewing(safe_tmp_path, registry_file, "READY", provisional=True)
+    assert op.run().returncode == 0
+    proof = op.review_proof(**change)
+    assert op.verification(execution=proof, pin=True).returncode != 0
+    assert op.state()["checkpoint"] == "delivered"
+
+
+@pytest.mark.parametrize("key", ["runner", "provider", "model", "effort", "profile"])
+def test_review_proof_checks_all_coordinates(safe_tmp_path, registry_file, key):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    assert op.run().returncode == 0
+    proof = op.review_proof()
+    proof["coordinates"][key] = "different"
+    assert op.verification(execution=proof, pin=True).returncode != 0
+    assert op.state()["checkpoint"] == "delivered"
+
+
+def test_provisional_review_cannot_supply_own_authority(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY", provisional=True)
+    op.spec["adapters"] = {}
+    assert op.run().returncode != 0
+    assert not op.state_path.exists()
+
+
+@pytest.mark.parametrize("kind", ["served-model", "weights"])
+def test_execution_proof_separates_simulated_and_live_kinds(kind):
+    expected = {"attempt": 1, "family": "fixture"}
+    proof = {"execution": dict(expected, kind=kind, source="independent-observer")}
+    verify_execution(proof, expected, simulation=False)
+    with pytest.raises(ValueError, match="kind"):
+        verify_execution(proof, expected, simulation=True)
+    proof["execution"]["kind"] = "synthetic"
+    with pytest.raises(ValueError, match="kind"):
+        verify_execution(proof, expected, simulation=False)
+
+
+def test_review_proof_is_bound_to_answer_and_operation(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY")
+    assert op.run().returncode == 0
+    for field in ("base_revision", "change_revision", "operation_ref", "answer_sha256"):
+        result = op.verification(
+            execution=op.review_proof(), pin=True, **{field: "other"}
+        )
+        assert json.loads(result.stdout)["status"] == "hold"
+    assert op.state()["checkpoint"] == "delivered"
+
+
+def test_simulated_review_rejects_mixed_inputs(safe_tmp_path, registry_file):
+    op = reviewing(safe_tmp_path, registry_file, "READY", provisional=True)
+    op.spec["route_request"]["input_data"] = ["synthetic", "public-query"]
+    assert op.run().returncode != 0
+    assert not op.state_path.exists()

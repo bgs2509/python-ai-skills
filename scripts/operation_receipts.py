@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from operation_io import read_file, relative, sha256
-from resolve_route import names, read_object, record, require, text
+from resolve_route import names, record, require, text
 
 FORMAT = 1
 REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
@@ -36,9 +36,8 @@ def identifier(value, label) -> str:
 
 
 def verified_checks(
-    path: Path, authority: dict, answer_sha256: str, required: list[str]
+    proof: dict, authority: dict, answer_sha256: str, required: list[str]
 ) -> dict:
-    proof = read_object(read_file(path), "independent verification")
     require(
         type(proof.get("format")) is int
         and proof["format"] == FORMAT
@@ -64,6 +63,20 @@ def verified_checks(
     for value in checks.values():
         identifier(value, "independent evidence reference")
     return checks
+
+
+def verify_execution(proof: dict, expected: dict, simulation: bool) -> None:
+    """Check a coordinator-pinned observation, never the provider's own claim."""
+    execution = record(proof.get("execution"), "independent review execution")
+    kinds = ("synthetic",) if simulation else ("served-model", "weights")
+    require(execution.get("kind") in kinds, "Unverified review evidence kind")
+    identifier(execution.get("source"), "independent execution reference")
+    require(type(execution.get("attempt")) is int, "Invalid review attempt")
+    require(
+        execution
+        == expected | {"kind": execution["kind"], "source": execution["source"]},
+        "Execution proof differs from the prepared review",
+    )
 
 
 def decode(value: str) -> bytes:

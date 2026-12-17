@@ -124,6 +124,10 @@ Quality, destructive-operation, push and external-effect authority remain separa
    aliases of the coordinator, material planners, authors and prior reviewer attempts.
    Rebuild that history after material edits, resumptions or retries. Use the review operation
    of the read-only preview to check current identity evidence and exclusions.
+   When the prospective attestation alone is unavailable, the coordinator may
+   [preview a provisional candidate](../../../shared/codex-qwen.md#review-locality-and-approvals).
+   Require verified contributor and prior attempt identities. Keep the candidate
+   separate from permission to share material and from acceptance of its result.
 2. Compare the entire authorized range with the union of current, verified phase receipts.
    A phase receipt must identify the applicable base, plan and candidate revision, covered
    paths and evidence. If coverage is missing, stale or uncertain, give the reviewer the
@@ -139,7 +143,12 @@ Quality, destructive-operation, push and external-effect authority remain separa
    overall requirements and late edits against the frozen change. When any receipt is
    unproven, the adapter requires coverage of the full declared path list.
 4. Accept only a complete `READY` result with verified findings, current coverage,
-   reviewer independence and required checks. Keep unresolved blockers with the file
+   reviewer independence and required checks. For the offline adapter, require
+   [independent execution proof](../../../shared/codex-qwen.md#verify-a-delivered-review)
+   for the actual prepared attempt and exact answer, including a reserve. Hold when
+   provenance is unavailable or conflicts with the selection. A simulation qualifies
+   only its synthetic case.
+   Keep unresolved blockers with the file
    and line, evidence, impact and next check specified by the reviewer template. A
    `READY WITH FIXES` result holds completion. Include each next check in the required
    verification for the new candidate revision and bind actual results to that revision

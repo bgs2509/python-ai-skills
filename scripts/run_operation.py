@@ -27,6 +27,7 @@ from operation_receipts import (
     validate_identity,
     validate_review,
     verified_checks,
+    verify_execution,
     identifier,
 )
 from resolve_route import (
@@ -356,6 +357,10 @@ class Operation:
         )
         self.simulation = authority.get("simulation", False)
         require(type(self.simulation) is bool, "Invalid simulation authorization")
+        if self.simulation and self.route["operation"] == "review":
+            require(
+                self.route["data"] == ["synthetic"], "Simulation needs synthetic data"
+            )
         self.penalty_root = state_root / ".model-penalties"
         effect_scope = vacancy_effect_scope(source[0], self.route)
         self.private_delivery = False
@@ -513,6 +518,11 @@ class Operation:
             "reason": reason,
             "operation_ref": self.ref,
             "attempts": self.state["attempts"],
+            **(
+                {"simulation": self.simulation}
+                if self.route["operation"] == "review"
+                else {}
+            ),
             "remaining_attempts": max(
                 0, self.attempt_limit - len(self.state["attempts"])
             ),
@@ -555,6 +565,11 @@ class Operation:
             io.sha256(task) == self.authority["input_revision"],
             "Task input revision changed",
         )
+        if (
+            self.route["operation"] == "review"
+            and self.state.get("checkpoint") == "accepted"
+        ):
+            return self.report("hold", "Reverify accepted review with its pinned proof")
         if self.state.get("checkpoint") in {"prepared", "delivered", *FINALIZED}:
             return self.reconcile()
         if self.state["attempts"]:
@@ -638,6 +653,9 @@ class Operation:
         family = reviewer_family(self.route["operation"], selection)
         if family is not None:
             attempt["reviewer_family"] = family
+            attempt["catalog_revision"] = (selection["identity"] or selection)[
+                "catalog_revision"
+            ]
         if cooldown_skipped:
             attempt["switch_reason"] = "cooldown"
         elif self.state["attempts"]:
@@ -869,44 +887,103 @@ class Operation:
         )
         self.delivery_budget()
 
-    def verify(self, path: Path) -> dict:
+    def review_execution(self, delivered: dict) -> dict:
+        number = integer(
+            self.state["prepared"], "prepared attempt", len(self.state["attempts"])
+        )
+        attempt = self.state["attempts"][number - 1]
+        selection = next(
+            (
+                item["selection"]
+                for item in self.candidates
+                if item["selection"]["binding"] == attempt["binding"]
+            ),
+            None,
+        )
+        require(selection is not None, "Unauthorized reviewer binding")
+        packet = self.packet("", selection, number)
+        validate_identity(delivered, packet)
+        validate_review(delivered, packet)
+        family = reviewer_family("review", selection)
+        catalog = (selection["identity"] or selection)["catalog_revision"]
+        review = self.route["review"]
+        coordinates = {key: selection[key] for key in COORDINATES}
+        require(
+            family not in review["excluded_families"] + review["attempted_families"]
+            and attempt["reviewer_family"] == family
+            and attempt["catalog_revision"] == catalog
+            and attempt["attempt"] == number
+            and attempt["simulation"] is self.simulation
+            and attempt["observed"] == attempt["requested"] == coordinates,
+            "Prepared reviewer differs from authorized route",
+        )
+        return {
+            "attempt": number,
+            "policy_digest": self.authority["policy_digest"],
+            "input_revision": self.authority["input_revision"],
+            "binding": selection["binding"],
+            "coordinates": coordinates,
+            "family": family,
+            "catalog_revision": catalog,
+        }
+
+    def verification(self, path: Path, pin: str | None) -> tuple[dict, str | None]:
+        require(
+            not path.is_relative_to(self.workspace)
+            and not path.is_relative_to(self.folder.parent),
+            "Verification must come from outside worker and operation state paths",
+        )
+        data = io.read_file(path)
+        proof = read_object(data, "independent verification")
+        checks = verified_checks(
+            proof, self.authority, self.state["answer_sha256"], self.checks
+        )
+        verification = {"checks": checks}
+        if self.route["operation"] != "review":
+            return verification, None
+        parent, name = self.targets[self.destination]
+        answer = io.read_at(parent, name, self.limit)
+        require(
+            io.sha256(answer) == self.state["answer_sha256"],
+            "Delivered review revision changed during verification",
+        )
+        delivered = read_object(answer, "delivered review")
+        verdict = delivered["review"]["verdict"]
+        if verdict == "READY":
+            require(
+                pin == io.sha256(data),
+                "Missing or mismatched review verification digest",
+            )
+            verify_execution(proof, self.review_execution(delivered), self.simulation)
+            verification["execution_sha256"] = pin
+        return verification, verdict
+
+    def verify(self, path: Path, pin: str | None = None) -> dict:
         require(
             self.state.get("checkpoint") in {"delivered", *FINALIZED},
             "No delivered result to verify",
         )
         result = self.reconcile()
         require(result["status"] in {"delivered", *FINALIZED}, result["reason"])
-        require(
-            not path.is_relative_to(self.workspace)
-            and not path.is_relative_to(self.folder.parent),
-            "Verification must come from outside worker and operation state paths",
-        )
-        checks = verified_checks(
-            path, self.authority, self.state["answer_sha256"], self.checks
-        )
+        verification, verdict = self.verification(path, pin)
         if result["status"] in FINALIZED:
+            if self.route["operation"] == "review":
+                require(
+                    (result["status"] == "accepted") == (verdict == "READY"),
+                    "Finalized review contradicts its verdict",
+                )
             require(
-                self.state["verification"]["checks"] == checks,
+                self.state["verification"] == verification,
                 "Verification already has different evidence",
             )
             return result
-        verdict = None
-        if self.route["operation"] == "review":
-            parent, name = self.targets[self.destination]
-            answer = io.read_at(parent, name, self.limit)
-            require(
-                io.sha256(answer) == self.state["answer_sha256"],
-                "Delivered review revision changed during verification",
-            )
-            delivered = read_object(answer, "delivered review")
-            verdict = delivered["review"]["verdict"]
         current = self.reconcile()
         require(current["status"] == "delivered", current["reason"])
         self.delivery_budget()
         rejected = verdict is not None and verdict != "READY"
         status = "rejected" if rejected else "accepted"
         self.state.update(
-            checkpoint=status, accepted=not rejected, verification={"checks": checks}
+            checkpoint=status, accepted=not rejected, verification=verification
         )
         attempt = self.state["attempts"][self.state["prepared"] - 1]
         attempt.update(verified=True, accepted=not rejected, rejected=rejected)
@@ -920,6 +997,8 @@ class Operation:
 
 def reviewer_family(operation: str, selection: dict) -> str | None:
     if operation == "review":
+        if selection.get("provisional") is True:
+            return selection["prospective_family"]
         return selection["identity"]["family"]
     return None
 
@@ -968,6 +1047,8 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name)
         command.add_argument("authority", type=Path)
         command.add_argument("material", type=Path)
+        if name == "verify":
+            command.add_argument("--verification-sha256")
     args = parser.parse_args(argv)
     os.umask(0o077)
     operation = None
@@ -990,7 +1071,7 @@ def main(argv: list[str] | None = None) -> int:
             result = (
                 operation.run(material)
                 if args.command == "run"
-                else operation.verify(material)
+                else operation.verify(material, args.verification_sha256)
             )
         status = {"hold": 1, "rejected": 2}.get(result["status"], 0)
     except (
