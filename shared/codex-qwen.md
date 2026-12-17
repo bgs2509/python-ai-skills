@@ -106,6 +106,38 @@ EOF
 
 The JSON result reports the requested and proposed selection, reason, policy digest, scope, fallback conditions and rejections. An eligible route yields `preview`. An unresolved constraint yields `hold` or `review_pending`. Each result carries `launch_allowed: false`. A malformed policy or invalid JSON exits with a validation error. Run `python3 -m pytest scripts/test_routing_acceptance.py -q` for the offline acceptance scenarios.
 
+## Codex turn observations
+
+For a coordinator controlling a scoped App Server connection, use
+[observe](../scripts/codex_observation.py) in memory for one turn. This optional helper
+does not install hooks, start Codex, read transcripts or change dispatch. Keep the
+[ADR-006](../docs/adr/ADR-006-modular-codex-workflows.md) independence checks in force.
+
+1. Pin a frozen `Scope` with the operation reference, positive attempt number, input,
+   base, plan and change revisions and the SHA-256 of `operation_io.encode(catalog)`.
+   Supply a trusted, stable catalog restricted to authorized providers, model names
+   and supported effort lists, for example `{"fixture": {"model-a": ["high"]}}`.
+   The digest detects a different snapshot. It cannot authenticate the source.
+2. Keep actors and attempts separate. Use the thread and turn identifiers from the
+   matching RPC replies only for transient correlation. Give
+   `observe(pinned, current, catalog, events, thread, turn)` the independently
+   rechecked scope and a bounded iterable of event name and metadata pairs.
+   Pass a dedicated iterator. The helper closes it when supported, even on rejection.
+   Start with the `thread/start` result, optionally one `thread/settings/updated`
+   notification, then `turn/started`, any reported `model/rerouted` and
+   `turn/completed`. Use notification parameters. Project only the fields used
+   by the helper. Omit messages, tool data and raw errors. If available, include
+   the complete series of paired `PreModelRequest` and `PostModelRequest`
+   metadata for one sampling request and its retries within the turn.
+   Discard correlation data on completion or abandonment. Never log the input.
+3. Keep the result with the calling attempt. A completed turn with a reported
+   change from A to B retains A as `configured_model` and B as `rerouted_to`.
+   Effort reflects observed settings and can be unknown. Missing reroute events
+   cannot prove which model served the request. Every result remains
+   `review_pending`. Never use these fields as a served-model or weights
+   attestation. Discard stale, incomplete, ambiguous or unsuccessful observations
+   and require fresh evidence before continuing within the authorized budget.
+
 ## Bounded offline operation
 
 The [execution adapter](../scripts/run_operation.py) is opt-in. The installed skill procedures continue to own live dispatch and Git authority. This adapter runs a caller-approved Python provider in Bubblewrap on Linux. It launches with an empty inherited environment, a private PID and network namespace, a read-only Python runtime and only the approved input snapshots. Provider stdout and stderr go to the private diagnostics file. The provider writes its structured final answer to `/answer.json`. Remote labels are available only in explicitly authorized synthetic simulations. Live cloud access, external tools and Git operations use a workflow with their own authority and authoritative effect checks.

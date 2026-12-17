@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Summarize [Codex turn metadata](shared/codex-qwen.md#codex-turn-observations) in memory, keeping configured models, reported reroutes and request outcomes separate from proof of reviewer identity.
 - Record the [single-profile Codex activation and observation](docs/reports/20261216-codex-handover-report.md#live-observation), including the verified recovery state, native cache repair and historical checkout limits.
 - Document [Codex operating limits and observation handover](docs/reports/20261216-codex-handover-report.md) with matched offline previews, measured migration effort and outstanding live checks.
 - Record the [Codex release rehearsal](docs/reports/20261216-codex-release-report.md) with exact source revisions, interrupted upgrades, reversal checks and the remaining conditions for live activation.
