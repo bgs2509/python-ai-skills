@@ -1184,7 +1184,7 @@ def candidate_identity(
     if exclusions is None:
         return {"identity": identity}
     require(current, "Current reviewer catalog revision is unverified")
-    result = {"identity": identity}
+    result: Json = {"identity": identity}
     if request["review"].get("provisional") is True and "identity" not in observation:
         family = text(
             policy.model(binding_from_observation(observation)).get("family"),
@@ -1196,7 +1196,8 @@ def candidate_identity(
             catalog_revision=observation["catalog_revision"],
         )
     else:
-        require(identity, "Reviewer identity is unverified")
+        if not identity:
+            raise ValueError("Reviewer identity is unverified")
         family = identity["family"]
     require(family not in exclusions[0], "contributor identity")
     require(family not in exclusions[1], "attempted identity")

@@ -913,7 +913,8 @@ class Operation:
             ),
             None,
         )
-        require(selection is not None, "Unauthorized reviewer binding")
+        if selection is None:
+            raise ValueError("Unauthorized reviewer binding")
         packet = self.packet("", selection, number)
         validate_identity(delivered, packet)
         validate_review(delivered, packet)
@@ -951,7 +952,7 @@ class Operation:
         checks = verified_checks(
             proof, self.authority, self.state["answer_sha256"], self.checks
         )
-        verification = {"checks": checks}
+        verification: dict[str, object] = {"checks": checks}
         if self.route["operation"] != "review":
             return verification, None
         require(
