@@ -26,7 +26,8 @@ Read the current project `AGENTS.md` before using these inputs. Use only a verif
 3. Draft 3–6 tailored questions for the recruiter (process steps, decision timeline, conditions such as compensation and work format), each grounded in the master's time and conditions sections. If a question needs a specific missing fact (company, context), research it through `v-research` only, read-only in this call, unless saving the research separately is explicitly authorized.
 4. Link every draft item to its source: the related correspondence items and §10 entries.
 5. Record the preparation in §10 of the master document. In direct mode, also update the required HTML call-prep page exactly per the shared rules file.
-6. Produce nothing intended for external sending — all output stays internal draft material.
+6. In direct mode, follow the shared page rules for detailed correspondence. Use both HTML templates to link the Russian chronology from the call summary and contact history. Verify that each link opens the correct section in a new tab and that the dated bullet points link back to the original messages.
+7. Produce nothing intended for external sending — all output stays internal draft material.
 
 ## Prohibitions
 
