@@ -188,7 +188,7 @@ def release(
 def declared_name(path: Path) -> str:
     with path.open(encoding="utf-8") as file:
         if file.readline().strip() == "---":
-            names = []
+            names: list[str] = []
             for line in file:
                 if line.strip() == "---":
                     if len(names) == 1:

@@ -146,7 +146,9 @@ class WorktreeRules(unittest.TestCase):
 
     def test_stale_lock_is_released_but_dirty_worktree_still_kept(self):
         """Releasing a lock is not permission to delete."""
-        verdict = self.decide(locked=True, lock_pid=4242, lock_pid_alive=False, dirty=True)
+        verdict = self.decide(
+            locked=True, lock_pid=4242, lock_pid_alive=False, dirty=True
+        )
         self.assertEqual(verdict.action, "keep")
         self.assertTrue(verdict.unlock)
 
@@ -216,7 +218,9 @@ class SizeParsing(unittest.TestCase):
         Matching only the first wording made every cache prune report 0B
         freed while it had in fact removed records.
         """
-        self.assertEqual(hk.parse_reclaimed("Total reclaimed space: 7.9GB"), 7_900_000_000)
+        self.assertEqual(
+            hk.parse_reclaimed("Total reclaimed space: 7.9GB"), 7_900_000_000
+        )
         self.assertEqual(hk.parse_reclaimed("Total:\t1.53GB"), 1_530_000_000)
         self.assertEqual(hk.parse_reclaimed("nothing of the sort"), 0)
 
@@ -280,7 +284,11 @@ class JournalRotation(unittest.TestCase):
         journal.write(part="jobs", job="ok", action="keep")
         journal.error("something broke", job="bad")
         journal.flush()
-        matches = [l for l in self.path.read_text(encoding="utf-8").splitlines() if "ERROR" in l]
+        matches = [
+            line
+            for line in self.path.read_text(encoding="utf-8").splitlines()
+            if "ERROR" in line
+        ]
         self.assertEqual(len(matches), 1)
         self.assertEqual(journal.errors, 1)
 
@@ -288,11 +296,17 @@ class JournalRotation(unittest.TestCase):
 def git(repo: Path, *args: str) -> str:
     env = dict(
         os.environ,
-        GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+        GIT_AUTHOR_NAME="t",
+        GIT_AUTHOR_EMAIL="t@t",
+        GIT_COMMITTER_NAME="t",
+        GIT_COMMITTER_EMAIL="t@t",
     )
     done = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True, text=True, env=env, check=True
+        ["git", "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
     )
     return done.stdout
 
@@ -324,7 +338,9 @@ class WorktreeFactsOnRealRepositories(unittest.TestCase):
 
     def evaluate(self, path: Path) -> hk.Verdict:
         porcelain = git(self.repo, "worktree", "list", "--porcelain")
-        [wt] = [w for w in hk.parse_worktree_list(self.repo, porcelain) if w.path == path]
+        [wt] = [
+            w for w in hk.parse_worktree_list(self.repo, porcelain) if w.path == path
+        ]
         return hk.evaluate_worktree(self.repo, wt, "master")
 
     def test_clean_merged_worktree_is_removable(self):
@@ -369,7 +385,8 @@ class WorktreeFactsOnRealRepositories(unittest.TestCase):
 
         unscoped = self.status(path, scoped=False)
         self.assertIn(
-            "parent-junk.txt", unscoped,
+            "parent-junk.txt",
+            unscoped,
             "the trap did not reproduce; this test no longer proves anything",
         )
         self.assertEqual(self.evaluate(path).action, "keep")
@@ -390,7 +407,8 @@ class WorktreeFactsOnRealRepositories(unittest.TestCase):
         (path / ".git").unlink()
 
         self.assertEqual(
-            self.status(path, scoped=True).strip(), "",
+            self.status(path, scoped=True).strip(),
+            "",
             "the copy no longer reads as clean; this test no longer proves anything",
         )
         self.assertEqual(self.evaluate(path).action, "keep")
@@ -427,11 +445,20 @@ class ClaudeStateRules(unittest.TestCase):
 
     def test_transcript_age_falls_back_when_setting_unusable(self):
         settings = self.root / "settings.json"
-        self.assertEqual(hk.transcript_max_age_days(settings), hk.TRANSCRIPT_FALLBACK_DAYS)
-        for bad in ('{"cleanupPeriodDays": 0}', '{"cleanupPeriodDays": "180"}',
-                    '{"cleanupPeriodDays": true}', "[1]", "{not json"):
+        self.assertEqual(
+            hk.transcript_max_age_days(settings), hk.TRANSCRIPT_FALLBACK_DAYS
+        )
+        for bad in (
+            '{"cleanupPeriodDays": 0}',
+            '{"cleanupPeriodDays": "180"}',
+            '{"cleanupPeriodDays": true}',
+            "[1]",
+            "{not json",
+        ):
             settings.write_text(bad)
-            self.assertEqual(hk.transcript_max_age_days(settings), hk.TRANSCRIPT_FALLBACK_DAYS, bad)
+            self.assertEqual(
+                hk.transcript_max_age_days(settings), hk.TRANSCRIPT_FALLBACK_DAYS, bad
+            )
 
     def test_trim_tail_keeps_last_lines_and_reports_freed(self):
         p = self.root / "history.jsonl"
@@ -464,7 +491,11 @@ class ClaudeStateRules(unittest.TestCase):
     def _auth_marker(self, status, since_days_ago):
         p = self.root / "daemon-auth-status.json"
         now = hk.datetime.now(hk.timezone.utc).timestamp()
-        since = None if since_days_ago is None else int((now - since_days_ago * 86400) * 1000)
+        since = (
+            None
+            if since_days_ago is None
+            else int((now - since_days_ago * 86400) * 1000)
+        )
         p.write_text(hk.json.dumps({"status": status, "since": since}))
         return p, now
 

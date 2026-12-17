@@ -3,6 +3,7 @@
 `docs/reports/.audit-history.jsonl` — one JSON line per (run, finding) occurrence.
 Append-only; never rewritten. Read by check_trends.py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,12 +40,17 @@ def append_run(
             # Sentinel row: marks the run occurred even though it produced
             # zero findings. Without this, clean codebases never accumulate
             # enough runs to trigger trend detection.
-            out.write(json.dumps({
-                "run_id": run_id,
-                "commit": commit,
-                "date": _date_from_run_id(run_id),
-                "_sentinel": True,
-            }) + "\n")
+            out.write(
+                json.dumps(
+                    {
+                        "run_id": run_id,
+                        "commit": commit,
+                        "date": _date_from_run_id(run_id),
+                        "_sentinel": True,
+                    }
+                )
+                + "\n"
+            )
     return n
 
 
@@ -52,7 +58,9 @@ def read_history(history_path: Path) -> list[dict[str, Any]]:
     if not history_path.exists():
         return []
     return [
-        json.loads(l) for l in history_path.read_text().splitlines() if l.strip()
+        json.loads(line)
+        for line in history_path.read_text().splitlines()
+        if line.strip()
     ]
 
 

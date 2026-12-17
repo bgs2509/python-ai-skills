@@ -143,7 +143,9 @@ def validate_outbox(root: Path, evidence: dict) -> None:
                 actual = outbox_files(outbox, PurePosixPath("outbox"))
             finally:
                 os.close(outbox)
-    require(actual == expected, "Outbox files differ from recorded sends and marked drafts")
+    require(
+        actual == expected, "Outbox files differ from recorded sends and marked drafts"
+    )
 
 
 def check_artifacts(

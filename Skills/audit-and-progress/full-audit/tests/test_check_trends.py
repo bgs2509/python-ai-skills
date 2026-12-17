@@ -1,20 +1,30 @@
 """Tests for trend detectors over audit history."""
+
 from check_trends import find_cross_breaking, find_oscillating, find_sticky
 
 
 def _h(commit: str, fp: str, **extra) -> dict:
     """Build a synthetic history record with sensible defaults."""
     return {
-        "commit": commit, "run_id": commit, "date": "2026-05-01",
-        "check_id": "03-mypy", "file": "src/foo.py", "line": 42,
-        "line_bucket": 8, "severity": "middle", "rule_id": "x",
-        "message_raw": "m", "message_canonical": "m",
-        "fingerprint": fp, "fingerprint_loose": fp + "L",
+        "commit": commit,
+        "run_id": commit,
+        "date": "2026-05-01",
+        "check_id": "03-mypy",
+        "file": "src/foo.py",
+        "line": 42,
+        "line_bucket": 8,
+        "severity": "middle",
+        "rule_id": "x",
+        "message_raw": "m",
+        "message_canonical": "m",
+        "fingerprint": fp,
+        "fingerprint_loose": fp + "L",
         **extra,
     }
 
 
 # ---- Sticky ----------------------------------------------------------------
+
 
 def test_sticky_requires_min_consecutive_runs():
     history = [_h("c1", "FP1"), _h("c2", "FP1"), _h("c3", "FP1")]
@@ -34,15 +44,19 @@ def test_sticky_ignores_finding_with_gap():
 
 # ---- Oscillating -----------------------------------------------------------
 
+
 def test_oscillating_detects_on_off_on():
     # window: c1 c2 c3 c4 c5; FP1: present absent present absent present (pattern X.X.X)
     # FP_STUB keeps every run "non-empty" so _runs_in_order sees all 5.
     h = [
-        _h("c1", "FP1"), _h("c1", "FP_STUB"),
+        _h("c1", "FP1"),
+        _h("c1", "FP_STUB"),
         _h("c2", "FP_STUB"),
-        _h("c3", "FP1"), _h("c3", "FP_STUB"),
+        _h("c3", "FP1"),
+        _h("c3", "FP_STUB"),
         _h("c4", "FP_STUB"),
-        _h("c5", "FP1"), _h("c5", "FP_STUB"),
+        _h("c5", "FP1"),
+        _h("c5", "FP_STUB"),
     ]
     osc = find_oscillating(h, window=5, min_cycles=2)
     fps = [o["fingerprint"] for o in osc]
@@ -55,6 +69,7 @@ def test_oscillating_ignores_steady_finding():
 
 
 # ---- Cross-breaking --------------------------------------------------------
+
 
 def test_cross_breaking_pair_repeats():
     def f(commit: str, fp: str, file_: str) -> dict:
@@ -99,7 +114,9 @@ def test_cross_breaking_ignores_cross_module_swap():
 
 def _sentinel(commit: str) -> dict:
     return {
-        "commit": commit, "run_id": commit, "date": "2026-05-22",
+        "commit": commit,
+        "run_id": commit,
+        "date": "2026-05-22",
         "_sentinel": True,
     }
 

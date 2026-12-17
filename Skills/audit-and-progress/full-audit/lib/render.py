@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Render audit report markdown from results.jsonl + excerpts/."""
+
 from __future__ import annotations
 
 import datetime
@@ -18,11 +19,16 @@ STATUS_ICON = {
 }
 
 REQUIRED_IDS = {
-    "01-ruff-check", "02-ruff-format", "03-mypy",
-    "04-gitleaks", "05-secret-files",
+    "01-ruff-check",
+    "02-ruff-format",
+    "03-mypy",
+    "04-gitleaks",
+    "05-secret-files",
     "06-pytest-unit",
     "08-grace-lint",
-    "10-ssot-drift", "11-block-anchors", "12-contracts",
+    "10-ssot-drift",
+    "11-block-anchors",
+    "12-contracts",
     "19-pins",
 }
 
@@ -40,7 +46,7 @@ def main() -> int:
     jsonl = Path(sys.argv[1])
     tmp = jsonl.parent
     excerpts = tmp / "excerpts"
-    rows = [json.loads(l) for l in jsonl.read_text().splitlines() if l.strip()]
+    rows = [json.loads(line) for line in jsonl.read_text().splitlines() if line.strip()]
 
     today = datetime.date.today().isoformat()
     cwd = Path.cwd().name
@@ -102,7 +108,9 @@ def main() -> int:
         try:
             from history_store import read_history
             from check_trends import (
-                find_sticky, find_oscillating, find_cross_breaking,
+                find_sticky,
+                find_oscillating,
+                find_cross_breaking,
             )
             from render_trends import render_trends_section
 

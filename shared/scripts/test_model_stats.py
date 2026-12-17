@@ -12,7 +12,9 @@ model_stats = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(model_stats)
 
 
-def entry(model="glm-4.7", pool="zai", role="executor", outcome="ok", seconds=10.0, ts=None):
+def entry(
+    model="glm-4.7", pool="zai", role="executor", outcome="ok", seconds=10.0, ts=None
+):
     return {
         "ts": ts or time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "role": role,
@@ -133,7 +135,15 @@ def test_corrupt_penalties_file_is_survivable(tmp_path):
 def test_cli_json_output_is_parseable(tmp_path, capsys):
     journal = tmp_path / "j.jsonl"
     write_journal(journal, [entry()])
-    rc = model_stats.main(["--journal", str(journal), "--penalties", str(tmp_path / "none.json"), "--json"])
+    rc = model_stats.main(
+        [
+            "--journal",
+            str(journal),
+            "--penalties",
+            str(tmp_path / "none.json"),
+            "--json",
+        ]
+    )
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["stats"]["total_attempts"] == 1
@@ -142,8 +152,13 @@ def test_cli_json_output_is_parseable(tmp_path, capsys):
 
 def test_cli_text_output_mentions_each_model(tmp_path, capsys):
     journal = tmp_path / "j.jsonl"
-    write_journal(journal, [entry(), entry(model="qwen38", pool="local", role="batch", seconds=190)])
-    model_stats.main(["--journal", str(journal), "--penalties", str(tmp_path / "none.json")])
+    write_journal(
+        journal,
+        [entry(), entry(model="qwen38", pool="local", role="batch", seconds=190)],
+    )
+    model_stats.main(
+        ["--journal", str(journal), "--penalties", str(tmp_path / "none.json")]
+    )
     text = capsys.readouterr().out
     assert "glm-4.7" in text and "qwen38" in text
     assert "active penalties: none" in text
@@ -151,7 +166,9 @@ def test_cli_text_output_mentions_each_model(tmp_path, capsys):
 
 def test_check_failed_is_counted_and_rendered(tmp_path):
     journal = tmp_path / "j.jsonl"
-    write_journal(journal, [entry(outcome="ok"), entry(outcome="check_failed", seconds=5)])
+    write_journal(
+        journal, [entry(outcome="ok"), entry(outcome="check_failed", seconds=5)]
+    )
     stats = model_stats.summarize(model_stats.read_journal(journal, None))
     assert stats["by_model"]["glm-4.7"]["outcomes"] == {"ok": 1, "check_failed": 1}
     assert stats["by_pool"]["zai"] == {"calls": 2, "ok": 1}
@@ -161,7 +178,9 @@ def test_check_failed_is_counted_and_rendered(tmp_path):
 
 def test_lines_with_and_without_new_keys_both_parse(tmp_path):
     journal = tmp_path / "j.jsonl"
-    old_line = entry(outcome="ok")  # no out_path/out_bytes, as written before this feature
+    old_line = entry(
+        outcome="ok"
+    )  # no out_path/out_bytes, as written before this feature
     new_line = entry(outcome="check_failed", seconds=3)
     new_line["out_path"] = "/home/user/.claude/model-outputs/x.out"
     new_line["out_bytes"] = None
@@ -173,33 +192,89 @@ def test_lines_with_and_without_new_keys_both_parse(tmp_path):
     assert stats["by_model"]["glm-4.7"]["outcomes"] == {"ok": 1, "check_failed": 1}
 
 
-def test_mixed_journals_distinguish_measured_usage_delivery_and_acceptance(tmp_path, capsys):
+def test_mixed_journals_distinguish_measured_usage_delivery_and_acceptance(
+    tmp_path, capsys
+):
     journal = tmp_path / "legacy.jsonl"
-    write_journal(journal, [
-        entry(),
-        entry(outcome="delivery_failed") | {"model_finished": True, "output_delivered": False},
-    ])
+    write_journal(
+        journal,
+        [
+            entry(),
+            entry(outcome="delivery_failed")
+            | {"model_finished": True, "output_delivered": False},
+        ],
+    )
     root = tmp_path / "operations"
     folder = root / "operation-1"
     folder.mkdir(parents=True)
     identity = {"model": "fixture-model", "provider": "openai"}
     attempts = [
-        {"attempt": 1, "started": True, "requested": identity, "outcome": "check_failed",
-         "usage": {"input": 10, "cache_read": 5, "output": 3}},
-        {"attempt": 2, "started": True, "requested": identity, "outcome": "delivered",
-         "observed": identity, "usage": {"input": 20, "cache_read": 6, "cache_write": 0, "output": 7},
-         "model_finished": True, "output_delivered": True, "verified": True, "accepted": True},
-        {"attempt": 3, "started": True, "requested": identity, "outcome": "delivery_failed",
-         "model_finished": True, "output_delivered": False},
-        {"attempt": 4, "started": True, "requested": identity, "outcome": "rejected",
-         "model_finished": True, "output_delivered": True, "verified": True, "rejected": True},
-        {"attempt": 5, "started": False, "requested": identity, "outcome": "launch_failed"},
+        {
+            "attempt": 1,
+            "started": True,
+            "requested": identity,
+            "outcome": "check_failed",
+            "usage": {"input": 10, "cache_read": 5, "output": 3},
+        },
+        {
+            "attempt": 2,
+            "started": True,
+            "requested": identity,
+            "outcome": "delivered",
+            "observed": identity,
+            "usage": {"input": 20, "cache_read": 6, "cache_write": 0, "output": 7},
+            "model_finished": True,
+            "output_delivered": True,
+            "verified": True,
+            "accepted": True,
+        },
+        {
+            "attempt": 3,
+            "started": True,
+            "requested": identity,
+            "outcome": "delivery_failed",
+            "model_finished": True,
+            "output_delivered": False,
+        },
+        {
+            "attempt": 4,
+            "started": True,
+            "requested": identity,
+            "outcome": "rejected",
+            "model_finished": True,
+            "output_delivered": True,
+            "verified": True,
+            "rejected": True,
+        },
+        {
+            "attempt": 5,
+            "started": False,
+            "requested": identity,
+            "outcome": "launch_failed",
+        },
     ]
-    state = {"format": 1, "operation_ref": folder.name, "skill": "do-feature",
-             "operation": "retrieval", "attempts": [*attempts, attempts[1]]}
+    state = {
+        "format": 1,
+        "operation_ref": folder.name,
+        "skill": "do-feature",
+        "operation": "retrieval",
+        "attempts": [*attempts, attempts[1]],
+    }
     (folder / "state.json").write_text(json.dumps(state))
-    assert model_stats.main(["--journal", str(journal), "--operations", str(root),
-                             "--penalties", str(tmp_path / "none.json"), "--json"]) == 0
+    assert (
+        model_stats.main(
+            [
+                "--journal",
+                str(journal),
+                "--operations",
+                str(root),
+                "--penalties",
+                str(tmp_path / "none.json"),
+                "--json",
+            ]
+        )
+        == 0
+    )
     stats = json.loads(capsys.readouterr().out)["stats"]
     assert stats["total_attempts"] == 6
     assert stats["accepted"] == 1
@@ -208,10 +283,16 @@ def test_mixed_journals_distinguish_measured_usage_delivery_and_acceptance(tmp_p
     assert stats["delivery_failed"] == 2
     assert stats["historical_ok"] == 1
     assert stats["operations"]["usage"]["totals"] == {
-        "input": 30, "cache_read": 11, "cache_write": 0, "output": 10,
+        "input": 30,
+        "cache_read": 11,
+        "cache_write": 0,
+        "output": 10,
     }
     assert stats["operations"]["usage"]["measured_attempts"] == {
-        "input": 2, "cache_read": 2, "cache_write": 1, "output": 2,
+        "input": 2,
+        "cache_read": 2,
+        "cache_write": 1,
+        "output": 2,
     }
     assert stats["operations"]["usage"]["partial_or_missing_attempts"] == 3
     assert stats["operations"]["usage"]["savings_estimate"] is None

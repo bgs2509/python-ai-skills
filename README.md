@@ -137,6 +137,9 @@ directories remain available after rollback.
 
 Repository contributors need `pre-commit` and `gitleaks` for the configured
 Git hooks and PyYAML for native frontmatter validation. Run `make check-skills` to validate the [procedure contracts](docs/skill-contracts.md).
+For the full audit, install `types-PyYAML==6.0.12.20260518` in the same environment as mypy.
+The stubs are only needed for static checks.
+
 The [retirement and recovery record](docs/reports/20261216-codex-retirement-report.md)
 lists the reviewed distribution changes and historical consumers. Check discovery
 in a fresh home and profile. Codex may discover external skills outside its own

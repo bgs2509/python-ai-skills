@@ -28,7 +28,16 @@ DEFINITION = re.compile(
     re.M,
 )
 # Historical records and research are not maintained instructions.
-SKIP_DIRS = {"docs", "reports", "research_notes", ".beads", ".claude", ".codex", ".git", ".worktrees"}
+SKIP_DIRS = {
+    "docs",
+    "reports",
+    "research_notes",
+    ".beads",
+    ".claude",
+    ".codex",
+    ".git",
+    ".worktrees",
+}
 SKIP_FILES = {"CHANGELOG.md"}
 
 # Consumer file -> text that proves it is wired to the SSoT.
@@ -50,7 +59,11 @@ def maintained_markdown(root):
     paths = sorted([*root.rglob("*.md"), *root.rglob("*.md.template")])
     for path in paths:
         rel = path.relative_to(root)
-        if rel.parts[0] in SKIP_DIRS or rel.name in SKIP_FILES or rel == SSOT.relative_to(REPO):
+        if (
+            rel.parts[0] in SKIP_DIRS
+            or rel.name in SKIP_FILES
+            or rel == SSOT.relative_to(REPO)
+        ):
             continue
         yield rel, path
 
@@ -74,7 +87,9 @@ def test_definition_pattern_catches_restatements(line):
 
 
 def test_nfr_category_table_is_not_a_definition():
-    assert not DEFINITION.search("| **Security** | Authentication, authorization, encryption |")
+    assert not DEFINITION.search(
+        "| **Security** | Authentication, authorization, encryption |"
+    )
 
 
 def test_every_principle_label_in_ssot_is_guarded():
@@ -90,7 +105,9 @@ def test_ssot_file_stays_short_enough_to_inject():
 def test_codex_prompt_body_has_no_backticks():
     # audit-loop passes the prompt through an unquoted heredoc so ${N} and
     # ${PRINCIPLES} expand; a backtick in the body would run as a command.
-    text = (REPO / "Skills/audit-and-progress/audit-loop/reference/codex-prompt.md").read_text()
+    text = (
+        REPO / "Skills/audit-and-progress/audit-loop/reference/codex-prompt.md"
+    ).read_text()
     body = text.split("```", 2)[1]
     assert "`" not in body and "$(" not in body
 
@@ -112,7 +129,9 @@ def principle_restatements(root):
 
 def test_no_principle_definition_outside_ssot():
     hits = principle_restatements(REPO)
-    assert hits == [], f"principle restated outside {SSOT.relative_to(REPO)}:\n" + "\n".join(hits)
+    assert hits == [], (
+        f"principle restated outside {SSOT.relative_to(REPO)}:\n" + "\n".join(hits)
+    )
 
 
 def test_guard_rejects_duplicate_outside_allowed_source(tmp_path):
@@ -126,5 +145,9 @@ def test_guard_rejects_duplicate_outside_allowed_source(tmp_path):
 
 
 def test_every_consumer_points_to_ssot():
-    missing = [rel for rel, marker in CONSUMERS.items() if marker not in (REPO / rel).read_text()]
+    missing = [
+        rel
+        for rel, marker in CONSUMERS.items()
+        if marker not in (REPO / rel).read_text()
+    ]
     assert missing == []

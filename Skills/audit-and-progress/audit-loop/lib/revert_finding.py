@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Find all commits with a given fingerprint and propose a revert plan."""
+
 import json
 import subprocess
 import sys
@@ -26,7 +27,9 @@ def main() -> int:
     print(f"Commits touching fingerprint {fp}:")
     for n, src, sha in commits:
         try:
-            subj = subprocess.check_output(["git", "log", "-1", "--format=%s", sha], text=True).strip()
+            subj = subprocess.check_output(
+                ["git", "log", "-1", "--format=%s", sha], text=True
+            ).strip()
         except subprocess.CalledProcessError:
             subj = "(commit not found)"
         print(f"  R{n} [{src}] {sha} {subj}")

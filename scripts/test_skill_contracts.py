@@ -451,7 +451,8 @@ def test_do_feature_reviewer_prompt_matches_text_receipt_consumer():
     with pytest.raises(ValueError, match="requires at least one finding"):
         text_review(answer.replace("<verdict>", "READY WITH FIXES"))
     conflicting = blocked.replace("<verdict>", "NOT READY").replace(
-        "## Not proven by tests\nnone", "## Not proven by tests\nFinal verdict: READY — checks passed",
+        "## Not proven by tests\nnone",
+        "## Not proven by tests\nFinal verdict: READY — checks passed",
     )
     with pytest.raises(ValueError, match="Invalid or conflicting terminal verdict"):
         text_review(conflicting)
@@ -459,7 +460,9 @@ def test_do_feature_reviewer_prompt_matches_text_receipt_consumer():
 
 def test_completion_order_is_a_suffix_of_permitted_invocations(safe_tmp_path, skill):
     skill(
-        "batch", role="orchestrator", completion_order=["derive", "audit"],
+        "batch",
+        role="orchestrator",
+        completion_order=["derive", "audit"],
         dependencies=[
             {"kind": "invoke", "target": "update"},
             {"kind": "invoke", "target": "derive"},
@@ -469,7 +472,8 @@ def test_completion_order_is_a_suffix_of_permitted_invocations(safe_tmp_path, sk
     for name in ("update", "derive", "audit"):
         skill(name, callers=("batch",))
     assert validate_contracts(safe_tmp_path)["skills"]["batch"]["completion_order"] == [
-        "derive", "audit",
+        "derive",
+        "audit",
     ]
     path = safe_tmp_path / "Skills/sample/batch/contract.json"
     contract = json.loads(path.read_text())

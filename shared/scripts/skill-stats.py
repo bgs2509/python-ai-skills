@@ -33,7 +33,12 @@ from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from operation_usage import delivery_line, operation_attempts, operation_summary, usage_line
+from operation_usage import (
+    delivery_line,
+    operation_attempts,
+    operation_summary,
+    usage_line,
+)
 
 # $/MTok: (input, 5m cache write, 1h cache write, cache read, output).
 # Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-10-13.
@@ -52,10 +57,35 @@ PRICES = {
 LONG_PROMPT_TIER = {"claude-haiku-5-5": (100_000, (0.50, 0.625, 1.00, 0.05, 2.50))}
 
 BUILTINS = {
-    "add-dir", "agents", "clear", "compact", "config", "context", "cost", "doctor", "effort",
-    "exit", "fast", "help", "hooks", "ide", "login", "logout", "mcp", "memory", "model",
-    "permissions", "plugin", "rename", "resume", "sandbox", "status", "theme", "usage",
-    "usage-credits", "voice",
+    "add-dir",
+    "agents",
+    "clear",
+    "compact",
+    "config",
+    "context",
+    "cost",
+    "doctor",
+    "effort",
+    "exit",
+    "fast",
+    "help",
+    "hooks",
+    "ide",
+    "login",
+    "logout",
+    "mcp",
+    "memory",
+    "model",
+    "permissions",
+    "plugin",
+    "rename",
+    "resume",
+    "sandbox",
+    "status",
+    "theme",
+    "usage",
+    "usage-credits",
+    "voice",
 }
 CMD_RE = re.compile(r"<command-name>/?([^<\s]+)</command-name>")
 # Scheduled checks that re-enter without a /command (prompt text prefix -> skill).
@@ -135,7 +165,10 @@ def records(path: Path):
 
 
 def first_timestamp(path: Path) -> str:
-    return next((r["timestamp"] for r in records(path) if isinstance(r.get("timestamp"), str)), "")
+    return next(
+        (r["timestamp"] for r in records(path) if isinstance(r.get("timestamp"), str)),
+        "",
+    )
 
 
 def scan(path: Path):
@@ -148,26 +181,60 @@ def scan(path: Path):
             content = msg.get("content")
             # The response that calls a skill belongs to that skill's window.
             for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == "Skill":
+                if (
+                    isinstance(block, dict)
+                    and block.get("type") == "tool_use"
+                    and block.get("name") == "Skill"
+                ):
                     args = block.get("input")
-                    name = str(args.get("skill", "?")) if isinstance(args, dict) else "?"
+                    name = (
+                        str(args.get("skill", "?")) if isinstance(args, dict) else "?"
+                    )
                     key = block.get("id") or (msg.get("id"), name)
-                    yield {"kind": "skill", "ts": ts, "name": name, "via": "tool", "key": key}
+                    yield {
+                        "kind": "skill",
+                        "ts": ts,
+                        "name": name,
+                        "via": "tool",
+                        "key": key,
+                    }
             usage = msg.get("usage")
             if isinstance(usage, dict):
                 yield usage_event(record, msg, usage)
         elif record.get("type") == "user" and not record.get("isMeta"):
             text, has_result = message_text(msg.get("content"))
             command = CMD_RE.search(text)
-            scheduled = next((name for prefix, name in SCHEDULED_PREFIXES.items()
-                              if text.lstrip().startswith(prefix)), None)
+            scheduled = next(
+                (
+                    name
+                    for prefix, name in SCHEDULED_PREFIXES.items()
+                    if text.lstrip().startswith(prefix)
+                ),
+                None,
+            )
             if scheduled:
                 key = record.get("uuid") or (ts, scheduled)
-                yield {"kind": "skill", "ts": ts, "name": scheduled, "via": "scheduled", "key": key}
+                yield {
+                    "kind": "skill",
+                    "ts": ts,
+                    "name": scheduled,
+                    "via": "scheduled",
+                    "key": key,
+                }
             elif command:
                 key = record.get("uuid") or (ts, command.group(1))
-                yield {"kind": "skill", "ts": ts, "name": command.group(1), "via": "slash", "key": key}
-            elif not has_result and text.strip() and not text.lstrip().startswith(NOT_HUMAN):
+                yield {
+                    "kind": "skill",
+                    "ts": ts,
+                    "name": command.group(1),
+                    "via": "slash",
+                    "key": key,
+                }
+            elif (
+                not has_result
+                and text.strip()
+                and not text.lstrip().startswith(NOT_HUMAN)
+            ):
                 yield {"kind": "human", "ts": ts}
 
 
@@ -180,15 +247,29 @@ def cost_usd(ev: dict) -> float | None:
         price = tier[1]
     p_in, p_w5, p_w1, p_read, p_out = price
     write_1h = min(ev["cache_write_1h"], ev["cache_write"])
-    return (ev["input"] * p_in + (ev["cache_write"] - write_1h) * p_w5 + write_1h * p_w1
-            + ev["cache_read"] * p_read + ev["output"] * p_out) / 1e6
+    return (
+        ev["input"] * p_in
+        + (ev["cache_write"] - write_1h) * p_w5
+        + write_1h * p_w1
+        + ev["cache_read"] * p_read
+        + ev["output"] * p_out
+    ) / 1e6
 
 
 def new_skill() -> dict:
     return {
-        "calls": 0, "tool_calls": 0, "slash_calls": 0, "scheduled_calls": 0, "sessions": set(),
-        "tokens_low": 0, "tokens_high": 0, "non_cache_read_low": 0, "output_low": 0,
-        "subagent_tokens": 0, "cost_usd": 0.0, "per_call": [],
+        "calls": 0,
+        "tool_calls": 0,
+        "slash_calls": 0,
+        "scheduled_calls": 0,
+        "sessions": set(),
+        "tokens_low": 0,
+        "tokens_high": 0,
+        "non_cache_read_low": 0,
+        "output_low": 0,
+        "subagent_tokens": 0,
+        "cost_usd": 0.0,
+        "per_call": [],
         "subagent_models": defaultdict(lambda: {"calls": 0, "tokens": 0}),
     }
 
@@ -222,8 +303,10 @@ def collect(projects: Path | None, since_days: float | None = None) -> dict:
 
     skills: dict[str, dict] = defaultdict(new_skill)
     windows: dict[str, list] = defaultdict(list)  # session id -> [(ts, skill, call)]
-    by_model = {"main": defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_usd": 0.0}),
-                "subagent": defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_usd": 0.0})}
+    by_model = {
+        "main": defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_usd": 0.0}),
+        "subagent": defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_usd": 0.0}),
+    }
     totals = {f: 0 for f in TOKEN_FIELDS} | {"cost_usd": 0.0, "unpriced_tokens": 0}
     first_ctx = {"main": [], "subagent": []}
     seen_usage: set = set()
@@ -326,40 +409,66 @@ def collect(projects: Path | None, since_days: float | None = None) -> dict:
                 mix["calls"] += 1
                 mix["tokens"] += tokens
 
-    return {"skills": skills, "by_model": by_model, "totals": totals, "first_ctx": first_ctx,
-            "files": {"main": len(mains), "subagent": len(subs)}}
+    return {
+        "skills": skills,
+        "by_model": by_model,
+        "totals": totals,
+        "first_ctx": first_ctx,
+        "files": {"main": len(mains), "subagent": len(subs)},
+    }
 
 
 def summarize(raw: dict) -> dict:
     rows = []
     for name, s in raw["skills"].items():
         per_call = [c[0] for c in s["per_call"]]
-        rows.append({
-            "skill": name,
-            "calls": s["calls"], "tool_calls": s["tool_calls"], "slash_calls": s["slash_calls"],
-            "scheduled_calls": s["scheduled_calls"],
-            "sessions": len(s["sessions"]),
-            "tokens_low": s["tokens_low"], "tokens_high": s["tokens_high"],
-            "non_cache_read_low": s["non_cache_read_low"], "output_low": s["output_low"],
-            "subagent_tokens": s["subagent_tokens"],
-            "per_call_median": quantile(per_call, 0.5), "per_call_p90": quantile(per_call, 0.9),
-            "cost_usd": round(s["cost_usd"], 6),
-            "subagent_models": {m: dict(v) for m, v in s["subagent_models"].items()},
-        })
+        rows.append(
+            {
+                "skill": name,
+                "calls": s["calls"],
+                "tool_calls": s["tool_calls"],
+                "slash_calls": s["slash_calls"],
+                "scheduled_calls": s["scheduled_calls"],
+                "sessions": len(s["sessions"]),
+                "tokens_low": s["tokens_low"],
+                "tokens_high": s["tokens_high"],
+                "non_cache_read_low": s["non_cache_read_low"],
+                "output_low": s["output_low"],
+                "subagent_tokens": s["subagent_tokens"],
+                "per_call_median": quantile(per_call, 0.5),
+                "per_call_p90": quantile(per_call, 0.9),
+                "cost_usd": round(s["cost_usd"], 6),
+                "subagent_models": {
+                    m: dict(v) for m, v in s["subagent_models"].items()
+                },
+            }
+        )
     rows.sort(key=lambda r: -r["tokens_low"])
     t = raw["totals"]
     tokens = sum(t[f] for f in TOKEN_FIELDS)
     totals = {
-        "tokens": tokens, "cache_read": t["cache_read"], "output": t["output"],
+        "tokens": tokens,
+        "cache_read": t["cache_read"],
+        "output": t["output"],
         "cache_read_share": t["cache_read"] / tokens if tokens else 0.0,
-        "cost_usd": round(t["cost_usd"], 6), "unpriced_tokens": t["unpriced_tokens"],
+        "cost_usd": round(t["cost_usd"], 6),
+        "unpriced_tokens": t["unpriced_tokens"],
     }
-    by_model = {side: {m: {**v, "cost_usd": round(v["cost_usd"], 6)} for m, v in models.items()}
-                for side, models in raw["by_model"].items()}
-    first = {side: {"count": len(v), "median": quantile(v, 0.5), "p90": quantile(v, 0.9)}
-             for side, v in raw["first_ctx"].items()}
-    return {"files": raw["files"], "totals": totals, "by_model": by_model,
-            "first_request_context": first, "skills": rows}
+    by_model = {
+        side: {m: {**v, "cost_usd": round(v["cost_usd"], 6)} for m, v in models.items()}
+        for side, models in raw["by_model"].items()
+    }
+    first = {
+        side: {"count": len(v), "median": quantile(v, 0.5), "p90": quantile(v, 0.9)}
+        for side, v in raw["first_ctx"].items()
+    }
+    return {
+        "files": raw["files"],
+        "totals": totals,
+        "by_model": by_model,
+        "first_request_context": first,
+        "skills": rows,
+    }
 
 
 def clean(text: str) -> str:
@@ -379,17 +488,27 @@ def render(stats: dict, top: int) -> str:
         f"API-equivalent ${t['cost_usd']:,.0f}, unpriced {millions(t['unpriced_tokens'])}",
     ]
     for side, f in stats["first_request_context"].items():
-        out.append(f"First-request context, {side}: median {f['median']:,} p90 {f['p90']:,} (n={f['count']})")
+        out.append(
+            f"First-request context, {side}: median {f['median']:,} p90 {f['p90']:,} (n={f['count']})"
+        )
     out.append("")
-    out.append(f"{'skill':<34}{'calls':>6}{'sess':>5}{'low':>10}{'high':>10}"
-               f"{'median/call':>13}{'p90/call':>11}{'subagent':>10}{'cost $':>9}")
+    out.append(
+        f"{'skill':<34}{'calls':>6}{'sess':>5}{'low':>10}{'high':>10}"
+        f"{'median/call':>13}{'p90/call':>11}{'subagent':>10}{'cost $':>9}"
+    )
     for r in stats["skills"][:top]:
-        out.append(f"{clean(r['skill'])[:33]:<34}{r['calls']:>6}{r['sessions']:>5}{millions(r['tokens_low']):>10}"
-                   f"{millions(r['tokens_high']):>10}{millions(r['per_call_median']):>13}"
-                   f"{millions(r['per_call_p90']):>11}{millions(r['subagent_tokens']):>10}{r['cost_usd']:>9,.0f}")
+        out.append(
+            f"{clean(r['skill'])[:33]:<34}{r['calls']:>6}{r['sessions']:>5}{millions(r['tokens_low']):>10}"
+            f"{millions(r['tokens_high']):>10}{millions(r['per_call_median']):>13}"
+            f"{millions(r['per_call_p90']):>11}{millions(r['subagent_tokens']):>10}{r['cost_usd']:>9,.0f}"
+        )
         if r["subagent_models"]:
-            mix = ", ".join(f"{clean(m)} {v['calls']}" for m, v in
-                            sorted(r["subagent_models"].items(), key=lambda kv: -kv[1]["tokens"]))
+            mix = ", ".join(
+                f"{clean(m)} {v['calls']}"
+                for m, v in sorted(
+                    r["subagent_models"].items(), key=lambda kv: -kv[1]["tokens"]
+                )
+            )
             out.append(f"{'':<4}subagent models: {mix}")
     return "\n".join(out)
 
@@ -397,7 +516,9 @@ def render(stats: dict, top: int) -> str:
 def non_negative_days(value: str) -> float:
     days = float(value)
     if not math.isfinite(days) or days < 0:
-        raise argparse.ArgumentTypeError(f"expected a finite number of days >= 0, got {value!r}")
+        raise argparse.ArgumentTypeError(
+            f"expected a finite number of days >= 0, got {value!r}"
+        )
     return days
 
 
@@ -409,12 +530,25 @@ def positive_int(value: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--projects", type=Path, help="historical transcripts root")
-    parser.add_argument("--operations", type=Path, help="directory of durable operation receipts")
-    parser.add_argument("--since", type=non_negative_days, metavar="DAYS", help="only events newer than this")
-    parser.add_argument("--top", type=positive_int, default=25, help="rows in the text report")
-    parser.add_argument("--json", action="store_true", help="machine-readable output, all rows")
+    parser.add_argument(
+        "--operations", type=Path, help="directory of durable operation receipts"
+    )
+    parser.add_argument(
+        "--since",
+        type=non_negative_days,
+        metavar="DAYS",
+        help="only events newer than this",
+    )
+    parser.add_argument(
+        "--top", type=positive_int, default=25, help="rows in the text report"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="machine-readable output, all rows"
+    )
     args = parser.parse_args(argv)
     if args.projects is None and args.operations is None:
         parser.error("select --operations or --projects")
@@ -425,8 +559,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.operations is not None:
         if not args.operations.is_dir():
             parser.error("--operations requires a readable directory")
-        cutoff = datetime.now(timezone.utc) - timedelta(days=args.since) if args.since is not None else None
-        stats["operations"] = operation_summary(operation_attempts(args.operations, cutoff))
+        cutoff = (
+            datetime.now(timezone.utc) - timedelta(days=args.since)
+            if args.since is not None
+            else None
+        )
+        stats["operations"] = operation_summary(
+            operation_attempts(args.operations, cutoff)
+        )
     if args.json:
         print(json.dumps(stats, indent=2))
     else:

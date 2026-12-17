@@ -189,7 +189,9 @@ def test_stale_answer_preserves_existing_round_report(repository, field, value):
     ("mode", "dry_run"),
     [("missing", False), ("failed", False), ("complete", False), ("complete", True)],
 )
-def test_documented_capture_uses_only_a_successful_final_answer(repository, mode, dry_run):
+def test_documented_capture_uses_only_a_successful_final_answer(
+    repository, mode, dry_run
+):
     root, git = repository
     controls = root / "fixture-bin"
     controls.mkdir()
@@ -268,8 +270,10 @@ def test_documented_capture_uses_only_a_successful_final_answer(repository, mode
         text=True,
         timeout=5,
     )
-    (attempt,) = set(output.glob(".round-3-*")) - {previous} - set(
-        output.glob(".round-3-baseline-checks-*")
+    (attempt,) = (
+        set(output.glob(".round-3-*"))
+        - {previous}
+        - set(output.glob(".round-3-baseline-checks-*"))
     )
     assert (attempt / "codex.log").read_bytes() == payload.read_bytes()
     assert (attempt / "final-answer.json").is_file() == (mode != "missing")
@@ -280,7 +284,9 @@ def test_documented_capture_uses_only_a_successful_final_answer(repository, mode
         assert json.loads(report.read_bytes())["round"] == 3
         assert json.loads(result.stdout.splitlines()[-1])["stagnation"] == dry_run
         (receipt,) = output.glob(".round-3-baseline-checks-*")
-        assert (receipt / "checks.txt").read_text() == "[pre-commit]\nfixture checks passed\n"
+        assert (
+            receipt / "checks.txt"
+        ).read_text() == "[pre-commit]\nfixture checks passed\n"
         assert (receipt / "statuses.tsv").read_text() == "pre-commit\t0\n"
         assert (receipt / "git-status.txt").is_file()
         for path, original in stale.items():
@@ -427,7 +433,9 @@ def test_tracked_round_state_can_change_without_invalidating_source(repository):
 def documented_block(fragment, document="SKILL.md"):
     source = (LIB.parent / document).read_text()
     fence = chr(96) * 3
-    blocks = re.findall(rf"^ {{0,3}}{fence}bash\n([\s\S]*?)\n^ {{0,3}}{fence}$", source, re.M)
+    blocks = re.findall(
+        rf"^ {{0,3}}{fence}bash\n([\s\S]*?)\n^ {{0,3}}{fence}$", source, re.M
+    )
     return "\n".join(block for block in blocks if fragment in block)
 
 
@@ -463,7 +471,9 @@ def run_documented(repository, script, setup="", **variables):
         ("readonly -a AUDIT_CHECK_COMMAND=(true)", True),
     ],
 )
-def test_documented_baseline_holds_without_a_successful_real_check(repository, command, ready):
+def test_documented_baseline_holds_without_a_successful_real_check(
+    repository, command, ready
+):
     root, git = repository
     directory = root / "docs/audit-loop"
     directory.mkdir(parents=True)
@@ -472,7 +482,8 @@ def test_documented_baseline_holds_without_a_successful_real_check(repository, c
     gate = documented_block("AUDIT_REPORT=")
     assert gate
     result = run_documented(
-        repository, gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
+        repository,
+        gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
         command,
         AUDIT_PRE_COMMIT_REQUIRED="0",
     )
@@ -505,7 +516,8 @@ def test_documented_gate_runs_the_adopted_pre_commit_check(repository, phase, ho
         binary.chmod(0o755)
     marker = root / "pre-commit-called"
     result = run_documented(
-        repository, gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
+        repository,
+        gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
         "AUDIT_CHECK_COMMAND=(true)",
         AUDIT_CHECK_PHASE=phase,
         MARKER=str(marker),
@@ -516,7 +528,9 @@ def test_documented_gate_runs_the_adopted_pre_commit_check(repository, phase, ho
         assert "pre-commit" in result.stderr and not marker.exists()
     else:
         assert marker.read_text() == "run --all-files\n"
-        records = list((root / "docs/audit-loop").glob(f".round-3-{phase}-checks-*/statuses.tsv"))
+        records = list(
+            (root / "docs/audit-loop").glob(f".round-3-{phase}-checks-*/statuses.tsv")
+        )
         assert len(records) == 1
         status = 0 if hook == "passes" else 17
         assert f"pre-commit\t{status}\n" in records[0].read_text()
@@ -545,7 +559,8 @@ def test_documented_gate_withholds_acceptance_on_io_failure(repository, blocker)
     gate = documented_block("AUDIT_REPORT=")
     assert gate
     result = run_documented(
-        repository, gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
+        repository,
+        gate + '\nprintf "ready=%s\\n" "${AUDIT_GATE_RECEIPT-}"',
         "AUDIT_CHECK_COMMAND=(true)",
         AUDIT_PRE_COMMIT_REQUIRED="0",
         PATH=f"{root / 'controls'}:{os.environ['PATH']}",
@@ -555,7 +570,9 @@ def test_documented_gate_withholds_acceptance_on_io_failure(repository, blocker)
 
 
 @pytest.mark.parametrize("recorded_version", [None, 3])
-def test_documented_prompt_preflight_compares_the_shipped_version(repository, recorded_version):
+def test_documented_prompt_preflight_compares_the_shipped_version(
+    repository, recorded_version
+):
     root, _ = repository
     directory = root / "docs/audit-loop"
     config = directory / "config.toml"
@@ -563,12 +580,20 @@ def test_documented_prompt_preflight_compares_the_shipped_version(repository, re
     if recorded_version is not None:
         directory.mkdir(parents=True)
         config.write_text(f"[prompt]\ncodex_prompt_version = {recorded_version}\n")
-        state.write_text(json.dumps({"prompt_version": recorded_version, "rounds": [{"n": 1, "interrupted_at": "fixture"}]}))
+        state.write_text(
+            json.dumps(
+                {
+                    "prompt_version": recorded_version,
+                    "rounds": [{"n": 1, "interrupted_at": "fixture"}],
+                }
+            )
+        )
         prior = {file: file.read_bytes() for file in (config, state)}
     preflight = documented_block("prompt-version")
     assert preflight
     result = run_documented(
-        repository, preflight + '\nprintf "released=%s\\n" "$AUDIT_PROMPT_VERSION"',
+        repository,
+        preflight + '\nprintf "released=%s\\n" "$AUDIT_PROMPT_VERSION"',
     )
     if recorded_version is None:
         assert result.returncode == 0, result.stderr
@@ -586,14 +611,20 @@ def test_documented_budget_command_defers_at_limit(repository):
     root, _ = repository
     state = root / "docs/audit-loop/state.json"
     state.parent.mkdir(parents=True)
-    state.write_text(json.dumps({"rounds": [{"still_open": [{"fingerprint": "abcdef12"}]}] * 2}))
+    state.write_text(
+        json.dumps({"rounds": [{"still_open": [{"fingerprint": "abcdef12"}]}] * 2})
+    )
     command = documented_block("lib/budget.py")
     assert command
     result = run_documented(
         repository, command, FINGERPRINT="abcdef12", FINGERPRINT_LIMIT="2"
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == {"appearances": 2, "over_budget": True, "limit": 2}
+    assert json.loads(result.stdout) == {
+        "appearances": 2,
+        "over_budget": True,
+        "limit": 2,
+    }
 
 
 def test_documented_reversal_only_prints_the_plan(repository):
@@ -601,9 +632,20 @@ def test_documented_reversal_only_prints_the_plan(repository):
     head = git("rev-parse", "HEAD")
     state = root / "docs/audit-loop/state.json"
     state.parent.mkdir(parents=True)
-    state.write_text(json.dumps({"rounds": [{
-        "n": 1, "auto_applied": [{"fingerprint": "abcdef12", "commit_sha": head}]
-    }]}))
+    state.write_text(
+        json.dumps(
+            {
+                "rounds": [
+                    {
+                        "n": 1,
+                        "auto_applied": [
+                            {"fingerprint": "abcdef12", "commit_sha": head}
+                        ],
+                    }
+                ]
+            }
+        )
+    )
     report = "reference/final-report.md"
     command = documented_block("lib/revert_finding.py", document=report)
     assert command
@@ -626,7 +668,8 @@ def test_documented_default_pre_commit_policy_cannot_be_bypassed(repository, con
     elif config == "dangling":
         path.symlink_to("missing-pre-commit-config")
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="),
+        repository,
+        documented_block("AUDIT_REPORT="),
         "AUDIT_CHECK_COMMAND=(true)",
     )
     assert result.returncode != 0
@@ -638,7 +681,8 @@ def test_explicit_alternate_gate_does_not_ignore_dangling_config(repository):
     root, _ = repository
     (root / ".pre-commit-config.yaml").symlink_to("missing-pre-commit-config")
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="),
+        repository,
+        documented_block("AUDIT_REPORT="),
         "AUDIT_CHECK_COMMAND=(true)",
         AUDIT_PRE_COMMIT_REQUIRED="0",
     )
@@ -654,8 +698,9 @@ def test_documented_gate_runs_the_configured_native_hook(repository):
     hook.write_text("#!/bin/sh\nprintf '%s\\n' 'native fixture checks passed'\n")
     hook.chmod(0o755)
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT=") +
-        '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"',
+        repository,
+        documented_block("AUDIT_REPORT=")
+        + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"',
         "AUDIT_CHECK_COMMAND=(true)",
     )
     assert result.returncode == 0, result.stderr
@@ -667,20 +712,26 @@ def test_documented_gate_runs_the_configured_native_hook(repository):
     ("command", "message"),
     [
         ("AUDIT_CHECK_COMMAND=(false)", "exited 1"),
-        ("AUDIT_CHECK_COMMAND=(sh -c 'printf regression > src/code.py')", "source changed"),
+        (
+            "AUDIT_CHECK_COMMAND=(sh -c 'printf regression > src/code.py')",
+            "source changed",
+        ),
     ],
 )
-def test_documented_gate_ignores_prior_valid_receipt_on_new_failure(repository, command, message):
+def test_documented_gate_ignores_prior_valid_receipt_on_new_failure(
+    repository, command, message
+):
     root, _ = repository
-    script = documented_block("AUDIT_REPORT=") + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    script = (
+        documented_block("AUDIT_REPORT=")
+        + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    )
     first = run_documented(
         repository, script, "AUDIT_CHECK_COMMAND=(true)", AUDIT_PRE_COMMIT_REQUIRED="0"
     )
     assert first.returncode == 0, first.stderr
     receipt = root / first.stdout.split("ready=", 1)[1].strip()
-    result = run_documented(
-        repository, script, command, AUDIT_PRE_COMMIT_REQUIRED="0"
-    )
+    result = run_documented(repository, script, command, AUDIT_PRE_COMMIT_REQUIRED="0")
     assert result.returncode != 0
     assert message in result.stderr
     assert "ready=" not in result.stdout
@@ -689,7 +740,9 @@ def test_documented_gate_ignores_prior_valid_receipt_on_new_failure(repository, 
 
 def test_released_prompt_preflight_respects_fresh_and_active_versions(repository):
     root, _ = repository
-    script = documented_block("prompt-version") + '\nprintf "%s\\n" "$AUDIT_PROMPT_VERSION"'
+    script = (
+        documented_block("prompt-version") + '\nprintf "%s\\n" "$AUDIT_PROMPT_VERSION"'
+    )
     directory = root / "docs/audit-loop"
     directory.mkdir(parents=True)
     (directory / "config.toml").write_text("[prompt]\ncodex_prompt_version = 4\n")
@@ -720,9 +773,7 @@ def configure_both_pre_commit_gates(repository, hooks_path=None):
     hooks.mkdir(parents=True, exist_ok=True)
     native = hooks / "pre-commit"
     native.write_text(
-        "#!/bin/sh\n"
-        'printf "native\\n" >> "$MARKER"\n'
-        'exit "$NATIVE_EXIT"\n'
+        '#!/bin/sh\nprintf "native\\n" >> "$MARKER"\nexit "$NATIVE_EXIT"\n'
     )
     native.chmod(0o755)
     marker = root / "pre-commit-calls"
@@ -730,7 +781,9 @@ def configure_both_pre_commit_gates(repository, hooks_path=None):
 
 
 @pytest.mark.parametrize("phase", ["baseline", "close"])
-@pytest.mark.parametrize("path_kind", ["default", "relative with spaces", "absolute with spaces"])
+@pytest.mark.parametrize(
+    "path_kind", ["default", "relative with spaces", "absolute with spaces"]
+)
 def test_documented_gate_requires_both_checks_even_after_prior_success(
     repository, phase, path_kind
 ):
@@ -741,11 +794,18 @@ def test_documented_gate_requires_both_checks_even_after_prior_success(
         "absolute with spaces": root / "absolute hooks",
     }[path_kind]
     marker, env = configure_both_pre_commit_gates(repository, hooks_path)
-    script = documented_block("AUDIT_REPORT=") + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    script = (
+        documented_block("AUDIT_REPORT=")
+        + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    )
 
     successful = run_documented(
-        repository, script, "AUDIT_CHECK_COMMAND=(true)",
-        AUDIT_CHECK_PHASE=phase, NATIVE_EXIT="0", **env,
+        repository,
+        script,
+        "AUDIT_CHECK_COMMAND=(true)",
+        AUDIT_CHECK_PHASE=phase,
+        NATIVE_EXIT="0",
+        **env,
     )
     assert successful.returncode == 0, successful.stderr
     receipt = root / successful.stdout.split("ready=", 1)[1].strip()
@@ -755,15 +815,21 @@ def test_documented_gate_requires_both_checks_even_after_prior_success(
     )
 
     failed = run_documented(
-        repository, script, "AUDIT_CHECK_COMMAND=(true)",
-        AUDIT_CHECK_PHASE=phase, NATIVE_EXIT="17", **env,
+        repository,
+        script,
+        "AUDIT_CHECK_COMMAND=(true)",
+        AUDIT_CHECK_PHASE=phase,
+        NATIVE_EXIT="17",
+        **env,
     )
     assert failed.returncode != 0
     assert "ready=" not in failed.stdout
     assert "native-pre-commit check exited 17" in failed.stderr
     assert marker.read_text() == "all-files\nnative\nall-files\nnative\n"
     (current,) = set(receipt.parent.glob(f".round-3-{phase}-checks-*")) - {receipt}
-    assert (current / "statuses.tsv").read_text() == "pre-commit\t0\nnative-pre-commit\t17\n"
+    assert (
+        current / "statuses.tsv"
+    ).read_text() == "pre-commit\t0\nnative-pre-commit\t17\n"
     assert (receipt / "statuses.tsv").read_text().endswith("project\t0\n")
 
 
@@ -771,26 +837,39 @@ def test_documented_gate_requires_both_checks_even_after_prior_success(
     "project_command",
     ["pre-commit run --all-files", "git hook run pre-commit"],
 )
-def test_documented_gate_deduplicates_an_identical_project_check(repository, project_command):
+def test_documented_gate_deduplicates_an_identical_project_check(
+    repository, project_command
+):
     root, _ = repository
     marker, env = configure_both_pre_commit_gates(repository)
-    script = documented_block("AUDIT_REPORT=") + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    script = (
+        documented_block("AUDIT_REPORT=")
+        + '\nprintf "ready=%s\\n" "$AUDIT_GATE_RECEIPT"'
+    )
     result = run_documented(
-        repository, script, f"AUDIT_CHECK_COMMAND=({project_command})",
-        NATIVE_EXIT="0", **env,
+        repository,
+        script,
+        f"AUDIT_CHECK_COMMAND=({project_command})",
+        NATIVE_EXIT="0",
+        **env,
     )
     assert result.returncode == 0, result.stderr
     assert marker.read_text() == "all-files\nnative\n"
     receipt = root / result.stdout.split("ready=", 1)[1].strip()
-    assert (receipt / "statuses.tsv").read_text() == "pre-commit\t0\nnative-pre-commit\t0\n"
+    assert (
+        receipt / "statuses.tsv"
+    ).read_text() == "pre-commit\t0\nnative-pre-commit\t0\n"
 
 
 def test_documented_gate_holds_on_hook_directory_ending_with_newline(repository):
     root, _ = repository
     marker, env = configure_both_pre_commit_gates(repository, Path("local hooks\n"))
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="), "AUDIT_CHECK_COMMAND=(true)",
-        NATIVE_EXIT="17", **env,
+        repository,
+        documented_block("AUDIT_REPORT="),
+        "AUDIT_CHECK_COMMAND=(true)",
+        NATIVE_EXIT="17",
+        **env,
     )
     assert result.returncode != 0
     assert "hook path" in result.stderr
@@ -801,8 +880,11 @@ def test_documented_gate_holds_on_hook_directory_ending_with_newline(repository)
 def test_documented_baseline_holds_when_native_hook_fails(repository):
     _, env = configure_both_pre_commit_gates(repository)
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="), "AUDIT_CHECK_COMMAND=(true)",
-        NATIVE_EXIT="17", **env,
+        repository,
+        documented_block("AUDIT_REPORT="),
+        "AUDIT_CHECK_COMMAND=(true)",
+        NATIVE_EXIT="17",
+        **env,
     )
     assert result.returncode != 0
     assert "native-pre-commit check exited 17" in result.stderr
@@ -817,12 +899,15 @@ def test_documented_gate_rejects_truncated_hook_path_output(repository):
         'case " $* " in\n'
         '  *" --git-path hooks/pre-commit "*) printf "%s" "$PWD/.git/hooks/pre-commit";;\n'
         '  *) exec /usr/bin/git "$@";;\n'
-        'esac\n'
+        "esac\n"
     )
     git.chmod(0o755)
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="), "AUDIT_CHECK_COMMAND=(true)",
-        NATIVE_EXIT="0", **env,
+        repository,
+        documented_block("AUDIT_REPORT="),
+        "AUDIT_CHECK_COMMAND=(true)",
+        NATIVE_EXIT="0",
+        **env,
     )
     assert result.returncode != 0
     assert "hook path" in result.stderr
@@ -836,8 +921,11 @@ def test_documented_gate_holds_if_framework_changes_the_hook_path(repository):
     with framework.open("a") as script:
         script.write("git config core.hooksPath 'different hooks'\n")
     result = run_documented(
-        repository, documented_block("AUDIT_REPORT="), "AUDIT_CHECK_COMMAND=(true)",
-        NATIVE_EXIT="0", **env,
+        repository,
+        documented_block("AUDIT_REPORT="),
+        "AUDIT_CHECK_COMMAND=(true)",
+        NATIVE_EXIT="0",
+        **env,
     )
     assert result.returncode != 0
     assert "hook path or executability changed" in result.stderr
