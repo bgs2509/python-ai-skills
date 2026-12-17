@@ -655,9 +655,10 @@ def test_r13_retry_exhausted_stale_unknown_or_negative_review(registry_file):
     )
     result = preview(registry_file, operation="review", review=review)
     assert result["status"] == "review_pending"
-    assert [row["reason"] for row in result["rejections"]] == [
-        "attempted identity",
-        "contributor identity",
+    assert [(row["binding"], row["reason"]) for row in result["rejections"]] == [
+        ("independent", "attempted identity"),
+        ("complex", "contributor identity"),
+        ("external", "contributor identity"),
     ]
     for field in ("base_revision", "plan_revision", "change_revision"):
         stale = preview(
@@ -2112,3 +2113,81 @@ def test_repaired_review_keeps_alias_and_scope_exclusions(registry_file):
         preview(registry_file, operation="review", review=context)["status"]
         == "review_pending"
     )
+
+
+def worklog_review(registry, *, repaired=False):
+    contributors = [
+        dict(observed(LEAD, "medium", family=LEAD), role=role)
+        for role in ("coordinator", "planner", "author")
+    ]
+    review = review_context(contributors=contributors)
+    if repaired:
+        attempt = repaired_attempt(issue="extra-cr")
+        attempt["rejection"]["findings"].append("bare-quote")
+        attempt["reconciliation"]["resolutions"]["bare-quote"] = {
+            "investigation": "quote-reproduction",
+            "fix": "quote-validation",
+            "check": "recheck-quote",
+            "status": "passed",
+            "evidence": "pass-quote",
+        }
+        review["attempts"].append(attempt)
+    options = request(registry, operation="review", review=review)
+    options["session"].update(observed(LEAD, "medium", family=LEAD))
+    options["scope"].update(providers=["openai"], destinations=["openai"])
+    return options
+
+
+def test_worklog_same_provider_after_two_repairs(registry_file):
+    initial = preview(registry_file, **worklog_review(registry_file))
+    assert selection(initial)["model"] == REVIEWER
+    assert selection(initial)["effort"] == "high"
+    options = worklog_review(registry_file, repaired=True)
+    revised = preview(registry_file, **options)
+    assert revised["status"] == "preview", revised["reason"]
+    assert selection(revised)["provider"] == "openai"
+    assert selection(revised)["model"] == SOL
+    assert selection(revised)["effort"] == "high"
+    assert revised["review"]["rechecks"] == {
+        "recheck-extra-cr": "pass-extra-cr",
+        "recheck-quote": "pass-quote",
+    }
+    assert [r["selection"] for r in initial["fallback"]["reserves"]] == [
+        selection(revised)
+    ]
+    assert not revised["fallback"]["reserves"]
+
+
+@pytest.mark.parametrize(
+    "reason", ["author", "unknown-author", "unavailable", "prior", "missing-proof"]
+)
+def test_worklog_exhaustion_stays_in_scope(registry_file, reason):
+    options = worklog_review(registry_file, repaired=True)
+    history = options["review"]["history"]
+    if reason == "author":
+        history["contributors"].append(
+            dict(observed(SOL, "low", family=SOL), role="author")
+        )
+    elif reason == "unknown-author":
+        del history["contributors"][-1]["identity"]
+        options["review"]["provisional"] = True
+    elif reason == "prior":
+        options["review"]["attempts"].append(
+            dict(observed(SOL, "medium", family=SOL), outcome="unavailable")
+        )
+    else:
+        for item in options["observations"]:
+            if item["model"] == SOL:
+                if reason == "unavailable":
+                    item["available"] = False
+                else:
+                    del item["identity"]
+    result = preview(registry_file, **options)
+    assert result["status"] == "review_pending"
+    assert result["selection"] is None
+    assert not result["fallback"]["reserves"]
+    if reason == "missing-proof":
+        options["review"]["provisional"] = True
+        provisional = selection(preview(registry_file, **options))
+        assert provisional["prospective_family"] == SOL
+        assert provisional["identity"] is None

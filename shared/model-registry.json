@@ -115,7 +115,7 @@
       "external": {"profile": "glm", "model_provider": "ZAI", "model_arg": "glm-5.3", "effort": "high"}
     },
     "review_order": {
-      "standard": ["independent", "external"]
+      "standard": ["independent", "complex", "external"]
     },
     "providers": {
       "openai": {"locality": "cloud", "destination": "openai", "runners": ["codex"]},
