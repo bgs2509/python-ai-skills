@@ -16,7 +16,14 @@ Check their effective behavior before relying on them.
   Put enumerations of two or more items in lists. Separate paragraphs with blank lines.
   Use bold for key terms, italics for emphasis, inline code for identifiers and paths, and
   fenced code blocks with a language. Keep Markdown tables out of terminal replies.
-- In Pi, give the full absolute path of each requested file in the response.
+- In every project and client, always list the full absolute filesystem path of each
+  local page created or updated for the user in the final response. Show the path as
+  visible text even when providing clickable links or an archive. In Pi, also give the
+  full absolute path of every other requested file.
+- On every HTML page created or updated for the user, show the last update date and
+  time at the top right, visible without scrolling on desktop and mobile. Use the
+  actual edit or release time, including the time zone, in a machine-readable
+  `<time datetime="…">` element. Preserve that time when the page is opened or checked.
 
 ## Questions and Numbers
 
