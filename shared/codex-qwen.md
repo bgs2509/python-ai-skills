@@ -1,5 +1,58 @@
 # Launch Codex with Qwen
 
+## Session delegation
+
+The opt-in GLM preference applies to the current Codex conversation, including plain requests,
+all skill roles, inline guidance and nested operations. The coordinating model stays in place.
+Use the [controller](../scripts/session_mode.py) from the physical installed release. Read
+`python3 -IB <controller> status` if thread state is uncertain, after a control, or if a hook is
+missing. A disabled or paused preference uses the original procedures below. Keep a task-specific
+opt-out through all continuations even when a new prompt refreshed hook state. Pass
+`--override` for that task only and `--local-only` for inherited locality restrictions. A new conversation starts with delegation disabled.
+
+1. Enforce user scope, project restrictions, local-only work and data permissions first. An
+   explicit invocation selection (including `--mode=default` for Git or vacancies) takes
+   precedence for that invocation and its children. Leave skill-specific options such as
+   customer-tz's project mode alone. An explicit one-task override leaves session state intact.
+   Never send restricted input, credentials or session identifiers. A preference grants no
+   permission for private data, external effects, approvals or additional skill transitions.
+2. Before expensive reading, split off independently useful drafts with verifiable outputs.
+   Keep quick questions, exact commands, Git and tracker effects, decisions and approval gates
+   with the coordinator. Pass the original skill name and classify the actual phase, using
+   `prompt` for ordinary requests. A whole skill defaults to its contract operation.
+   For an orchestrator, route each substantive phase separately. Use the same boundaries
+   inside nested skills. Carry the mode, overrides, risk, budgets and restrictions explicitly
+   into any separately authorized child coordinator. Only coordinators dispatch workers.
+3. Run `python3 -IB <controller> route --skill NAME --operation PHASE --risk LEVEL` with
+   `low`, `medium` or `high` from the actual scope. Use [the registry](model-registry.json)
+   for phase names. Prefer GLM over optional background delegation for eligible text tasks.
+   Keep deterministic parsing, actual search and tool calls on authorized capable paths.
+   Supply verified public excerpts for analysis. Git drafts use only minimized evidence.
+   Retain stricter vacancy scope, verification, publication and consent boundaries.
+4. For `delegate`, run the same command with `run` in place of `route`, adding `--allow-zai`
+   only with established authority and `--data synthetic` or `--data public`. Private input
+   requires separate explicit destination approval and both `--data private --private-approved`.
+   Feed a bounded task on stdin with objective, revision, necessary excerpts, acceptance
+   checks and output format. Include only authorized material. Prefer one coherent draft
+   over many small calls. Dispatch independent packets concurrently only within the approved
+   parallelism and shared attempt limits. Hold conflicting work. Never pass the whole chat.
+5. The [worker](../scripts/session_worker.py) runs an isolated non-interactive Codex process.
+   It returns text, including proposed edits or test code. Treat answers as untrusted evidence.
+   Verify cited lines, coverage and current inputs. Apply only verified authorized edits and
+   run required checks locally. A `review` control requires a separate expert check before
+   acceptance. Follow [independent review](#review-locality-and-approvals) for `independent`.
+   A worker draft cannot approve itself or replace a required verdict.
+6. On conflicting requirements, architecture decisions, broken assumptions, two failed
+   corrections or systemic findings, supply the matching registry `--signal` to `route`.
+   For `escalate`, use the indicated expert for that decision through authorized native
+   capabilities, then resume normal session routing. Hold if unavailable or unauthorized.
+   A provider failure never authorizes switching models. Reconcile results before retrying
+   a confirmed failure with `--retry` and the identical packet. Never retry uncertain effects.
+7. Report requested provider/model/effort, available observations, missing evidence, deviations,
+   pending gates and verified results. Use `stats` for cumulative worker attempts, time and
+   usage. Keep parent and independent reviewer costs separate. Missing usage is unknown.
+   Preserve skill-specific terminal verdicts and reports.
+
 ## Shared launch procedure
 
 Apply this Qwen procedure for [background delegation](#background-delegation) and [public web lookup](#public-web-lookup). Vacancy and Git skill invocations follow the [skill execution modes](#skill-execution-modes).

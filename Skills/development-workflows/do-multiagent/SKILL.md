@@ -16,6 +16,10 @@ and the applicable project instructions. Require a development project and verif
 local target branch. One controller owns Beads writes and the integration queue. Workers and
 reviewers return results or holds to the controller.
 
+Carry [session delegation](../../../shared/codex-qwen.md#session-delegation) and any stricter
+limits into each assigned change. Delegate bounded planning drafts where eligible. Let
+`do-feature` resolve its own phases. Keep scheduling, integration and approvals here.
+
 ## Prepare a graph and explicit write scopes
 
 1. For a draft use [Inline procedure: plan preparation](../procedures/prepare-plan.md).

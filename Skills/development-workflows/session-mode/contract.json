@@ -1,0 +1,17 @@
+{
+  "role": "utility",
+  "operation": "maintenance",
+  "inputs": {"control": ["text", "Explicit user session control."]},
+  "evidence": {"state": ["record", "Observed preference, pause state and requested local usage counters."]},
+  "effects": {
+    "read": "Inspect the current thread preference and worker counters.",
+    "write": "Change only the requested local thread preference.",
+    "subprocess": "Run the installed session controller."
+  },
+  "callers": ["user"],
+  "on_failure": "Report the unavailable capability and withhold unverified activation claims.",
+  "dependencies": [
+    {"kind": "data", "target": "../../../scripts/session_mode.py"},
+    {"kind": "policy", "target": "../../../shared/codex-qwen.md"}
+  ]
+}

@@ -409,6 +409,48 @@ def validate_review_order(policy: Policy) -> None:
         )
 
 
+def session_route(
+    policy: Policy, operation: str, risk: str, signal: str | None
+) -> Json:
+    """Recommend one session operation. Execution authority stays with its caller."""
+    rules = policy.registry["session_delegation"]
+    require(risk in {"low", "medium", "high"}, "Unknown risk")
+    require(signal is None or signal in rules["escalate"], "Unknown signal")
+    if operation in rules["inline"]:
+        return {"action": "inline", "reason": "coordinator owns the effect"}
+    if operation == "review":
+        return {"action": "independent", "reason": "apply reviewer eligibility policy"}
+    judgment = operation in rules["judgment"]
+    require(judgment or operation in rules["draft"], "Unknown session operation")
+    if signal or (risk == "high" and judgment):
+        expert = "diagnose" if operation == "diagnosis" else "lead"
+        ref = rules["escalate"][signal] if signal else expert
+        return {
+            "action": "escalate",
+            "reason": signal or "high risk judgment",
+            "selection": policy.binding(ref).selection(),
+        }
+    return {
+        "action": "delegate",
+        "selection": policy.binding(rules["primary"]).selection(),
+        "control": "review"
+        if risk == "high" or (judgment and risk == "medium")
+        else "verify",
+    }
+
+
+def validate_session_policy(policy: Policy) -> None:
+    rules = record(policy.registry.get("session_delegation"), "session policy")
+    require(rules.get("primary") == "glm", "Unexpected session mode")
+    groups = [names(rules.get(key), key) for key in ("inline", "draft", "judgment")]
+    operations = ["review", *sum(groups, [])]
+    require(len(operations) == len(set(operations)), "Repeated session operation")
+    for ref in record(rules.get("escalate"), "escalation").values():
+        policy.binding(ref)
+    for key in ("timeout_seconds", "max_parallel", "max_attempts"):
+        require(type(rules.get(key)) is int and rules[key] > 0, f"Invalid {key}")
+
+
 def validate_policy(policy: Policy) -> None:
     require(
         policy.rules.get("dispatch") is False,
@@ -426,6 +468,7 @@ def validate_policy(policy: Policy) -> None:
     validate_references(policy)
     validate_operations(policy)
     validate_review_order(policy)
+    validate_session_policy(policy)
 
 
 def routing_options(entrypoint: str, arguments: list[str], consumed: Json) -> list[str]:

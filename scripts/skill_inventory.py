@@ -40,6 +40,7 @@ RELEASE_INPUTS = (
 )
 # A move requires one removal and one addition. Keep reviewed release changes here.
 ADDED: set[tuple[str, str]] = {
+    ("session-mode", "Skills/development-workflows/session-mode/SKILL.md"),
     ("v-prepare-behavioral", "Skills/business/v-prepare-behavioral/SKILL.md"),
     ("v-prepare-interview", "Skills/business/v-prepare-interview/SKILL.md"),
     ("v-validate-preparation", "Skills/business/v-validate-preparation/SKILL.md"),

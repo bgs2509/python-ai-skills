@@ -30,6 +30,7 @@ test:
 	                   scripts/test_skill_inventory.py \
 	                   scripts/test_skill_contracts.py \
 	                   scripts/test_codex_observation.py \
+                   scripts/test_session_mode.py \
 	                   scripts/test_routing_acceptance.py \
 	                   scripts/test_run_operation.py \
 	                   scripts/test_vacancy_workflow.py \

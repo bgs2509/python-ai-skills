@@ -15,6 +15,10 @@ Read the [procedure contract](contract.json), the
 and the applicable project instructions. The main coordinator owns Beads writes and the
 local integration queue. A worker or reviewer returns evidence to that coordinator.
 
+Carry [session delegation](../../../shared/codex-qwen.md#session-delegation) and any stricter
+limits into each assigned change. Delegate bounded planning drafts where eligible. Let
+`do-feature` resolve its own phases. Keep scheduling, integration and approvals here.
+
 ## Intake and plan
 
 1. Resolve the one target repository from `--target-repo`, the existing run record on

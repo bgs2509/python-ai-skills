@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add opt-in, thread-scoped GLM delegation for Codex prompts and skill operations, including development workflows, with bounded draft workers and local usage counters.
 - Require a visible last update time on HTML pages and explicit absolute paths for delivered local pages across projects and clients.
 - Prepare a single interview or mixed round with `v-prepare-interview` and four direct profiles including `v-prepare-behavioral`. Check evidence with `v-validate-preparation` and release verified, dated preparation and correspondence pages through `v-rebuild-html`. The project owns the full spoken introduction and rehearsal rules.
 - Highlight working hours and required overlap in every `v-intake` report. Forecast missing or ambiguous time zones from role evidence and show seasonal equivalents in Istanbul.

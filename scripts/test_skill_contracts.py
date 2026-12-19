@@ -506,11 +506,16 @@ def test_interview_profiles_share_the_same_round_and_release_checks():
     assert "§10 alone" in workflow and "read-only mode" in workflow
     assert "../v-rebuild-html/SKILL.md" in workflow
     rebuild = (directory / "v-rebuild-html/SKILL.md").read_text()
-    assert rebuild.index("../v-validate-preparation/SKILL.md") < rebuild.index("--correct")
+    assert rebuild.index("../v-validate-preparation/SKILL.md") < rebuild.index(
+        "--correct"
+    )
     validation = (directory / "v-validate-preparation/SKILL.md").read_text()
     assert "uv run" not in validation
     assert "python -B scripts/validate_call_prep.py" in validation
-    assert "python -B scripts/build_call_prep.py PATH/manifest.yaml --check" in validation
+    assert (
+        "python -B scripts/build_call_prep.py PATH/manifest.yaml --check" in validation
+    )
     assert set(report["skills"]["v-validate-preparation"]["effects"]) == {
-        "read", "subprocess"
+        "read",
+        "subprocess",
     }

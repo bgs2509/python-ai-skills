@@ -43,6 +43,41 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 - **Alembic** — database migrations (referenced in `database`)
 - **Pydantic Settings** — configuration and secrets management (referenced in `security`)
 
+## GLM session delegation in Codex
+
+Send `$session-mode glm` or `Включи режим GLM` once. The current conversation can then
+request GLM Flash drafts for ordinary tasks and skill phases, including discovery, planning
+and implementation in `do-feature`. The current model coordinates and verifies the work.
+Use `$session-mode status`, `$session-mode stats`, `$session-mode pause` (next task)
+and `$session-mode default` (off). A control by itself never sends a task to ZAI.
+
+Install the managed links below. The controller needs Python 3.11+, a Codex thread
+identifier supplied by the client, and a writable private `$CODEX_HOME/delegation`
+directory. The default profile root is `~/.codex`. The worker targets Linux Codex CLI
+0.179.0 with the reviewed ZAI Responses endpoint, a matching Flash profile,
+`models.json` catalog and an existing CLI-managed file authentication helper.
+A different provider configuration needs independent validation. No keys go into the
+skills or task packet. Use only separately authorized inputs.
+
+For automatic reminders and pause expiry, append one command handler to each of
+`SessionStart` (matcher `startup|resume|compact|clear|fork`) and `UserPromptSubmit`
+(no matcher) in the user profile's `hooks.json`. Both run
+`/usr/bin/python3 -IB /absolute/verified/release/scripts/session_mode.py hook`.
+Keep existing registrations. Review and trust the exact commands in `/hooks`, then
+start a fresh client. Check activation and isolation in two conversations. Hooks supply
+context to the coordinator. They never dispatch an arbitrary prompt. Without them the
+installed instructions use the controller and keep task overrides in conversation context.
+
+The [session procedure](shared/codex-qwen.md#session-delegation) describes authorization,
+routing and recovery. Worker packets are limited to 128 KiB. Only an approved packet
+goes to the isolated worker. The coordinator applies accepted edits. Counters cover
+worker attempts, including missing usage, and exclude the parent chat. Codex may omit
+the model that served a request. Requested settings are not proof of provider identity.
+
+To roll back, disable delegation, remove only the two matching handler registrations
+and their corresponding trust entries, then follow the recorded link rollback below.
+Recheck unrelated handlers and keep the previous release available.
+
 ## Installation
 
 Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that

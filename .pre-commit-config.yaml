@@ -124,11 +124,11 @@ repos:
       - id: routing-execution
         name: pytest (offline routing and operation receipts)
         entry: *pytest-entry
-        args: [scripts/test_codex_observation.py, scripts/test_routing_acceptance.py, scripts/test_run_operation.py, scripts/test_vacancy_workflow.py, -q]
+        args: [scripts/test_session_mode.py, scripts/test_codex_observation.py, scripts/test_routing_acceptance.py, scripts/test_run_operation.py, scripts/test_vacancy_workflow.py, -q]
         language: system
         files: >-
           (?x)^(shared/(model-registry\.json$|codex-qwen\.md$)|
-          scripts/((?:test_)?codex_observation|resolve_route|run_operation|select_ready_work|operation_(io|receipts|usage)|
+          scripts/((?:test_)?codex_observation|(?:test_)?session_mode|session_worker|resolve_route|run_operation|select_ready_work|operation_(io|receipts|usage)|
           vacancy_workflow|skill_contracts|skill_inventory|test_(routing_acceptance|run_operation|vacancy_workflow|skill_inventory))\.py$|
           Skills/development-workflows/(do-feature|do-autopilot|do-multiagent|procedures)/|
           Skills/git-and-sync/(beads-sync|git-branch|git-commit|git-finish)/|

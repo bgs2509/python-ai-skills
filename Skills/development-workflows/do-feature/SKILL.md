@@ -17,6 +17,13 @@ and the applicable project instructions. The coordinator owns transitions and us
 An approved issue scope, a plan display, a worker's recommendation and a route preview are
 evidence for the coordinator. Each effect still needs its own authority.
 
+With [session delegation](../../../shared/codex-qwen.md#session-delegation) active, route
+bounded `collection` work before discovery judgment. Route `discovery`, `design` and
+`planning` separately at the current risk. Check caller migration order, rollback and
+requirement coverage before presenting a gate. After approval request `implementation`,
+`testing`, `fix` and `documentation` drafts where useful. Run checks and own acceptance
+locally. Preserve independent review even if an earlier plan had expert review.
+
 ## Select the workflow
 
 | Change | Route | Approval gates in order | Evidence required |

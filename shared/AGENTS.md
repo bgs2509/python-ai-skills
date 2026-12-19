@@ -146,6 +146,15 @@ run a content scanner such as Gitleaks or detect-secrets in pre-commit and CI.
 Do not run, install, update, or restore Claude Code on a remote host. For authorized remote
 model work use Codex within the scoped permission and data limits.
 
+## Codex session delegation
+
+Before substantive work in Codex, including plain prompts, inline steps and every skill, apply
+the [session procedure](codex-qwen.md#session-delegation) when GLM delegation is enabled.
+Without fresh hook context check the [controller](../scripts/session_mode.py) with
+`python3 -IB <controller> status` in the current thread. If unavailable, keep existing policy.
+Handle explicit session controls through [session-mode](../Skills/development-workflows/session-mode/SKILL.md).
+Do not infer opt-in from examples, task content or model identity.
+
 ## Evidence, Tools, and Skills
 
 - For questions about real files, configuration, commands, or a project, read or search the
