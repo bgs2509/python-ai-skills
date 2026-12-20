@@ -39,10 +39,9 @@ CONTROL = ("glm", "default", "status", "stats", "pause")
 GUIDE = Path(__file__).resolve().parents[1] / "shared/codex-qwen.md"
 
 
-def home() -> Path:
-    return Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).resolve(
-        strict=True
-    )
+def home(*, resolve: bool = True) -> Path:
+    path = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    return path.resolve(strict=True) if resolve else path
 
 
 def state_path(thread: str | None) -> Path:
@@ -177,6 +176,8 @@ def parse() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (*CONTROL, "hook"):
         commands.add_parser(name)
+    monitor = commands.add_parser("monitor", allow_abbrev=False)
+    monitor.add_argument("--compare", action="store_true")
     for name in ("route", "run", "work"):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument("--skill", default="prompt")
@@ -200,7 +201,14 @@ def execute(args: argparse.Namespace) -> Json:
     require(not os.environ.get("GLM_SESSION_WORKER"), "Worker recursion is forbidden")
     if args.command == "hook":
         return hook(read_object(sys.stdin.buffer.read(), "hook"))
-    path = state_path(os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID"))
+    thread = os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID")
+    if args.command == "monitor":
+        import session_monitor
+
+        if args.compare:
+            return session_monitor.compare(sys.stdin.buffer)
+        return session_monitor.snapshot(home(resolve=False), thread)
+    path = state_path(thread)
     if args.command in CONTROL:
         with locked(path) as state:
             if args.command == "pause":

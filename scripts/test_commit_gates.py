@@ -133,6 +133,8 @@ def test_workflow_only_selects_reviewer_contract(checkout: Path, valid: bool) ->
 @pytest.mark.parametrize(
     "path",
     [
+        "scripts/session_monitor.py",
+        "scripts/test_session_monitor.py",
         "scripts/session_work.py",
         "scripts/test_session_work.py",
         "Skills/development-workflows/session-mode/SKILL.md",
@@ -143,3 +145,4 @@ def test_work_boundary_selects_new_suite(path):
     hook = next(h for h in hooks if h["id"] == "routing-execution")
     assert re.search(hook["files"], path)
     assert "scripts/test_session_work.py" in hook["args"]
+    assert "scripts/test_session_monitor.py" in hook["args"]

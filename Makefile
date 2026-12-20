@@ -31,6 +31,7 @@ test:
 	                   scripts/test_skill_contracts.py \
 	                   scripts/test_codex_observation.py \
 	                   scripts/test_session_mode.py \
+	                   scripts/test_session_monitor.py \
 	                   scripts/test_session_work.py \
 	                   scripts/test_routing_acceptance.py \
 	                   scripts/test_run_operation.py \

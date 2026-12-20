@@ -79,6 +79,13 @@ may omit the model that served a request. Compare matched, accepted tasks before
 estimating savings. The [measurement plan](docs/superpowers/plans/20261220-glm-executor-plan.md#measurement-and-recovery--c7)
 defines the target and accounting.
 
+Run `python3 -IB scripts/session_mode.py monitor` in the current Codex conversation
+for a read-only breakdown of GPT, its subagents and GLM. Use
+[`monitor --compare`](shared/codex-qwen.md#local-session-accounting) with two matched,
+independently accepted intervals to measure GPT savings. A session total alone cannot
+establish savings. Reading a live write-ahead log requires Bubblewrap. The command
+works locally without installing a new profile or contacting a model.
+
 To roll back, disable delegation, remove only the two matching handler registrations
 and their corresponding trust entries, then follow the recorded link rollback below.
 Recheck unrelated handlers and keep the previous release available.

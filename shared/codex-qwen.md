@@ -138,6 +138,56 @@ A positive count means the corresponding sum is partial. Counters from older rel
 cannot establish historical completeness. Include all GPT preparation,
 subagents, retries and verification when measuring a paired run. Report GLM separately.
 
+### Local session accounting
+
+Run `python3 -IB scripts/session_mode.py monitor` from the checkout in the current
+Codex conversation. It reads the selected Codex home's `state_5.sqlite`, follows
+`thread_spawn_edges`, and sums usage events from linked local session histories.
+It reads the same per-thread delegation records as the controller without reconciling
+jobs. For an active SQLite write-ahead log it uses the controller's existing Linux
+Bubblewrap boundary to read committed events without updating shared memory. If
+that mount is unavailable the report stays incomplete. Use it on demand. No hook
+or running status provider needs to import it.
+
+- `parent` and `subagents` separate OpenAI usage. The opening event contributes only
+  the last call, excluding inherited totals. Subsequent totals must agree with the
+  last call. Repeated totals contribute zero.
+- `glm` combines all linked worker usage, including retries. Attempts include running
+  assignments. Completed work yields `handoffs`, completed text yields `drafts`.
+  `turns` counts supervised calls. Failures and interruptions remain separate.
+  An absent delegation record means no recorded worker activity. A delivered patch
+  still requires independent acceptance. A session snapshot leaves `accepted_tasks` null.
+- Each `net_tokens` equals input minus cached input plus output. Output already includes
+  reasoning. Missing, unsafe or inconsistent evidence produces an incomplete report.
+  Treat null as unknown. Do not compare snapshots with incomplete or removed history.
+  These counts describe usage and do not estimate provider charges.
+
+For a matched experiment, collect a snapshot just before preparation and another
+after independent acceptance in each conversation. Include all retries, checks and
+reviewers. Keep the two intervals free of unrelated work and confirm idle boundaries.
+Wait for usage records to settle. Use the same task, revision, GPT settings, starting
+context and checks. Retain the local evidence of acceptance for each arm.
+
+Pass one JSON object of at most 128 KiB to
+`python3 -IB scripts/session_mode.py monitor --compare` on standard input.
+Supply two objects under `control` and `supervised`. Each has these fields.
+
+- `before` and `after` contain the full snapshot objects from the same conversation.
+- `task`, `base`, `settings`, `context` and `checks` contain matching nonempty
+  fingerprints. Use opaque experiment labels and keep session identifiers private.
+- `exclusive`, `idle_boundaries` and `independently_accepted` must each be true.
+  The supervised arm also requires `delivery_verified` set to true and a new work
+  handoff. The control must have no delegated activity during its interval.
+
+The coordinator attests to the match, boundaries and independent checks. The command
+cannot authenticate a pasted report. Missing evidence yields `comparable: false`
+with unknown savings. A valid pair counts two accepted outcomes. Subtract the
+supervised GPT interval (parent plus all descendants) from the control GPT interval.
+For example, 100000 versus 20000 saves 80000 GPT tokens and meets the fivefold target.
+A supervised cost of 20001 misses it. A negative result measures extra GPT tokens.
+Report the supervised GLM cost separately. Stop using `monitor` to return to the
+existing worker-only `stats` view. No migration or rollback of stored records is needed.
+
 ## Shared launch procedure
 
 Apply this Qwen procedure for [background delegation](#background-delegation) and [public web lookup](#public-web-lookup). Vacancy and Git skill invocations follow the [skill execution modes](#skill-execution-modes).

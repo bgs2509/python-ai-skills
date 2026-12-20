@@ -330,3 +330,14 @@ def test_work_limits_are_part_of_policy():
             with pytest.raises(ValueError):
                 routing.validate_policy(policy)
         rules[field] = old
+
+
+def test_monitor_unavailable_history_leaves_profile_untouched(client, tmp_path):
+    report = client("monitor")
+    assert report["complete"] is False
+    assert report["parent"]["net_tokens"] is None
+    assert "fixture-a" not in str(report)
+    assert not list(tmp_path.iterdir())
+    assert client("stats") == {
+        "mode": "default", "pause": False, "workers": {}, "in_flight": 0
+    }
