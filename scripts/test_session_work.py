@@ -221,24 +221,135 @@ def test_corrects_in_one_dispatch_and_returns_a_bound_patch(project):
 
 
 @pytest.mark.parametrize(
-    "actions",
+    ("actions", "reason"),
     [
-        [{"action": "read", "file": "other"}],
-        [{**EDIT, "file": "rounding"}],
-        [{**TEST, "id": "other"}],
-        [{"action": "shell", "command": "echo hi"}],
-        [{**EDIT, "extra": "unexpected"}],
-        [EDIT, TEST, {**EDIT, "text": "wrong\n"}, DONE],
-        [EDIT, DONE],
-        [DONE],
-        ["untrusted"],
+        ([{**READ, "file": "untrusted"}], "action.unknown_file"),
+        ([{**READ, "untrusted": "extra"}], "read.invalid_fields"),
+        ([{**EDIT, "file": "rounding"}], "action.unknown_file"),
+        ([{**TEST, "id": "untrusted"}], "check.unknown_id"),
+        ([{**TEST, "file": "untrusted"}], "check.invalid_fields"),
+        ([{**TEST, "id": ["untrusted"]}], "check.invalid_id"),
+        ([{"action": "check"}], "check.missing_id"),
+        ([TEST, TEST], "check.already_run"),
+        ([{"action": "shell", "command": "untrusted"}], "action.unsupported"),
+        ([{**EDIT, "extra": "untrusted"}], "replace.invalid_fields"),
+        ([READ, EDIT, TEST, {**EDIT, "text": "wrong\n"}, DONE], "finish.unverified"),
+        ([EDIT], "replace.not_authorized"),
+        ([DONE], "finish.unverified"),
+        (["untrusted"], "reply.invalid_object"),
+        ([{"action": "block", "summary": "untrusted"}], "worker.blocked"),
     ],
 )
-def test_refuse_unproven_or_malformed_results(project, actions):
+def test_refuse_unproven_or_malformed_results(project, actions, reason):
     project.script(actions)
-    assert project.work(ok=False)["action"] == "hold"
+    result = project.work(ok=False)
+    assert result["action"] == "hold" and result["reason"] == reason
+    assert not result["retryable"] and result["turns"] == len(actions)
+    assert len(project.calls.read_text().splitlines()) == len(actions)
+    assert "untrusted" not in json.dumps(result)
     assert project.source.read_text() == "original\n"
     assert not list(project.home.rglob("*.patch"))
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        ("not JSON untrusted", "reply.invalid_json"),
+        ('```json\n{"action":"read","file":"calc"}\n```', "reply.fenced"),
+        ('{"untrusted":1,"untrusted":2}', "reply.invalid_object"),
+        ('{"note":"untrusted"}', "action.unsupported"),
+        ('{"action":"read","file":"/untrusted"}', "action.invalid_file"),
+    ],
+)
+def test_bad_reply_exposes_only_local_reason(project, reply, reason):
+    project.script(
+        SUCCESS,
+        f"""
+print(json.dumps(dict(type='item.completed', item=dict(type='agent_message',text={reply!r}))))
+print(json.dumps(dict(type='turn.completed', usage=usage)))
+sys.exit(0)""",
+    )
+    result = project.work(ok=False)
+    assert result["reason"] == reason
+    assert result["action"] == "hold" and not result["retryable"]
+    assert result["usage"]["input_tokens"] == 42 and result["turns"] == 1
+    serialized = json.dumps(result)
+    assert "untrusted" not in serialized and str(project.path) not in serialized
+    state = next((project.home / "delegation").glob("*.json")).read_text()
+    assert "untrusted" not in state and reply not in state
+    project.work("--retry", ok=False)
+    assert len(project.calls.read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    ("checker", "reason"),
+    [
+        ("raise RuntimeError('untrusted')", "check.unavailable"),
+        ("open('/answer.json','w').write('untrusted')", "check.invalid_result"),
+    ],
+)
+def test_check_error_does_not_expose_diagnostics(project, checker, reason):
+    project.checker.write_text(checker)
+    project.spec["checks"]["rounding"] = project.entry(project.checker)
+    project.script([TEST])
+    result = project.work(ok=False)
+    assert result["reason"] == reason
+    assert "untrusted" not in json.dumps(result)
+
+
+def test_hold_keeps_check_status_but_not_feedback_or_notes(project):
+    project.script([TEST, {"action": "block", "note": "draft", "summary": "details"}])
+    result = project.work(ok=False)
+    assert result["checks"]["rounding"]["passed"] is False
+    assert result["reason"] == "worker.blocked"
+    assert all(
+        value not in json.dumps(result)
+        for value in ("rounding case", "draft", "details")
+    )
+
+
+def test_testing_phase_dispatches_an_authorized_snapshot_in_one_assignment(project):
+    flags = ("--skill", "do-feature", "--operation", "testing", "--risk", "medium")
+    route = project.cli("route", *flags)
+    assert route["action"] == "delegate" and route["work_eligible"] is True
+    project.spec.update(
+        skill="do-feature",
+        operation="testing",
+        risk="medium",
+        plan_revision="fixture-plan",
+    )
+    result = project.work(*flags)
+    assert result["action"] == "handoff" and result["turns"] == 4
+    assert project.cli("stats")["workers"]["attempts"] == 1
+    assert project.source.read_text() == "original\n"
+
+
+def test_next_actions_use_exact_aliases_and_current_check_state(project):
+    project.script([READ, TEST, EDIT, TEST, DONE])
+    assert project.work()["action"] == "handoff"
+    states = [
+        json.loads(json.loads(line).splitlines()[-1])
+        for line in project.calls.read_text().splitlines()
+    ]
+    assert states[0]["next_actions"] == [READ]
+    assert all(READ not in state["next_actions"] for state in states[1:])
+    assert TEST in states[1]["next_actions"]
+    assert TEST not in states[2]["next_actions"]
+    assert states[2]["next_actions"][0]["action"] == "replace"
+    assert states[3]["next_actions"][0] == TEST
+    assert states[4]["next_actions"] == [DONE]
+
+
+def test_retrieval_route_only_permits_text_drafts(project):
+    flags = ("--skill", "prompt", "--operation", "retrieval")
+    route = project.cli("route", *flags)
+    assert route["action"] == "delegate" and "work_eligible" not in route
+    project.spec.update(operation="retrieval")
+    assert project.work(*flags, ok=False)["action"] == "hold"
+    assert not project.calls.exists()
+    project.script(["fixture draft"])
+    result = project.cli("run", *flags, "--data", "synthetic", "--allow-zai")
+    assert "fixture draft" in result["answer"] and "patch" not in result
 
 
 def test_two_failed_corrections_escalate(project):
@@ -268,7 +379,7 @@ def test_deadline_and_turn_boundaries(project):
 
 def test_source_changed_during_turn_blocks_next_send(project):
     project.script(SUCCESS, "(root / 'source.py').write_text('drift')")
-    assert project.work(ok=False)["action"] == "hold"
+    assert project.work(ok=False)["reason"] == "snapshot.changed"
     assert len(project.calls.read_text().splitlines()) == 1
 
 
@@ -312,6 +423,7 @@ def test_deadline_kills_late_reply_and_prevents_replay(project):
     project.spec["limits"] = {"timeout_seconds": 1}
     project.script(SUCCESS, "import time; time.sleep(3)")
     result = project.work(ok=False)
+    assert result["reason"] == "budget.deadline"
     assert not result["retryable"] and result["turns"] == 1
     project.work("--retry", ok=False)
     assert project.cli("stats")["workers"]["usage_unknown"] == 1
@@ -476,6 +588,9 @@ sys.exit({exit_code})""",
     )
     result = project.work(ok=False)
     assert result["action"] == "hold"
+    assert result["reason"] == (
+        "worker.unavailable" if exit_code else "worker.no_answer"
+    )
     assert result["usage"]["input_tokens"] == 42
     stats = project.cli("stats")["workers"]
     assert stats["input_tokens"] == 42 and stats["attempts"] == 1
@@ -641,6 +756,7 @@ print(json.dumps(dict(type='item.completed',item=dict(type='command_execution'))
     )
     result = project.work(ok=False)
     assert result["action"] == "hold" and result["turns"] == 1
+    assert result["reason"] == "worker.rejected_output"
     assert result["usage"]["input_tokens"] == 42
     assert project.cli("stats")["workers"]["input_tokens"] == 42
     assert not list(project.home.rglob("*.patch"))

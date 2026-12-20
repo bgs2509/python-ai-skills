@@ -29,8 +29,13 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    Keep deterministic parsing, actual search and tool calls on authorized capable paths.
    Supply verified public excerpts for analysis. Git drafts use only minimized evidence.
    Retain stricter vacancy scope, verification, publication and consent boundaries.
-4. For `delegate` with `work_eligible` and an authorized workspace assignment, use
-   [supervised execution](#supervised-assignments). For text-only drafts, use the same
+4. For `delegate`, choose the command by the deliverable. When `work_eligible` is true
+   and the task involves authorized files and checks, prepare the bounded manifest
+   and use [supervised execution](#supervised-assignments). For example, fixing a
+   failing test against a snapshot uses `work`. Asking for test ideas uses `run`.
+   Keep an ineligible operation such as retrieval on its permitted path. A missing
+   workspace permission blocks the affected work. Never substitute a synthetic draft
+   for requested changes to real files. For text-only drafts, use the same
    command with `run` in place of `route`, adding `--allow-zai`
    only with established authority and `--data synthetic` or `--data public`. Private input
    requires separate explicit destination approval and both `--data private --private-approved`.
@@ -103,9 +108,20 @@ shares its deadline, capacity and turn budget across corrections and retries.
 4. From the approved root, feed only the bounded objective on standard input. For the
    example, the command after explicit authorization is
    `python3 -IB <controller> work --skill prompt --operation analysis --risk low --manifest scope.json --data synthetic --allow-zai`.
-   GLM can request reads, full text replacements and named checks. It has no direct
-   shell or checkout access. Changes invalidate earlier results. Stop after the second
+   GLM receives concrete requests in `next_actions` for the current candidate. A read
+   supplies the latest text for later turns. Check requests include the exact `id`
+   and disappear from the suggestions once run. The controller validates every
+   action independently. GLM has no direct shell or checkout access. Changes
+   invalidate earlier results. Stop after the second
    failed correction and follow the expert route. Exit code 2 also covers a hold.
+   Inspect `reason` before taking any further action. For example, `reply.fenced`
+   identifies Markdown around an action, `action.unknown_file` identifies an undeclared
+   alias, `check.unknown_id` identifies an unlisted check and `check.already_run`
+   identifies a repeat on an unchanged candidate. A missing, malformed or extra
+   field produces `check.missing_id`, `check.invalid_id` or `check.invalid_fields`.
+   The code `check.unavailable` means the checker could not run successfully and
+   `finish.unverified` means the current candidate lacks a complete passing check set.
+   Never paste a rejected reply into a command or disclose a raw diagnostic.
    Retry only a confirmed pre-start failure marked `retryable`, with `--retry` and
    identical inputs. Never restart an interrupted task automatically or switch to
    a draft or another provider to bypass a refusal.
