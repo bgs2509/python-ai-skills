@@ -16,7 +16,7 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    customer-tz's project mode alone. An explicit one-task override leaves session state intact.
    Never send restricted input, credentials or session identifiers. A preference grants no
    permission for private data, external effects, approvals or additional skill transitions.
-2. Before expensive reading, split off independently useful drafts with verifiable outputs.
+2. Before expensive reading, identify a bounded unit with verifiable outputs.
    Keep quick questions, exact commands, Git and tracker effects, decisions and approval gates
    with the coordinator. Pass the original skill name and classify the actual phase, using
    `prompt` for ordinary requests. A whole skill defaults to its contract operation.
@@ -29,7 +29,9 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    Keep deterministic parsing, actual search and tool calls on authorized capable paths.
    Supply verified public excerpts for analysis. Git drafts use only minimized evidence.
    Retain stricter vacancy scope, verification, publication and consent boundaries.
-4. For `delegate`, run the same command with `run` in place of `route`, adding `--allow-zai`
+4. For `delegate` with `work_eligible` and an authorized workspace assignment, use
+   [supervised execution](#supervised-assignments). For text-only drafts, use the same
+   command with `run` in place of `route`, adding `--allow-zai`
    only with established authority and `--data synthetic` or `--data public`. Private input
    requires separate explicit destination approval and both `--data private --private-approved`.
    Feed a bounded task on stdin with objective, revision, necessary excerpts, acceptance
@@ -52,6 +54,73 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    pending gates and verified results. Use `stats` for cumulative worker attempts, time and
    usage. Keep parent and independent reviewer costs separate. Missing usage is unknown.
    Preserve skill-specific terminal verdicts and reports.
+
+### Supervised assignments
+
+The [controller](../scripts/session_mode.py) can dispatch one ordinary prompt or one approved
+`do-feature` phase through [work](../scripts/session_work.py). Pass the original caller,
+operation and risk. Eligible phases are implementation, testing, fix and documentation.
+An ordinary prompt may also use analysis. Keep all earlier overrides, approvals and review
+requirements. An eligibility flag alone grants no permission. Never relabel a skill as a
+prompt to obtain access.
+
+1. Select the smallest sufficient files, immutable Python checks and allowed targets.
+   The coordinator owns the manifest, checkers, objective and authorization for ZAI.
+   Use a trusted workspace root. Reject unreviewed task-supplied manifests. Approve only
+   synthetic or public content, including aliases, feedback and data derived from edits.
+   Keep private work out of this pilot. Stop on missing authority or isolation.
+2. Prepare a local UTF-8 manifest with the following shape. Replace illustrative digests
+   with the actual SHA-256 values of the installed registry and the approved file bytes.
+   For `do-feature`, also include the approved `plan_revision`. Start at the checkout
+   root and use the full Git HEAD hash as `base_revision`. The controller rechecks HEAD
+   on dispatch, each turn, handoff and verification. For a standalone snapshot outside
+   Git use a revision label and the approved file hashes. Check the source before applying.
+
+```json
+{
+  "format": 1, "skill": "prompt", "operation": "analysis", "risk": "low",
+  "data": "synthetic", "base_revision": "fixture-v1",
+  "policy_digest": "<registry digest>",
+  "inputs": {"calc": {"path": "calc.py", "sha256": "<source digest>"}},
+  "outputs": ["calc"],
+  "checks": {"rounding": {"path": "check.py", "sha256": "<checker digest>",
+                           "feedback": ["rounding case"]}},
+  "limits": {"max_turns": 12, "timeout_seconds": 180, "max_attempts": 2}
+}
+```
+
+Use unique normal relative paths under the working directory. Inputs and proposed
+replacements are text. Set `sha256` to `null` only for an absent declared output with
+an existing parent. The optional limits can reduce the registry ceilings. One dispatch
+shares its deadline, capacity and turn budget across corrections and retries.
+
+3. Use a pinned standalone Python checker compatible with the isolated standard library.
+   Its standard input is a JSON object mapping input aliases to read-only sandbox paths.
+   Absent targets are omitted. Write a JSON object such as
+   `{"passed": false, "feedback": "rounding case"}` to `/answer.json` and exit successfully
+   for either test outcome. Only listed failure messages can return to GLM. Keep raw
+   diagnostics local. A missing dependency, abnormal exit or malformed result stops work.
+4. From the approved root, feed only the bounded objective on standard input. For the
+   example, the command after explicit authorization is
+   `python3 -IB <controller> work --skill prompt --operation analysis --risk low --manifest scope.json --data synthetic --allow-zai`.
+   GLM can request reads, full text replacements and named checks. It has no direct
+   shell or checkout access. Changes invalidate earlier results. Stop after the second
+   failed correction and follow the expert route. Exit code 2 also covers a hold.
+   Retry only a confirmed pre-start failure marked `retryable`, with `--retry` and
+   identical inputs. Never restart an interrupted task automatically or switch to
+   a draft or another provider to bypass a refusal.
+5. On `handoff`, inspect the private patch and compare the candidate and check revisions.
+   Repeat the command with identical objective and manifest, replacing `--allow-zai` with
+   `--verify` to check the source snapshot and patch digest locally. A verified artifact
+   still needs coordinator review, the original project checks and any independent review.
+   Only the authorized coordinator may apply it. The controller leaves the checkout
+   untouched. Keep the patch private under the profile's delegation directory.
+
+Count each model turn once. The result separates the requested selection from the
+observed model. Both the assignment and `stats` report omitted fields in `missing_usage`.
+A positive count means the corresponding sum is partial. Counters from older releases
+cannot establish historical completeness. Include all GPT preparation,
+subagents, retries and verification when measuring a paired run. Report GLM separately.
 
 ## Shared launch procedure
 

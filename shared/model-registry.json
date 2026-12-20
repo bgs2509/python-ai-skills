@@ -70,6 +70,7 @@
     "judgment": ["discovery", "comprehension", "analysis", "guidance", "design", "planning", "diagnosis", "verification"],
     "escalate": {"conflict": "lead", "architecture": "lead", "broken-assumption": "diagnose", "failed-twice": "diagnose", "systemic": "diagnose"},
     "timeout_seconds": 180,
+    "max_turns": 12,
     "max_parallel": 3,
     "max_attempts": 2
   },

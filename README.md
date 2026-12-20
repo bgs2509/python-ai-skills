@@ -45,9 +45,12 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 ## GLM session delegation in Codex
 
-Send `$session-mode glm` or `Включи режим GLM` once. The current conversation can then
-request GLM Flash drafts for ordinary tasks and skill phases, including discovery, planning
-and implementation in `do-feature`. The current model coordinates and verifies the work.
+Send `$session-mode glm` or `Включи режим GLM` once. For eligible, authorized assignments
+the current model delegates the edit and check cycle to GLM Flash through one
+[supervised assignment](shared/codex-qwen.md#supervised-assignments). The pilot accepts
+synthetic or authorized public files and pinned Python checks on Linux with Bubblewrap.
+The controller returns a private patch for review. The current model retains application,
+verification and Git authority. Text-only work keeps the existing draft path.
 Use `$session-mode status`, `$session-mode stats`, `$session-mode pause` (next task)
 and `$session-mode default` (off). A control by itself never sends a task to ZAI.
 
@@ -71,8 +74,10 @@ installed instructions use the controller and keep task overrides in conversatio
 The [session procedure](shared/codex-qwen.md#session-delegation) describes authorization,
 routing and recovery. Worker packets are limited to 128 KiB. Only an approved packet
 goes to the isolated worker. The coordinator applies accepted edits. Counters cover
-worker attempts, including missing usage, and exclude the parent chat. Codex may omit
-the model that served a request. Requested settings are not proof of provider identity.
+worker attempts and turns, including missing usage, and exclude the parent chat. Codex
+may omit the model that served a request. Compare matched, accepted tasks before
+estimating savings. The [measurement plan](docs/superpowers/plans/20261220-glm-executor-plan.md#measurement-and-recovery--c7)
+defines the target and accounting.
 
 To roll back, disable delegation, remove only the two matching handler registrations
 and their corresponding trust entries, then follow the recorded link rollback below.

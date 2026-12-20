@@ -2,7 +2,7 @@
   "role": "utility",
   "operation": "maintenance",
   "inputs": {"control": ["text", "Explicit user session control."]},
-  "evidence": {"state": ["record", "Observed preference, pause state and requested local usage counters."]},
+  "evidence": {"state": ["record", "Observed preference, pause state and requested local usage counters for attempts, model turns and missing usage."]},
   "effects": {
     "read": "Inspect the current thread preference and worker counters.",
     "write": "Change only the requested local thread preference.",

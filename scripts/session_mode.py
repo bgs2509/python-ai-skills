@@ -1,4 +1,4 @@
-"""Codex thread preferences and dispatch for authorized, bounded GLM drafts."""
+"""Codex thread preferences and dispatch for authorized GLM assignments."""
 
 import argparse
 import fcntl
@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -23,6 +24,7 @@ from resolve_route import (
     require,
     session_route,
     validate_policy,
+    work_eligible,
 )
 
 Json = dict[str, Any]
@@ -136,8 +138,8 @@ def hook(event: Json) -> Json:
     else:
         context += (
             f"Apply {GUIDE} section Session delegation before substantive work, including "
-            "ordinary prompts and do-feature. Use the session_mode.py worker for eligible "
-            "authorized drafts. Keep approvals, privacy and independent review in force."
+            "ordinary prompts and do-feature. Prefer session_mode.py work for eligible "
+            "authorized assignments. Keep approvals, privacy and independent review in force."
         )
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}
 
@@ -165,6 +167,8 @@ def resolve(args: argparse.Namespace, state: Json, policy: Policy) -> Json:
         return {"action": "inline", "reason": "use caller policy without session GLM"}
     operation = operation_for(args.skill, args.operation)
     decision = session_route(policy, operation, args.risk, args.signal)
+    if args.command == "route" and work_eligible(args.skill, operation, decision):
+        decision["work_eligible"] = True
     return {"skill": args.skill, "operation": operation, "risk": args.risk, **decision}
 
 
@@ -173,7 +177,7 @@ def parse() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (*CONTROL, "hook"):
         commands.add_parser(name)
-    for name in ("route", "run"):
+    for name in ("route", "run", "work"):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument("--skill", default="prompt")
         sub.add_argument("--operation")
@@ -181,11 +185,14 @@ def parse() -> argparse.Namespace:
         sub.add_argument("--signal")
         sub.add_argument("--local-only", action="store_true")
         sub.add_argument("--override", action="store_true")
-        if name == "run":
+        if name in ("run", "work"):
             sub.add_argument("--allow-zai", action="store_true")
             sub.add_argument("--data", choices=["public", "synthetic", "private"])
             sub.add_argument("--private-approved", action="store_true")
             sub.add_argument("--retry", action="store_true")
+        if name == "work":
+            sub.add_argument("--manifest", required=True)
+            sub.add_argument("--verify", action="store_true")
     return parser.parse_args()
 
 
@@ -208,11 +215,23 @@ def execute(args: argparse.Namespace) -> Json:
     if args.command == "route":
         return route
     require(route["action"] == "delegate", "No Flash route for this operation")
-    require(args.allow_zai and args.data, "Explicit ZAI scope and data class required")
+    verifying = args.command == "work" and args.verify
+    require(
+        (verifying or args.allow_zai) and args.data,
+        "Explicit ZAI scope and data class required",
+    )
     require(
         args.data != "private" or args.private_approved,
         "Private data requires approval",
     )
+    if args.command == "work":
+        require(work_eligible(args.skill, route["operation"], route), "Ineligible work")
+        require(
+            args.data != "private" and not args.private_approved, "Private work denied"
+        )
+        from session_work import work
+
+        return work(home(), lambda: locked(path), route, policy, args)
     from session_worker import run
 
     return run(home(), lambda: locked(path), route, policy, args.retry)
@@ -220,7 +239,11 @@ def execute(args: argparse.Namespace) -> Json:
 
 if __name__ == "__main__":
     try:
-        result = execute(parse())
+        args = parse()
+        if args.command == "work":
+            # Run the same child cleanup for controller termination and Ctrl-C.
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
+        result = execute(args)
     except (OSError, ValueError, TypeError, KeyError) as error:
         # Never echo provider output, raw prompts, or local identifiers on failure.
         reason = (
@@ -231,4 +254,6 @@ if __name__ == "__main__":
         print(json.dumps({"action": "hold", "reason": reason}))
         sys.exit(2)
     print(json.dumps(result, ensure_ascii=False))
-    sys.exit(2 if result.get("action") == "hold" else 0)
+    blocked = result.get("action") == "hold"
+    escalated = args.command == "work" and result.get("action") == "escalate"
+    sys.exit(2 if blocked or escalated else 0)

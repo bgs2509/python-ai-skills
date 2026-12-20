@@ -297,3 +297,36 @@ def test_new_thread_does_not_inherit_mode(client, source):
         == {}
     )
     assert client("status")["mode"] == "default"
+
+
+def test_work_eligibility_and_existing_controls(client):
+    client("glm")
+    assert client("route")["work_eligible"]
+    assert client("route", "--skill", "do-feature", "--operation", "fix")[
+        "work_eligible"
+    ]
+    for skill in ("git-commit", "v-intake", "session-mode"):
+        assert not client("route", "--skill", skill, "--operation", "fix").get(
+            "work_eligible"
+        )
+    for args in (
+        ("--operation", "review"),
+        ("--signal", "conflict"),
+        ("--override",),
+        ("--local-only",),
+    ):
+        assert not client("route", *args).get("work_eligible")
+
+
+def test_work_limits_are_part_of_policy():
+    registry = json.loads(routing.DEFAULT_REGISTRY.read_bytes())
+    policy = routing.Policy(registry, "fixture")
+    rules = registry["session_delegation"]
+    assert rules["max_turns"] == 12
+    for field in ("max_turns", "max_attempts", "timeout_seconds"):
+        old = rules[field]
+        for invalid in (0, True, old + 1):
+            rules[field] = invalid
+            with pytest.raises(ValueError):
+                routing.validate_policy(policy)
+        rules[field] = old

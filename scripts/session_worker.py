@@ -11,7 +11,7 @@ import tempfile
 import time
 import tomllib
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -96,6 +96,14 @@ def write_provider(home: Path, root: Path, provider: str, endpoint: str) -> None
     (root / "config.toml").write_text("\n".join(lines))
 
 
+def metered(usage: Json) -> Json:
+    return {
+        key: usage[key]
+        for key in COUNTERS
+        if type(usage.get(key)) is int and usage[key] >= 0
+    }
+
+
 def parse_events(raw: bytes, expected: str) -> Json:
     require(len(raw) <= 4 * LIMIT, "Worker output too large")
     answer = ""
@@ -127,25 +135,43 @@ def parse_events(raw: bytes, expected: str) -> Json:
                 "Unexpected worker action",
             )
             if item["type"] == "agent_message" and kind == "item.completed":
-                answer = item["text"]
+                answer = item.get("text")
         if kind == "turn.completed":
             usage = event.get("usage") or {}
-    if (
-        not isinstance(usage, dict)
-        or not isinstance(answer, str)
-        or not answer.strip()
-        or len(answer) > LIMIT
-    ):
-        raise ValueError("Incomplete worker result")
-    return {
-        "answer": answer,
-        "observed_model": observed,
-        "usage": {
-            key: usage[key]
-            for key in COUNTERS
-            if type(usage.get(key)) is int and usage[key] >= 0
-        },
-    }
+    require(isinstance(usage, dict), "Incomplete worker result")
+    receipt = {"observed_model": observed, "usage": metered(usage)}
+    if not isinstance(answer, str) or not answer.strip() or len(answer) > LIMIT:
+        return {**receipt, "action": "hold", "reason": "Incomplete worker answer"}
+    return {**receipt, "answer": answer}
+
+
+def receipt_for(raw: bytes, expected: str, completed: bool) -> Json:
+    """Reject invalid output independently of a single complete usage record."""
+    try:
+        receipt = parse_events(raw, expected)
+    except (ValueError, KeyError, TypeError, RecursionError):
+        require(len(raw) <= 4 * LIMIT, "Worker output too large")
+        # A damaged diagnostic line cannot make an action usable. Recover only
+        # an unambiguous, independently readable terminal measurement.
+        terminal = []
+        for line in raw.splitlines():
+            with suppress(ValueError, RecursionError):
+                event = read_object(line, "event")
+                if event.get("type") == "turn.completed":
+                    terminal.append(event)
+        require(
+            len(terminal) == 1 and isinstance(terminal[0].get("usage"), dict),
+            "No unambiguous usage receipt",
+        )
+        return {
+            "action": "hold",
+            "reason": "Rejected worker output",
+            "usage": metered(terminal[0]["usage"]),
+        }
+    if not completed:
+        receipt.pop("answer", None)
+        receipt.update(action="hold", reason="Worker unavailable")
+    return receipt
 
 
 def worker_command(selected: Json) -> list[str]:
@@ -184,7 +210,37 @@ def worker_command(selected: Json) -> list[str]:
     ]
 
 
-def launch(home: Path, route: Json, prompt: bytes, rules: Json, lease: int) -> Json:
+def communicate(
+    child: subprocess.Popen,
+    prompt: bytes,
+    deadline: float,
+    on_start: Callable[[], None] | None,
+) -> bool:
+    """Reap the isolated process group before reading its final usage receipt."""
+    try:
+        if on_start is not None:
+            on_start()
+        child.communicate(prompt, timeout=deadline - time.monotonic())
+        return child.returncode == 0
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        return False
+    finally:
+        if child.returncode is None:
+            with suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+
+
+def launch(
+    home: Path,
+    route: Json,
+    prompt: bytes,
+    rules: Json,
+    lease: int,
+    *,
+    deadline: float | None = None,
+    on_start: Callable[[], None] | None = None,
+) -> Json:
     selected = route["selection"]
     cmd = worker_command(selected)
     with tempfile.TemporaryDirectory(dir=home) as tmp:
@@ -200,6 +256,9 @@ def launch(home: Path, route: Json, prompt: bytes, rules: Json, lease: int) -> J
             "LANG": "C.UTF-8",
         }
         with tempfile.TemporaryFile(dir=root) as output:
+            if deadline is None:
+                deadline = time.monotonic() + rules["timeout_seconds"]
+            require(time.monotonic() < deadline, "Work deadline reached")
             with subprocess.Popen(
                 cmd,
                 cwd=work,
@@ -210,14 +269,35 @@ def launch(home: Path, route: Json, prompt: bytes, rules: Json, lease: int) -> J
                 start_new_session=True,
                 pass_fds=(lease,),
             ) as child:
-                try:
-                    child.communicate(prompt, timeout=rules["timeout_seconds"])
-                except (subprocess.TimeoutExpired, KeyboardInterrupt):
-                    os.killpg(child.pid, signal.SIGKILL)
-                    raise
-                require(child.returncode == 0, "Worker unavailable")
+                completed = communicate(child, prompt, deadline, on_start)
             output.seek(0)
-            return parse_events(output.read(4 * LIMIT + 1), selected["model"])
+            return receipt_for(output.read(4 * LIMIT + 1), selected["model"], completed)
+
+
+def add_usage(totals: Json, usage: Json) -> None:
+    missing = totals.setdefault("missing_usage", {})
+    for key in COUNTERS:
+        missing[key] = missing.get(key, 0) + int(key not in usage)
+        if key in usage:
+            totals[key] = totals.get(key, 0) + usage[key]
+    if not usage:
+        totals["usage_unknown"] = totals.get("usage_unknown", 0) + 1
+
+
+def record_turn(state: Json, job: Json, reply: Json, elapsed: int | None) -> None:
+    """Commit this turn before interpreting any untrusted worker actions."""
+    job.pop("pending_turn", None)
+    usage = reply.get("usage", {})
+    job["turns"].append(
+        {
+            "usage": usage,
+            "elapsed_ms": elapsed,
+            "observed_model": reply.get("observed_model"),
+        }
+    )
+    totals = state.setdefault("totals", {})
+    totals["turns"] = totals.get("turns", 0) + 1
+    add_usage(totals, usage)
 
 
 def reconcile(state: Json, directory: Path) -> None:
@@ -234,9 +314,12 @@ def reconcile(state: Json, directory: Path) -> None:
             continue
         except FileNotFoundError:
             pass
+        if job.get("pending_turn"):
+            record_turn(state, job, {}, None)
         job.update(status="interrupted")
         totals = state.setdefault("totals", {})
         totals["interrupted"] = totals.get("interrupted", 0) + 1
+        totals["attempts"] = totals.get("attempts", 0) + 1
 
 
 def reserve(state: Json, key: str, rules: Json, retry: bool, lease: str) -> None:
@@ -252,17 +335,21 @@ def reserve(state: Json, key: str, rules: Json, retry: bool, lease: str) -> None
 
 
 def finish(state: Json, key: str, result: Json, elapsed: int) -> None:
-    status = "completed" if "answer" in result else "failed"
+    status = (
+        "completed"
+        if "answer" in result or result.get("action") == "handoff"
+        else "failed"
+    )
     state["jobs"][key]["status"] = status
     totals = state.setdefault("totals", {})
     counters = {
         status: 1,
         "attempts": 1,
         "elapsed_ms": elapsed,
-        **result.get("usage", {}),
     }
-    if not result.get("usage"):
-        counters["usage_unknown"] = 1
+    # Work records usage at each turn, including turns before an interruption.
+    if "turns" not in state["jobs"][key]:
+        add_usage(totals, result.get("usage", {}))
     for name, count in counters.items():
         totals[name] = totals.get(name, 0) + count
 

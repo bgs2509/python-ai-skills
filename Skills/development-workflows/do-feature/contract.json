@@ -18,7 +18,7 @@
     "write": "Change only approved files and required planning or verification artifacts.",
     "git": "Create local commits only within the assigned authority and repository policy.",
     "tracker": "Maintain the tracked change only when the coordinator owns tracker updates.",
-    "subprocess": "Run required checks and separately authorized execution or review with verified capabilities."
+    "subprocess": "Run checks and separately authorized execution or review. Supervised assignments use a bounded snapshot and return a candidate for local verification."
   },
   "callers": [
     "user",
@@ -78,6 +78,10 @@
     {
       "kind": "data",
       "target": "../../../scripts/resolve_route.py"
+    },
+    {
+      "kind": "data",
+      "target": "../../../scripts/session_mode.py"
     },
     {
       "kind": "data",

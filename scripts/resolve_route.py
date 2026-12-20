@@ -439,6 +439,15 @@ def session_route(
     }
 
 
+def work_eligible(skill: str, operation: str, decision: Json) -> bool:
+    if decision["action"] != "delegate":
+        return False
+    phases = {"implementation", "testing", "fix", "documentation"}
+    return (skill == "prompt" and operation in phases | {"analysis"}) or (
+        skill == "do-feature" and operation in phases
+    )
+
+
 def validate_session_policy(policy: Policy) -> None:
     rules = record(policy.registry.get("session_delegation"), "session policy")
     require(rules.get("primary") == "glm", "Unexpected session mode")
@@ -447,8 +456,16 @@ def validate_session_policy(policy: Policy) -> None:
     require(len(operations) == len(set(operations)), "Repeated session operation")
     for ref in record(rules.get("escalate"), "escalation").values():
         policy.binding(ref)
-    for key in ("timeout_seconds", "max_parallel", "max_attempts"):
-        require(type(rules.get(key)) is int and rules[key] > 0, f"Invalid {key}")
+    ceilings = {
+        "timeout_seconds": 180,
+        "max_parallel": 3,
+        "max_attempts": 2,
+        "max_turns": 12,
+    }
+    for key, limit in ceilings.items():
+        require(
+            type(rules.get(key)) is int and 0 < rules[key] <= limit, f"Invalid {key}"
+        )
 
 
 def validate_policy(policy: Policy) -> None:

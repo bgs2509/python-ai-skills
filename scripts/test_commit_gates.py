@@ -128,3 +128,18 @@ def test_workflow_only_selects_reviewer_contract(checkout: Path, valid: bool) ->
     assert status == int(not valid), output
     diagnostic = "The review protocol must include a Markdown answer template"
     assert ("Passed" if valid else diagnostic) in output, output
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/session_work.py",
+        "scripts/test_session_work.py",
+        "Skills/development-workflows/session-mode/SKILL.md",
+    ],
+)
+def test_work_boundary_selects_new_suite(path):
+    hooks = yaml.safe_load((ROOT / CONFIG).read_bytes())["repos"][0]["hooks"]
+    hook = next(h for h in hooks if h["id"] == "routing-execution")
+    assert re.search(hook["files"], path)
+    assert "scripts/test_session_work.py" in hook["args"]

@@ -20,9 +20,12 @@ evidence for the coordinator. Each effect still needs its own authority.
 With [session delegation](../../../shared/codex-qwen.md#session-delegation) active, route
 bounded `collection` work before discovery judgment. Route `discovery`, `design` and
 `planning` separately at the current risk. Check caller migration order, rollback and
-requirement coverage before presenting a gate. After approval request `implementation`,
-`testing`, `fix` and `documentation` drafts where useful. Run checks and own acceptance
-locally. Preserve independent review even if an earlier plan had expert review.
+requirement coverage before presenting a gate. After approval prefer a single
+[supervised assignment](../../../shared/codex-qwen.md#supervised-assignments) per eligible
+`implementation`, `testing`, `fix` or `documentation` unit. Use the
+[session controller](../../../scripts/session_mode.py) with the approved plan and
+the actual phase. Keep text-only drafts available. Retain all acceptance checks locally
+and preserve independent review even if an earlier plan had expert review.
 
 ## Select the workflow
 
