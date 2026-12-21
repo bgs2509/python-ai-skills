@@ -106,6 +106,10 @@ for that project.
 
 ## Authority and Git
 
+- Save every file supplied, retrieved, or created for a project in the appropriate directory
+  of that project. Copy external originals, preserve their contents, and verify the saved copies.
+  Reuse identical files already in the project. Follow access restrictions and project rules
+  for sensitive files and version control. If saving is forbidden or blocked, report the gap.
 - Respect scoped permissions and explicit user restrictions on reads, writes, delegation, tools,
   and external effects. Read-only and report-only assignments confer no write authority.
   Keep writes inside the project except authorized changes under `~/ai-steward/**/*.md`,
