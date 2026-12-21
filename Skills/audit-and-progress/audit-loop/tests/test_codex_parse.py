@@ -128,7 +128,7 @@ def repository(tmp_path):
             ["git", *args], cwd=tmp_path, text=True, timeout=5
         ).strip()
 
-    git("init", "-q")
+    git("init", "-q", "--template=")
     (tmp_path / "src").mkdir()
     (tmp_path / "src/code.py").write_text("def run():\n    work()\n")
     git("add", "src")
