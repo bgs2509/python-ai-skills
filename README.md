@@ -43,22 +43,25 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 - **Alembic** — database migrations (referenced in `database`)
 - **Pydantic Settings** — configuration and secrets management (referenced in `security`)
 
-## GLM session delegation in Codex
+## Session delegation in Codex
 
-Send `$session-mode glm` or `Включи режим GLM` once. For eligible, authorized assignments
-the current model delegates the edit and check cycle to GLM Flash through one
+Send `$session-mode local` for Spark or `$session-mode glm` for GLM Flash. For eligible,
+authorized assignments the current model delegates the edit and check cycle through one
 [supervised assignment](shared/codex-qwen.md#supervised-assignments). The pilot accepts
 synthetic or authorized public files and pinned Python checks on Linux with Bubblewrap.
 The controller returns a private patch for review. The current model retains application,
 verification and Git authority. Text-only work keeps the existing draft path.
 Use `$session-mode status`, `$session-mode stats`, `$session-mode pause` (next task)
-and `$session-mode default` (off). A control by itself never sends a task to ZAI.
+and `$session-mode default` (off). A control by itself never sends a task to either provider.
 
 Install the managed links below. The controller needs Python 3.11+, a Codex thread
 identifier supplied by the client, and a writable private `$CODEX_HOME/delegation`
 directory. The default profile root is `~/.codex`. The worker targets Linux Codex CLI
-0.179.0 with the reviewed ZAI Responses endpoint, a matching Flash profile,
+0.179.0. GLM requires the reviewed ZAI Responses endpoint, a matching Flash profile,
 `models.json` catalog and an existing CLI-managed file authentication helper.
+Spark uses the `spark-qwen` profile, its managed authentication helper and the unique
+medium variant in `models-qwen.json`. This is a network call to the configured Spark
+host. Use [local preparation](shared/codex-qwen.md#local-preparation) for scoped work.
 A different provider configuration needs independent validation. No keys go into the
 skills or task packet. Use only separately authorized inputs.
 
@@ -80,7 +83,7 @@ estimating savings. The [measurement plan](docs/superpowers/plans/20261220-glm-e
 defines the target and accounting.
 
 Run `python3 -IB scripts/session_mode.py monitor` in the current Codex conversation
-for a read-only breakdown of GPT, its subagents and GLM. Use
+for a read-only breakdown of GPT, its subagents, GLM and Spark. Use
 [`monitor --compare`](shared/codex-qwen.md#local-session-accounting) with two matched,
 independently accepted intervals to measure GPT savings. A session total alone cannot
 establish savings. Reading a live write-ahead log requires Bubblewrap. The command

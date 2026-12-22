@@ -19,7 +19,8 @@ from session_worker import LIMIT
 TOKENS = ("input_tokens", "cached_input_tokens", "output_tokens")
 JOBS = ("attempts", "failed", "interrupted", "running", "handoffs", "drafts", "turns")
 OUTCOMES = JOBS[1:-1]
-GROUPS = ("parent", "subagents", "glm")
+WORKERS = ("glm", "local")
+GROUPS = ("parent", "subagents", *WORKERS)
 BAD_DATA = (ValueError, KeyError, TypeError, RecursionError, OverflowError)
 
 
@@ -197,7 +198,7 @@ def jobs_summary(jobs: Json, totals: Json) -> Counter:
     return result
 
 
-def workers(home: Path, thread: str) -> Counter:
+def workers(home: Path, thread: str) -> dict[str, Counter]:
     directory = home / "delegation"
     path = directory / (io.sha256(thread.encode()) + ".json")
     try:
@@ -205,10 +206,22 @@ def workers(home: Path, thread: str) -> Counter:
         require(path.lstat().st_nlink == 1, "Invalid worker file")
         data = io.read_file(path)
     except FileNotFoundError:
-        return Counter()
+        return {name: Counter() for name in WORKERS}
     state = read_object(data, "state")
-    totals = record(state.get("totals", {}), "totals")
-    result = jobs_summary(record(state.get("jobs", {}), "jobs"), totals)
+    groups: dict[str, Json] = {name: {} for name in WORKERS}
+    for key, value in record(state.get("jobs", {}), "jobs").items():
+        job = record(value, "job")
+        groups[job.get("mode", "glm")][key] = job
+    return {
+        "glm": worker_summary(groups["glm"], record(state.get("totals", {}), "totals")),
+        "local": worker_summary(
+            groups["local"], record(state.get("local_totals", {}), "local totals")
+        ),
+    }
+
+
+def worker_summary(jobs: Json, totals: Json) -> Counter:
+    result = jobs_summary(jobs, totals)
     if result["turns"] or result["attempts"] > result["running"]:
         missing = record(totals.get("missing_usage", {}), "missing")
         if any(count(missing.get(k, 1)) for k in TOKENS) or count(
@@ -234,7 +247,13 @@ def snapshot(home: Path, root: str | None) -> Json:
         if uri is None:
             return isolated_snapshot(home, thread_id)
         linked, repeated = threads(uri, thread_id)
-    except (OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError, *BAD_DATA):
+    except (
+        OSError,
+        RuntimeError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+        *BAD_DATA,
+    ):
         linked, repeated = {}, False
         unknown.update(GROUPS)
     for thread, row in linked.items():
@@ -245,17 +264,25 @@ def snapshot(home: Path, root: str | None) -> Json:
         except (OSError, *BAD_DATA):
             unknown.add(group)
         try:
-            sums["glm"].update(workers(home, thread))
+            for name, usage in workers(home, thread).items():
+                sums[name].update(usage)
         except (OSError, *BAD_DATA):
-            unknown.add("glm")
-    if sums["glm"]["incomplete"]:
-        unknown.add("glm_usage")
+            unknown.update(WORKERS)
+    return usage_report(sums, unknown, len(linked), repeated)
+
+
+def usage_report(
+    sums: dict[str, Counter], unknown: set[str], thread_count: int, repeated: bool
+) -> Json:
+    for name in WORKERS:
+        if sums[name]["incomplete"]:
+            unknown.add(name + "_usage")
     problems = sorted(unknown) + (["graph"] if repeated else [])
     report = dict(
-        format=1,
+        format=2,
         complete=not problems,
         problems=problems,
-        threads=len(linked),
+        threads=thread_count,
         accepted_tasks=None,
     )
     for group, values in sums.items():
@@ -263,47 +290,54 @@ def snapshot(home: Path, root: str | None) -> Json:
         report[group] = {
             k: None if unavailable else values[k] for k in (*TOKENS, "net_tokens")
         }
-    report["glm"].update(
-        {k: None if "glm" in unknown else sums["glm"][k] for k in JOBS}
-    )
+    for name in WORKERS:
+        report[name].update(
+            {k: None if name in unknown else sums[name][k] for k in JOBS}
+        )
     return report
 
 
 def validate_snapshot(report: Json) -> None:
     require(
-        count(report["format"]) == 1 and count(report["threads"]) > 0, "Invalid format"
+        count(report["format"]) in (1, 2) and count(report["threads"]) > 0,
+        "Invalid format",
     )
     require(report["complete"] is True and report["problems"] == [], "Partial history")
+    if report["format"] == 1:
+        require("local" not in report, "Ambiguous legacy report")
+        report["local"] = dict.fromkeys((*TOKENS, "net_tokens", *JOBS), 0)
     for group in GROUPS:
         values = record(report[group], "group")
         expected = tokens(values)
         require(count(values["net_tokens"]) == expected["net_tokens"], "Invalid net")
     if report["threads"] == 1:
         require(not any(report["subagents"][k] for k in TOKENS), "Unlinked usage")
-    glm = report["glm"]
-    jobs = {k: count(glm[k]) for k in JOBS}
-    require(jobs["running"] == 0, "Busy worker")
-    require(sum(jobs[k] for k in OUTCOMES) == jobs["attempts"], "Inconsistent outcomes")
-    require(jobs["turns"] >= jobs["handoffs"], "Missing work turns")
+    for name in WORKERS:
+        jobs = {k: count(report[name][k]) for k in JOBS}
+        require(jobs["running"] == 0, "Busy worker")
+        require(
+            sum(jobs[k] for k in OUTCOMES) == jobs["attempts"], "Inconsistent outcomes"
+        )
+        require(jobs["turns"] >= jobs["handoffs"], "Missing work turns")
 
 
-def interval(arm: Json) -> tuple[int, dict[str, int]]:
+def interval(arm: Json) -> tuple[int, dict[str, Json]]:
     for field in ("independently_accepted", "idle_boundaries", "exclusive"):
         require(arm[field] is True, "Missing attestation")
     before = record(arm["before"], "start")
     after = record(arm["after"], "end")
+    require(count(before["format"]) <= count(after["format"]), "Lost worker coverage")
     validate_snapshot(before)
     validate_snapshot(after)
     require(before["threads"] <= after["threads"], "Missing threads")
     deltas = {}
     for group in GROUPS:
-        fields = (*TOKENS, *JOBS) if group == "glm" else TOKENS
+        fields = (*TOKENS, *JOBS) if group in WORKERS else TOKENS
         diff = {k: count(after[group][k] - before[group][k]) for k in fields}
         deltas[group] = diff | tokens(diff)
     gpt = deltas["parent"]["net_tokens"] + deltas["subagents"]["net_tokens"]
-    glm = deltas["glm"]
-    require(glm["turns"] >= glm["handoffs"], "No new work turns")
-    return gpt, glm
+    active = {k: deltas[k] for k in WORKERS if any(deltas[k].values())}
+    return gpt, active
 
 
 def compare(stream: BinaryIO) -> Json:
@@ -318,9 +352,11 @@ def compare(stream: BinaryIO) -> Json:
             require(text(control[field], field) == supervised[field], "Mismatched pair")
         baseline, direct = interval(control)
         cost, delegated = interval(supervised)
-        require(baseline > 0 and not any(direct.values()), "Invalid control")
+        require(baseline > 0 and not direct, "Invalid control")
         require(supervised["delivery_verified"] is True, "Unverified delivery")
-        require(delegated["handoffs"] > 0, "No handoff")
+        require(len(delegated) == 1, "Expected exactly one worker provider")
+        delivery = next(iter(delegated.values()))
+        require(delivery["turns"] >= delivery["handoffs"] > 0, "No verified work turns")
     except (OSError, *BAD_DATA):
         return dict(
             comparable=False, accepted_tasks=None, gpt_saved_tokens=None, fivefold=None
@@ -330,7 +366,8 @@ def compare(stream: BinaryIO) -> Json:
         accepted_tasks=2,
         control_gpt_tokens=baseline,
         supervised_gpt_tokens=cost,
-        supervised_glm_tokens=delegated["net_tokens"],
+        supervised_glm_tokens=delegated.get("glm", {}).get("net_tokens", 0),
+        supervised_local_tokens=delegated.get("local", {}).get("net_tokens", 0),
         gpt_saved_tokens=baseline - cost,
         fivefold=5 * cost <= baseline,
     )

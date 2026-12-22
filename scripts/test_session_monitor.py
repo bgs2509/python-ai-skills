@@ -500,3 +500,49 @@ def test_missing_event_type_invalidates_apparent_fivefold_result(
     supervised["after"] = cli(tmp_path)
     assert not supervised["after"]["complete"]
     assert cli(tmp_path, request)["fivefold"] is None
+
+
+def test_local_pair_and_mixed_providers(tmp_path):
+    packet = pair()
+    for arm in packet.values():
+        for key in ("before", "after"):
+            report = arm[key]
+            report["format"] = 2
+            report["local"] = report["glm"]
+            report["glm"] = snapshot(1)["glm"]
+    result = cli(tmp_path, packet)
+    assert result["supervised_local_tokens"] == 630
+    assert result["supervised_glm_tokens"] == 0
+    assert result["gpt_saved_tokens"] == 80000
+    packet["supervised"]["after"]["glm"] = snapshot(1, delegated=True)["glm"]
+    assert not cli(tmp_path, packet)["comparable"]
+
+
+def test_split_jobs_after_switch_and_incomplete_local_usage(tmp_path):
+    metadata(tmp_path, {ROOT: (rollout(tmp_path, ROOT, event(usage(10))), "openai")})
+    jobs, totals = workers()
+    file = state(tmp_path, ROOT, jobs, totals)
+    data = json.loads(file.read_bytes())
+    data["jobs"]["local"] = dict(
+        mode="local", status="completed", turns=[{}], attempt=1
+    )
+    data["local_totals"] = dict(
+        usage(30, 8, 3), attempts=1, completed=1, turns=1, missing_usage=usage(0)
+    )
+    file.write_text(json.dumps(data))
+    result = cli(tmp_path)
+    assert result["complete"] and result["local"]["net_tokens"] == 25
+    assert result["glm"]["net_tokens"] == 630
+    data["local_totals"]["missing_usage"]["input_tokens"] = 1
+    file.write_text(json.dumps(data))
+    result = cli(tmp_path)
+    assert not result["complete"] and result["local"]["net_tokens"] is None
+    assert result["glm"]["net_tokens"] == 630
+
+
+def test_comparison_rejects_lost_local_group(tmp_path):
+    packet = pair()
+    packet["supervised"]["before"].update(format=2, local=snapshot(1)["glm"])
+    assert not cli(tmp_path, packet)["comparable"]
+    packet["supervised"]["after"]["format"] = 2
+    assert not cli(tmp_path, packet)["comparable"]

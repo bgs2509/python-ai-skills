@@ -153,7 +153,7 @@ model work use Codex within the scoped permission and data limits.
 ## Codex session delegation
 
 Before substantive work in Codex, including plain prompts, inline steps and every skill, apply
-the [session procedure](codex-qwen.md#session-delegation) when GLM delegation is enabled.
+the [session procedure](codex-qwen.md#session-delegation) when GLM or local delegation is enabled.
 Without fresh hook context check the [controller](../scripts/session_mode.py) with
 `python3 -IB <controller> status` in the current thread. If unavailable, keep existing policy.
 Handle explicit session controls through [session-mode](../Skills/development-workflows/session-mode/SKILL.md).

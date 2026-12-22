@@ -64,6 +64,7 @@
 
   "session_delegation": {
     "primary": "glm",
+    "local_origin": "https://spark1.clevertry.com",
     "endpoint": "https://api.z.ai/api/v1",
     "inline": ["coordination", "approval", "command", "acceptance", "control"],
     "draft": ["collection", "retrieval", "extraction", "implementation", "testing", "documentation", "presentation", "maintenance", "reporting", "fix"],

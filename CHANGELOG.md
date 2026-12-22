@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Add opt-in [Spark session delegation](shared/codex-qwen.md#local-preparation), scoped manifest preparation, automatic isolated checks and separate local worker accounting. See the [synthetic comparison](docs/reports/20261222-local-session-report.md).
 - Require project files to be saved and verified in their owning project across all clients.
 - Add [read-only session accounting](shared/codex-qwen.md#local-session-accounting) for GPT, subagents and GLM. Compare independently accepted tasks with matched settings and checks.
 - Add [supervised GLM assignments](shared/codex-qwen.md#supervised-assignments) for authorized synthetic and public inputs, with isolated Python checks, a private patch, local verification and per-turn accounting. See [ADR-007](docs/adr/ADR-007-supervised-glm-execution.md) and the [measurement plan](docs/superpowers/plans/20261220-glm-executor-plan.md).

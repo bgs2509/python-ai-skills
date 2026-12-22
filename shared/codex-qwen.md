@@ -2,7 +2,7 @@
 
 ## Session delegation
 
-The opt-in GLM preference applies to the current Codex conversation, including plain requests,
+The opt-in `glm` or `local` preference applies to the current Codex conversation, including plain requests,
 all skill roles, inline guidance and nested operations. The coordinating model stays in place.
 Use the [controller](../scripts/session_mode.py) from the physical installed release. Read
 `python3 -IB <controller> status` if thread state is uncertain, after a control, or if a hook is
@@ -25,7 +25,7 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    into any separately authorized child coordinator. Only coordinators dispatch workers.
 3. Run `python3 -IB <controller> route --skill NAME --operation PHASE --risk LEVEL` with
    `low`, `medium` or `high` from the actual scope. Use [the registry](model-registry.json)
-   for phase names. Prefer GLM over optional background delegation for eligible text tasks.
+   for phase names. Prefer the selected worker over optional background delegation for eligible text tasks.
    Keep deterministic parsing, actual search and tool calls on authorized capable paths.
    Supply verified public excerpts for analysis. Git drafts use only minimized evidence.
    Retain stricter vacancy scope, verification, publication and consent boundaries.
@@ -36,9 +36,9 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    Keep an ineligible operation such as retrieval on its permitted path. A missing
    workspace permission blocks the affected work. Never substitute a synthetic draft
    for requested changes to real files. For text-only drafts, use the same
-   command with `run` in place of `route`, adding `--allow-zai`
-   only with established authority and `--data synthetic` or `--data public`. Private input
-   requires separate explicit destination approval and both `--data private --private-approved`.
+   command with `run` in place of `route`, adding `--allow-local` for Spark or `--allow-zai` for GLM
+   only with established authority and `--data synthetic` or `--data public`. Private drafts
+   are GLM-only and require separate explicit destination approval and both `--data private --private-approved`.
    Feed a bounded task on stdin with objective, revision, necessary excerpts, acceptance
    checks and output format. Include only authorized material. Prefer one coherent draft
    over many small calls. Dispatch independent packets concurrently only within the approved
@@ -60,6 +60,53 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    usage. Keep parent and independent reviewer costs separate. Missing usage is unknown.
    Preserve skill-specific terminal verdicts and reports.
 
+### Local preparation
+
+Select `$session-mode local` only on a direct user control. This selects the Spark
+worker for the current thread. The orchestrator stays on its current provider.
+The Spark endpoint uses HTTPS on the registry's `local_origin` and the existing
+managed profile. A requirement forbidding network use excludes this worker.
+Never treat a local worker as permission to expose data to the parent or reviewer.
+
+For work with independently checkable edits, choose the smallest sufficient set of
+trusted inputs, writable aliases and immutable Python checks before reading full files
+into the parent context. Keep small direct questions inline. Skip a separate drafting
+round when the approved objective already states the acceptance criteria. For a trusted
+standalone fixture with `calc.py` and `check.py`, use the following command at its root.
+The checker must follow the [supervised protocol](#supervised-assignments).
+
+```bash
+python3 -IB "$controller" prepare --operation fix --data synthetic --manifest scope.json <<'JSON'
+{
+  "base_revision": "fixture-v1",
+  "inputs": {"calc": {"path": "calc.py"}},
+  "outputs": ["calc"],
+  "checks": {"rounding": {"path": "check.py", "feedback": ["rounding case"]}}
+}
+JSON
+```
+
+- Set `controller` to the verified absolute script path. In a checkout omit `base_revision`
+  to pin HEAD. Include the approved `plan_revision` for `--skill do-feature`. Use
+  `"new": true` only on an absent output. Supply read-only dependencies in `inputs`.
+  Local work requires at least one writable target. Use `run` for text-only analysis.
+- Preparation creates one new manifest with pinned hashes. It never searches outside
+  the supplied paths or launches a model. Keep the manifest private. Reuse it only
+  while the authorized scope, files, base and policy still match.
+- With destination approval, send the objective on stdin to
+  `python3 -IB "$controller" work --operation fix --data synthetic --manifest scope.json --allow-local`.
+  Preserve the caller, risk, operation and any locality flags across commands. Only
+  synthetic and authorized public data may reach Spark. Destination flags are exclusive.
+- Spark sees writable files immediately and may request declared dependencies by alias.
+  The isolated CLI receives an output schema for `read`, `replace` and `block`.
+  The controller checks each action even when the provider ignores the schema.
+  After each replacement the controller runs all pinned checks. A passing candidate
+  goes directly to handoff. Inspect the patch, run the same command with `--verify`
+  replacing `--allow-local`, then perform normal review and project checks.
+  The monitor includes failed calls and flags incomplete usage.
+  A failed or rejected reply grants no cloud fallback. Use `$session-mode default`
+  to disable delegation. The separate `--local-only` constraint still applies.
+
 ### Supervised assignments
 
 The [controller](../scripts/session_mode.py) can dispatch one ordinary prompt or one approved
@@ -70,7 +117,7 @@ requirements. An eligibility flag alone grants no permission. Never relabel a sk
 prompt to obtain access.
 
 1. Select the smallest sufficient files, immutable Python checks and allowed targets.
-   The coordinator owns the manifest, checkers, objective and authorization for ZAI.
+   The coordinator owns the manifest, checkers, objective and authorization for the selected provider.
    Use a trusted workspace root. Reject unreviewed task-supplied manifests. Approve only
    synthetic or public content, including aliases, feedback and data derived from edits.
    Keep private work out of this pilot. Stop on missing authority or isolation.
@@ -103,15 +150,15 @@ shares its deadline, capacity and turn budget across corrections and retries.
    Its standard input is a JSON object mapping input aliases to read-only sandbox paths.
    Absent targets are omitted. Write a JSON object such as
    `{"passed": false, "feedback": "rounding case"}` to `/answer.json` and exit successfully
-   for either test outcome. Only listed failure messages can return to GLM. Keep raw
+   for either test outcome. Only listed failure messages can return to the worker. Keep raw
    diagnostics local. A missing dependency, abnormal exit or malformed result stops work.
 4. From the approved root, feed only the bounded objective on standard input. For the
-   example, the command after explicit authorization is
+   GLM example, the command after explicit authorization is
    `python3 -IB <controller> work --skill prompt --operation analysis --risk low --manifest scope.json --data synthetic --allow-zai`.
-   GLM receives concrete requests in `next_actions` for the current candidate. A read
+   The worker receives concrete requests in `next_actions` for the current candidate. A read
    supplies the latest text for later turns. Check requests include the exact `id`
    and disappear from the suggestions once run. The controller validates every
-   action independently. GLM has no direct shell or checkout access. Changes
+   action independently. The worker has no direct shell or checkout access. Changes
    invalidate earlier results. Stop after the second
    failed correction and follow the expert route. Exit code 2 also covers a hold.
    Inspect `reason` before taking any further action. For example, `reply.fenced`
@@ -126,7 +173,7 @@ shares its deadline, capacity and turn budget across corrections and retries.
    identical inputs. Never restart an interrupted task automatically or switch to
    a draft or another provider to bypass a refusal.
 5. On `handoff`, inspect the private patch and compare the candidate and check revisions.
-   Repeat the command with identical objective and manifest, replacing `--allow-zai` with
+   Repeat the command with identical objective and manifest, replacing the destination flag with
    `--verify` to check the source snapshot and patch digest locally. A verified artifact
    still needs coordinator review, the original project checks and any independent review.
    Only the authorized coordinator may apply it. The controller leaves the checkout
@@ -136,7 +183,7 @@ Count each model turn once. The result separates the requested selection from th
 observed model. Both the assignment and `stats` report omitted fields in `missing_usage`.
 A positive count means the corresponding sum is partial. Counters from older releases
 cannot establish historical completeness. Include all GPT preparation,
-subagents, retries and verification when measuring a paired run. Report GLM separately.
+subagents, retries and verification when measuring a paired run. Report each worker provider separately.
 
 ### Local session accounting
 
@@ -152,7 +199,10 @@ or running status provider needs to import it.
 - `parent` and `subagents` separate OpenAI usage. The opening event contributes only
   the last call, excluding inherited totals. Subsequent totals must agree with the
   last call. Repeated totals contribute zero.
-- `glm` combines all linked worker usage, including retries. Attempts include running
+- Format 2 separates `glm` and `local` across linked threads, including retries.
+  Format 1 snapshots predate Spark. A comparison may upgrade to format 2 but cannot
+  drop that coverage. In `stats`, `workers` preserves GLM totals and `local` holds
+  Spark totals when selected or recorded. Attempts include running
   assignments. Completed work yields `handoffs`, completed text yields `drafts`.
   `turns` counts supervised calls. Failures and interruptions remain separate.
   An absent delegation record means no recorded worker activity. A delivered patch
@@ -177,7 +227,8 @@ Supply two objects under `control` and `supervised`. Each has these fields.
   fingerprints. Use opaque experiment labels and keep session identifiers private.
 - `exclusive`, `idle_boundaries` and `independently_accepted` must each be true.
   The supervised arm also requires `delivery_verified` set to true and a new work
-  handoff. The control must have no delegated activity during its interval.
+  handoff. Exactly one worker provider may contribute to the supervised interval.
+  The control must have no delegated activity during its interval.
 
 The coordinator attests to the match, boundaries and independent checks. The command
 cannot authenticate a pasted report. Missing evidence yields `comparable: false`
@@ -185,7 +236,7 @@ with unknown savings. A valid pair counts two accepted outcomes. Subtract the
 supervised GPT interval (parent plus all descendants) from the control GPT interval.
 For example, 100000 versus 20000 saves 80000 GPT tokens and meets the fivefold target.
 A supervised cost of 20001 misses it. A negative result measures extra GPT tokens.
-Report the supervised GLM cost separately. Stop using `monitor` to return to the
+Report the supervised worker cost separately. Stop using `monitor` to return to the
 existing worker-only `stats` view. No migration or rollback of stored records is needed.
 
 ## Shared launch procedure

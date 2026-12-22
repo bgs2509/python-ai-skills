@@ -1,4 +1,4 @@
-"""Codex thread preferences and dispatch for authorized GLM assignments."""
+"""Codex thread preferences and dispatch for authorized worker assignments."""
 
 import argparse
 import fcntl
@@ -7,6 +7,7 @@ import json
 import os
 import re
 import signal
+import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -28,14 +29,15 @@ from resolve_route import (
 )
 
 Json = dict[str, Any]
+MODES = ("glm", "local")
 COMMANDS = {
-    "включи режим glm": "glm",
-    "выключи режим glm": "default",
-    "покажи режим сессии": "status",
-    "покажи статистику glm": "stats",
-    "выполни эту задачу без glm": "pause",
+    "покажи режим сессии": ("status", None),
+    "покажи статистику glm": ("stats", None),
+    **{f"включи режим {mode}": (mode, None) for mode in MODES},
+    **{f"выключи режим {mode}": ("default", mode) for mode in MODES},
+    **{f"выполни эту задачу без {mode}": ("pause", mode) for mode in MODES},
 }
-CONTROL = ("glm", "default", "status", "stats", "pause")
+CONTROL = (*MODES, "default", "status", "stats", "pause")
 GUIDE = Path(__file__).resolve().parents[1] / "shared/codex-qwen.md"
 
 
@@ -90,32 +92,34 @@ def status(state: Json) -> Json:
 
 
 def control(state: Json, command: str) -> Json:
-    if command in ("glm", "default"):
+    if command in (*MODES, "default"):
         state.update(mode=command, pause=False)
-    if command == "pause" and state.get("mode") == "glm":
+    if command == "pause" and state.get("mode") in MODES:
         state["pause"] = "next"
     result = status(state)
     if command == "stats":
         result["workers"] = state.get("totals", {})
+        if "local_totals" in state or result["mode"] == "local":
+            result["local"] = state.get("local_totals", {})
         result["in_flight"] = sum(
             x["status"] == "running" for x in state.get("jobs", {}).values()
         )
     return result
 
 
-def prompt_command(prompt: str) -> str:
+def prompt_command(prompt: str) -> tuple[str, str | None]:
     prompt = prompt.strip().casefold().rstrip(".!")
     if prompt.startswith("$session-mode "):
         verb = prompt.removeprefix("$session-mode ").strip()
-        return verb if verb in CONTROL else ""
-    return COMMANDS.get(prompt, "")
+        return (verb if verb in CONTROL else ""), None
+    return COMMANDS.get(prompt, ("", None))
 
 
 def hook(event: Json) -> Json:
     name = event["hook_event_name"]
     require(name in {"SessionStart", "UserPromptSubmit"}, "Unknown hook")
     prompt = event.get("prompt", "") if name == "UserPromptSubmit" else ""
-    command = prompt_command(prompt)
+    command, target = prompt_command(prompt)
     if name == "SessionStart" and event.get("source") in {"clear", "fork"}:
         with locked(state_path(event.get("session_id"))) as state:
             if state:
@@ -124,8 +128,10 @@ def hook(event: Json) -> Json:
     with locked(state_path(event.get("session_id"))) as state:
         if prompt and not command and state.get("pause"):
             state["pause"] = "current" if state["pause"] == "next" else False
+        if target and target != state.get("mode"):
+            command = "status"
         result = control(state, command)
-    if not command and result["mode"] != "glm":
+    if not command and result["mode"] not in MODES:
         return {}
     context = f"Codex delegation state {json.dumps(result)}. "
     if command:
@@ -133,7 +139,7 @@ def hook(event: Json) -> Json:
             "Session control handled. Report this state only. No worker was started."
         )
     elif result["pause"]:
-        context += "Skip GLM for this task."
+        context += f"Skip {result['mode'].upper()} for this task."
     else:
         context += (
             f"Apply {GUIDE} section Session delegation before substantive work, including "
@@ -157,15 +163,30 @@ def operation_for(skill: str, operation: str | None) -> str:
 
 
 def resolve(args: argparse.Namespace, state: Json, policy: Policy) -> Json:
-    if (
-        state.get("mode") != "glm"
-        or state.get("pause")
-        or args.override
-        or args.local_only
-    ):
-        return {"action": "inline", "reason": "use caller policy without session GLM"}
+    mode = state.get("mode")
+    if mode not in MODES or state.get("pause") or args.override:
+        return {
+            "action": "inline",
+            "reason": "use caller policy without session delegation",
+        }
+    if args.local_only and mode != "local":
+        return {"action": "inline", "reason": "local work only"}
     operation = operation_for(args.skill, args.operation)
-    decision = session_route(policy, operation, args.risk, args.signal)
+    decision = session_route(
+        policy, operation, args.risk, args.signal, local=mode == "local"
+    )
+    if args.local_only and decision["action"] == "escalate":
+        return {"action": "hold", "reason": "local expert required"}
+    if mode == "local" and decision["action"] == "delegate":
+        from session_worker import local_selection
+
+        try:
+            decision["selection"] = local_selection(home(), policy)
+        except (ValueError, KeyError, TypeError, RecursionError, OSError):
+            return {"action": "hold", "reason": "Invalid or unavailable Spark catalog"}
+        decision["mode"] = mode
+        if args.local_only:
+            decision["local_only"] = True
     if args.command == "route" and work_eligible(args.skill, operation, decision):
         decision["work_eligible"] = True
     return {"skill": args.skill, "operation": operation, "risk": args.risk, **decision}
@@ -175,10 +196,12 @@ def parse() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in (*CONTROL, "hook"):
-        commands.add_parser(name)
+        sub = commands.add_parser(name, allow_abbrev=False)
+        if name in ("default", "pause"):
+            sub.add_argument("--if-mode", choices=MODES)
     monitor = commands.add_parser("monitor", allow_abbrev=False)
     monitor.add_argument("--compare", action="store_true")
-    for name in ("route", "run", "work"):
+    for name in ("route", "run", "work", "prepare"):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument("--skill", default="prompt")
         sub.add_argument("--operation")
@@ -187,12 +210,17 @@ def parse() -> argparse.Namespace:
         sub.add_argument("--local-only", action="store_true")
         sub.add_argument("--override", action="store_true")
         if name in ("run", "work"):
-            sub.add_argument("--allow-zai", action="store_true")
+            destinations = sub.add_mutually_exclusive_group()
+            destinations.add_argument("--allow-zai", action="store_true")
+            destinations.add_argument("--allow-local", action="store_true")
             sub.add_argument("--data", choices=["public", "synthetic", "private"])
             sub.add_argument("--private-approved", action="store_true")
             sub.add_argument("--retry", action="store_true")
-        if name == "work":
+        if name == "prepare":
+            sub.add_argument("--data", choices=["public", "synthetic"], required=True)
+        if name in ("work", "prepare"):
             sub.add_argument("--manifest", required=True)
+        if name == "work":
             sub.add_argument("--verify", action="store_true")
     return parser.parse_args()
 
@@ -211,6 +239,9 @@ def execute(args: argparse.Namespace) -> Json:
     path = state_path(thread)
     if args.command in CONTROL:
         with locked(path) as state:
+            target = getattr(args, "if_mode", None)
+            if target and target != state.get("mode"):
+                return status(state)
             if args.command == "pause":
                 # Without a hook there is no turn boundary to expire persistent state.
                 return {**status(state), "override_next_task": True}
@@ -222,15 +253,44 @@ def execute(args: argparse.Namespace) -> Json:
         route = resolve(args, state, policy)
     if args.command == "route":
         return route
-    require(route["action"] == "delegate", "No Flash route for this operation")
+    return dispatch(args, route, policy, path)
+
+
+def dispatch(args: argparse.Namespace, route: Json, policy: Policy, path: Path) -> Json:
+    if route["action"] == "hold":
+        return route
+    require(route["action"] == "delegate", "No worker route for this operation")
+    local = route.get("mode") == "local"
+    if args.command == "prepare":
+        from session_work import prepare
+
+        require(
+            local and work_eligible(args.skill, route["operation"], route),
+            "Ineligible preparation",
+        )
+        try:
+            return prepare(args, route, policy)
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            RecursionError,
+            OSError,
+            subprocess.SubprocessError,
+        ):
+            return {
+                "action": "hold",
+                "reason": "Invalid or unavailable preparation scope",
+            }
     verifying = args.command == "work" and args.verify
+    allowed = args.allow_local if local else args.allow_zai
     require(
-        (verifying or args.allow_zai) and args.data,
-        "Explicit ZAI scope and data class required",
+        (verifying or allowed) and args.data,
+        "Matching destination and data class required",
     )
     require(
-        args.data != "private" or args.private_approved,
-        "Private data requires approval",
+        args.data != "private" or (not local and args.private_approved),
+        "Private data denied or missing approval",
     )
     if args.command == "work":
         require(work_eligible(args.skill, route["operation"], route), "Ineligible work")

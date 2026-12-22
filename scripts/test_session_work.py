@@ -792,3 +792,193 @@ def test_duplicate_completion_does_not_double_count(project):
     result = project.work(ok=False)
     assert result["usage"] == {}
     assert project.cli("stats")["workers"]["usage_unknown"] == 1
+
+
+def test_local_preparation_and_correction(project):
+    spec = local_scope(project)
+    spec["checks"]["rounding"]["feedback"] = ["rounding case"]
+    args = SCOPE_ARGS
+    result = project.cli("prepare", *args, data=json.dumps(spec))
+    assert result["action"] == "prepared"
+    assert not project.calls.exists()
+    project.script(
+        [dict(EDIT, text="wrong"), EDIT],
+        """
+schema = pathlib.Path(sys.argv[sys.argv.index('--output-schema')+1])
+assert schema.parent == pathlib.Path(os.environ["CODEX_HOME"])
+assert json.loads(schema.read_text())["properties"]["action"]["enum"] == ["replace", "read", "block"]
+""",
+    )
+    response = project.cli("work", *args, "--allow-local")
+    assert response["action"] == "handoff"
+    assert response["requested"]["model"] == "fixture-medium"
+    calls = project.calls.read_text().splitlines()
+    assert len(calls) == 2 and "original" in calls[0] and "rounding case" in calls[1]
+    assert (
+        project.cli("work", *args, "--verify")["patch_sha256"]
+        == response["patch_sha256"]
+    )
+    assert project.cli("stats")["local"]["turns"] == 2
+    assert project.source.read_text() == "original\n"
+    project.source.write_text("changed")
+    assert project.cli("work", *args, "--verify", ok=False)["action"] == "hold"
+
+
+def local_scope(project: Project) -> dict:
+    from test_session_mode import setup_local
+
+    setup_local(project.home)
+    project.cli("local")
+    return dict(
+        inputs={"calc": {"path": "source.py"}},
+        outputs=["calc"],
+        checks={"rounding": {"path": "immutable.py"}},
+        base_revision="fixture",
+    )
+
+
+SCOPE_ARGS = ("--data", "synthetic", "--manifest", "scope.json")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "protected",
+        "symlink",
+        "undeclared",
+        "overwrite",
+        "checker",
+        "unapproved",
+        "digest",
+    ],
+)
+def test_prepare_refuses_unsafe_scope_without_launch(project, case):
+    spec = local_scope(project)
+    target = spec["inputs"]["calc"]
+    if case == "protected":
+        target["path"] = ".env"
+    elif case == "symlink":
+        (project.path / "link").symlink_to(project.source)
+        target["path"] = "link"
+    elif case == "undeclared":
+        spec["outputs"] = ["other"]
+    elif case == "overwrite":
+        project.manifest.write_text("existing")
+    elif case == "checker":
+        spec["checks"]["rounding"]["path"] = target["path"]
+    elif case == "unapproved":
+        spec["inputs"]["other"] = dict(path="absent", new=True)
+    else:
+        target["sha256"] = "untrusted"
+    result = project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec), ok=False)
+    assert result["action"] == "hold" and not project.calls.exists()
+    if case == "overwrite":
+        assert project.manifest.read_text() == "existing"
+    else:
+        assert not project.manifest.exists()
+
+
+def test_prepare_pins_git_and_absent_output(project):
+    spec = local_scope(project)
+    spec["inputs"]["calc"] = dict(path="absent.py", new=True)
+    spec.pop("base_revision")
+    from test_skill_inventory import fixture_git
+
+    fixture_git(project.path, "init", "-q", "--template=")
+    fixture_git(
+        project.path,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+        "--allow-empty",
+    )
+    project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec))
+    prepared = json.loads(project.manifest.read_bytes())
+    assert prepared["base_revision"] == fixture_git(project.path, "rev-parse", "HEAD")
+    assert prepared["inputs"]["calc"]["sha256"] is None
+    assert prepared["checks"]["rounding"] == project.entry(project.checker)
+    (project.path / "absent.py").write_text("unexpected")
+    project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
+    assert not project.calls.exists()
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_local_read_only_context_and_correction_limit(project, restricted):
+    spec = local_scope(project)
+    spec["inputs"]["extra"] = dict(path="aux.py")
+    project.checker.write_text(
+        project.checker.read_text().replace("{'calc'}", "{'calc', 'extra'}")
+    )
+    (project.path / "aux.py").write_text("extra evidence")
+    project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec))
+    project.script(
+        [dict(READ, file="extra"), *[dict(EDIT, text=f"bad-{i}") for i in range(3)]]
+    )
+    flags = ["--local-only"] if restricted else []
+    result = project.cli("work", *SCOPE_ARGS, "--allow-local", *flags, ok=False)
+    if restricted:
+        assert result["action"] == "hold" and "selection" not in result
+    else:
+        assert result["action"] == "escalate"
+    assert result["turns"] == 4 and not result["checks"]["rounding"]["passed"]
+    calls = project.calls.read_text().splitlines()
+    assert "extra evidence" not in calls[0] and "extra evidence" in calls[1]
+    assert project.source.read_text() == "original\n"
+    assert not list((project.home / "delegation").glob("*.patch"))
+
+
+def test_local_switch_during_work_prevents_delivery_and_preserves_usage(project):
+    spec = local_scope(project)
+    project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec))
+    project.script(
+        [EDIT],
+        f"""
+import subprocess
+subprocess.run([sys.executable,'-IB',{str(SCRIPT)!r},'glm'], check=True,
+    stdout=subprocess.DEVNULL,
+    env={{'CODEX_HOME':str(root/'profile'),'CODEX_THREAD_ID':'fixture'}})
+""",
+    )
+    result = project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
+    assert result["reason"] == "session.inactive"
+    stats = project.cli("stats")
+    assert stats["mode"] == "glm" and not stats["workers"]
+    assert stats["local"]["turns"] == stats["local"]["failed"] == 1
+    assert not list(project.home.rglob("*.patch"))
+
+
+def test_local_plan_and_checker_pins(project):
+    spec = local_scope(project)
+    args = (*SCOPE_ARGS, "--skill", "do-feature", "--operation", "fix")
+    project.cli("prepare", *args, data=json.dumps(spec), ok=False)
+    spec["plan_revision"] = "approved"
+    project.cli("prepare", *args, data=json.dumps(spec))
+    project.checker.write_text("changed")
+    project.cli("work", *args, "--allow-local", ok=False)
+    assert not project.calls.exists()
+
+
+@pytest.mark.parametrize("reply", [TEST, DONE, dict(EDIT, note="unexpected")])
+def test_local_output_schema_is_enforced_by_controller(project, reply):
+    spec = local_scope(project)
+    project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec))
+    project.script([reply])
+    result = project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
+    assert result["reason"].startswith("action.")
+    assert result["turns"] == 1
+    assert not list(project.home.rglob("*.patch"))
+
+
+def test_local_empty_outputs_cannot_prepare_or_launch(project):
+    spec = local_scope(project)
+    spec["outputs"] = []
+    project.cli("prepare", *SCOPE_ARGS, data=json.dumps(spec), ok=False)
+    assert not project.manifest.exists()
+    project.spec["outputs"] = []
+    project.manifest.write_text(json.dumps(project.spec))
+    project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
+    assert not project.calls.exists()

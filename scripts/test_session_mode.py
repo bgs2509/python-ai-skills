@@ -339,5 +339,210 @@ def test_monitor_unavailable_history_leaves_profile_untouched(client, tmp_path):
     assert "fixture-a" not in str(report)
     assert not list(tmp_path.iterdir())
     assert client("stats") == {
-        "mode": "default", "pause": False, "workers": {}, "in_flight": 0
+        "mode": "default",
+        "pause": False,
+        "workers": {},
+        "in_flight": 0,
     }
+
+
+def setup_local(home: Path) -> None:
+    (home / "spark-qwen.config.toml").write_text(
+        f'model_provider="spark-qwen"\nmodel_catalog_json="{home}/models-qwen.json"\n'
+        'model="off"\nmodel_reasoning_effort="none"\n'
+    )
+    model = dict(
+        slug="fixture-medium",
+        default_reasoning_level="medium",
+        supported_reasoning_levels=[{"effort": "medium"}],
+    )
+    (home / "models-qwen.json").write_text(json.dumps({"models": [model]}))
+    with (home / "config.toml").open("a") as out:
+        out.write(
+            '[model_providers.spark-qwen]\nname="Spark"\n'
+            'base_url="https://spark1.clevertry.com/fixture/v1"\n'
+            'wire_api="responses"\n[model_providers.spark-qwen.auth]\n'
+            'command="/bin/cat"\nargs=["/dev/null"]\n'
+        )
+
+
+def test_local_session_control(client, tmp_path):
+    setup_local(tmp_path)
+    event = dict(hook_event_name="UserPromptSubmit", session_id="fixture-a")
+
+    def submit(prompt):
+        return client("hook", data=json.dumps(dict(event, prompt=prompt)))
+
+    assert "local" in str(submit("$session-mode local"))
+    assert client("status") == dict(mode="local", pause=False)
+    assert client("route", "--local-only")["selection"]["model"] == "fixture-medium"
+    assert client("route", "--operation", "review")["action"] == "independent"
+    assert client("route", "--override")["action"] == "inline"
+    submit("$session-mode pause")
+    submit("task")
+    assert client("route")["action"] == "inline"
+    submit("next task")
+    assert client("route")["work_eligible"]
+    assert client("default")["mode"] == "default"
+
+
+def test_local_draft_provider_and_counters(client, tmp_path, monkeypatch):
+    setup_profile(tmp_path)
+    setup_local(tmp_path)
+    fake = tmp_path / "codex"
+    fake.write_text("""#!/usr/bin/python3
+import json, os, sys, pathlib, tomllib
+home = pathlib.Path(os.environ["CODEX_HOME"])
+cfg = tomllib.loads((home / "config.toml").read_text())
+provider, = cfg["model_providers"]
+model = sys.argv[sys.argv.index("--model") + 1]
+if provider == "spark-qwen":
+    assert model == "fixture-medium"
+    catalog = json.loads((home / "catalog.json").read_text())
+    assert "one raw JSON action" in catalog["models"][0]["base_instructions"]
+    assert 'model_reasoning_effort="medium"' in sys.argv
+assert 'mcp_servers' not in cfg
+assert 'same task' in sys.stdin.read()
+print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text=provider))))
+print(json.dumps(dict(type="turn.completed",usage=dict(input_tokens=42,cached_input_tokens=1,output_tokens=4))))
+""")
+    fake.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    local = ("run", "--allow-local", "--data", "synthetic")
+    client("local")
+    for args in (
+        RUN,
+        ("run", "--data", "public"),
+        (*local, "--data", "private", "--private-approved"),
+    ):
+        client(*args, data="same task", fails=True)
+    assert client("stats")["local"] == {}
+    assert client(*local, data="same task")["answer"] == "spark-qwen"
+    client(*local, data="same task", fails=True)
+    client("glm")
+    client(*local, data="same task", fails=True)
+    assert (
+        client("run", "--allow-zai", "--data", "synthetic", data="same task")["answer"]
+        == "ZAI"
+    )
+    stats = client("stats")
+    assert stats["workers"]["attempts"] == stats["local"]["attempts"] == 1
+    assert stats["workers"]["input_tokens"] == stats["local"]["input_tokens"] == 42
+
+
+@pytest.mark.parametrize("drift", ["origin", "catalog", "ambiguous", "profile"])
+def test_local_drift_blocks_launch(tmp_path, drift):
+    import session_worker as worker
+
+    setup_local(tmp_path)
+    policy = routing.Policy(
+        json.loads(routing.DEFAULT_REGISTRY.read_bytes()), "fixture"
+    )
+    rules = policy.registry["session_delegation"]
+    selected = worker.local_selection(tmp_path, policy)
+    catalog = tmp_path / "models-qwen.json"
+    if drift == "ambiguous":
+        models = json.loads(catalog.read_bytes())["models"]
+        catalog.write_text(json.dumps({"models": models * 2}))
+        with pytest.raises(ValueError, match="ambiguous"):
+            worker.local_selection(tmp_path, policy)
+        return
+    if drift == "catalog":
+        catalog.write_text(catalog.read_text() + " ")
+    elif drift == "profile":
+        path = tmp_path / "spark-qwen.config.toml"
+        path.write_text(path.read_text().replace("spark-qwen", "ZAI"))
+    else:
+        path = tmp_path / "config.toml"
+        path.write_text(path.read_text().replace(".com/", ".com.example.org/"))
+    with pytest.raises(ValueError):
+        worker.configure(tmp_path, tmp_path, selected, rules["local_origin"])
+
+
+def test_local_catalog_required_only_for_delegation(client, tmp_path):
+    client("local")
+    assert client("route", fails=True)["action"] == "hold"
+    assert client("route", "--operation", "acceptance")["action"] == "inline"
+    result = client(
+        "route", "--operation", "planning", "--risk", "high", "--local-only", fails=True
+    )
+    assert result["action"] == "hold" and "selection" not in result
+    assert (
+        client("route", "--operation", "planning", "--risk", "high")["action"]
+        == "escalate"
+    )
+    assert client("stats")["local"] == {}
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+@pytest.mark.parametrize("change", [{"mode": "default"}, {"pause": "next"}])
+def test_local_draft_revocation(when, change, tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    import session_worker as worker
+
+    job = dict(mode="local", status="running", attempt=1)
+    state = dict(mode="local", jobs={"packet": job})
+    sent = []
+
+    def external(*args, on_start=None):
+        if when == "before":
+            state.update(change)
+        if on_start:
+            on_start()
+        sent.append(args[2])
+        state.update(change)
+        return dict(answer="untrusted", usage=dict(input_tokens=42, output_tokens=4))
+
+    monkeypatch.setattr(worker, "launch", external)
+    reply = worker.attempt(
+        tmp_path,
+        lambda: nullcontext(state),
+        {"mode": "local"},
+        {},
+        "packet",
+        b"fixture",
+        0,
+    )
+    assert sent == ([] if when == "before" else [b"fixture"])
+    assert reply["action"] == "hold" and "answer" not in reply
+    assert job["status"] == "failed"
+    if when == "during":
+        assert state["local_totals"]["input_tokens"] == 42
+
+
+@pytest.mark.parametrize(("selected", "other"), [("local", "glm"), ("glm", "local")])
+def test_provider_specific_controls_do_not_change_other_mode(client, selected, other):
+    def submit(prompt):
+        event = dict(
+            hook_event_name="UserPromptSubmit", session_id="fixture-a", prompt=prompt
+        )
+        client("hook", data=json.dumps(event))
+
+    client(selected)
+    submit(f"Выключи режим {other}")
+    assert client("status") == dict(mode=selected, pause=False)
+    submit(f"Выполни эту задачу без {other}")
+    assert client("status") == dict(mode=selected, pause=False)
+    submit(f"Выполни эту задачу без {selected}")
+    assert client("status")["pause"] == "next"
+    submit(f"Выключи режим {selected}")
+    assert client("status") == dict(mode="default", pause=False)
+    client(selected)
+    submit("$session-mode pause")
+    assert client("status")["pause"] == "next"
+    submit("$session-mode default")
+    assert client("status") == dict(mode="default", pause=False)
+
+
+@pytest.mark.parametrize(("selected", "other"), [("local", "glm"), ("glm", "local")])
+def test_hookless_provider_controls(client, selected, other):
+    current = client(selected)
+    assert client("default", "--if-mode", other) == current
+    assert client("pause", "--if-mode", other) == current
+    assert client("pause", "--if-mode", selected)["override_next_task"]
+    assert client("status") == current
+    assert client("default", "--if-mode", selected)["mode"] == "default"
+    client(selected)
+    assert client("pause")["override_next_task"]
+    assert client("default")["mode"] == "default"

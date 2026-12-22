@@ -410,7 +410,12 @@ def validate_review_order(policy: Policy) -> None:
 
 
 def session_route(
-    policy: Policy, operation: str, risk: str, signal: str | None
+    policy: Policy,
+    operation: str,
+    risk: str,
+    signal: str | None,
+    *,
+    local: bool = False,
 ) -> Json:
     """Recommend one session operation. Execution authority stays with its caller."""
     rules = policy.registry["session_delegation"]
@@ -432,7 +437,7 @@ def session_route(
         }
     return {
         "action": "delegate",
-        "selection": policy.binding(rules["primary"]).selection(),
+        "selection": policy.binding("local" if local else rules["primary"]).selection(),
         "control": "review"
         if risk == "high" or (judgment and risk == "medium")
         else "verify",
@@ -451,6 +456,16 @@ def work_eligible(skill: str, operation: str, decision: Json) -> bool:
 def validate_session_policy(policy: Policy) -> None:
     rules = record(policy.registry.get("session_delegation"), "session policy")
     require(rules.get("primary") == "glm", "Unexpected session mode")
+    binding = policy.binding("local")
+    require(
+        binding.provider == binding.profile == "spark-qwen"
+        and binding.effort == "medium"
+        and binding.runner == "codex"
+        and re.fullmatch(
+            r"https://[a-z0-9.-]+", text(rules.get("local_origin"), "local origin")
+        ),
+        "Invalid local session binding",
+    )
     groups = [names(rules.get(key), key) for key in ("inline", "draft", "judgment")]
     operations = ["review", *sum(groups, [])]
     require(len(operations) == len(set(operations)), "Repeated session operation")
