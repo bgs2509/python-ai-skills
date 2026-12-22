@@ -213,11 +213,14 @@ def parse() -> argparse.Namespace:
             destinations = sub.add_mutually_exclusive_group()
             destinations.add_argument("--allow-zai", action="store_true")
             destinations.add_argument("--allow-local", action="store_true")
-            sub.add_argument("--data", choices=["public", "synthetic", "private"])
-            sub.add_argument("--private-approved", action="store_true")
             sub.add_argument("--retry", action="store_true")
-        if name == "prepare":
-            sub.add_argument("--data", choices=["public", "synthetic"], required=True)
+        if name != "route":
+            sub.add_argument(
+                "--data",
+                choices=["public", "synthetic", "private"],
+                required=name == "prepare",
+            )
+            sub.add_argument("--private-approved", action="store_true")
         if name in ("work", "prepare"):
             sub.add_argument("--manifest", required=True)
         if name == "work":
@@ -261,11 +264,15 @@ def dispatch(args: argparse.Namespace, route: Json, policy: Policy, path: Path) 
         return route
     require(route["action"] == "delegate", "No worker route for this operation")
     local = route.get("mode") == "local"
+    require(
+        (args.data == "private") == args.private_approved,
+        "Private data requires explicit approval for the selected provider",
+    )
     if args.command == "prepare":
         from session_work import prepare
 
         require(
-            local and work_eligible(args.skill, route["operation"], route),
+            work_eligible(args.skill, route["operation"], route),
             "Ineligible preparation",
         )
         try:
@@ -284,19 +291,13 @@ def dispatch(args: argparse.Namespace, route: Json, policy: Policy, path: Path) 
             }
     verifying = args.command == "work" and args.verify
     allowed = args.allow_local if local else args.allow_zai
+    offline = verifying and not (args.allow_local or args.allow_zai)
     require(
-        (verifying or allowed) and args.data,
+        (offline or allowed) and args.data,
         "Matching destination and data class required",
-    )
-    require(
-        args.data != "private" or (not local and args.private_approved),
-        "Private data denied or missing approval",
     )
     if args.command == "work":
         require(work_eligible(args.skill, route["operation"], route), "Ineligible work")
-        require(
-            args.data != "private" and not args.private_approved, "Private work denied"
-        )
         from session_work import work
 
         return work(home(), lambda: locked(path), route, policy, args)

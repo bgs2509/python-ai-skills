@@ -413,7 +413,7 @@ print(json.dumps(dict(type="turn.completed",usage=dict(input_tokens=42,cached_in
     for args in (
         RUN,
         ("run", "--data", "public"),
-        (*local, "--data", "private", "--private-approved"),
+        (*local, "--data", "private"),
     ):
         client(*args, data="same task", fails=True)
     assert client("stats")["local"] == {}
@@ -546,3 +546,106 @@ def test_hookless_provider_controls(client, selected, other):
     client(selected)
     assert client("pause")["override_next_task"]
     assert client("default")["mode"] == "default"
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "header",
+        "nested",
+        "url",
+        "query",
+        "pem",
+        "session",
+        "escaped",
+        "token",
+        "allow",
+        "utf8",
+        "cookie",
+        "short",
+        "command",
+        "basic",
+        "camel",
+    ],
+)
+def test_payload_guard_rejects_sensitive_text(kind):
+    import session_worker as worker
+
+    marker = "synthetic-marker"
+    samples = dict(
+        header="Authorization: Bearer " + marker,
+        nested=json.dumps({"log": json.dumps({"password": marker})}),
+        url="https://example:" + marker + "@example.invalid/",
+        query="?api_key=" + marker,
+        pem="-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+        session="session_id: " + marker,
+        escaped='{"pass' + r'\u0077ord": "' + marker + '"}',
+        token="github = gh" + "p_" + "xyz000abc123" * 3,
+        allow="gitleaks:" + "allow",
+        utf8="пароль: " + marker,
+        cookie="Cookie: name=" + marker,
+        short="pwd=" + marker,
+        command="--password " + marker,
+        basic="Proxy-Authorization: Basic " + marker,
+        camel="clientSecret=" + marker,
+    )
+    assert not worker.safe_payload(samples[kind].encode())
+
+
+@pytest.mark.parametrize("problem", ["timeout", "missing", "error"])
+def test_scanner_fails_closed(monkeypatch, problem):
+    import session_worker as worker
+
+    def scanner(command, **kwargs):
+        assert command[0] == "/usr/bin/gitleaks" and "--pipe" in command
+        assert kwargs["cwd"] == "/" and set(kwargs["env"]) == {"PATH"}
+        assert kwargs["stdout"] == kwargs["stderr"] == subprocess.DEVNULL
+        if problem == "missing":
+            raise FileNotFoundError
+        if problem == "timeout":
+            raise subprocess.TimeoutExpired(command, 5)
+        return subprocess.CompletedProcess(command, 2)
+
+    monkeypatch.setattr(worker.subprocess, "run", scanner)
+    assert not worker.safe_payload(b"ordinary internal notes")
+
+
+def test_clean_private_input_preserves_unicode():
+    import session_worker as worker
+
+    assert worker.safe_payload(json.dumps({"log": "Тесты прошли ✅ 🎉"}).encode())
+    assert not worker.safe_payload(bytes([255]))
+    assert not worker.safe_payload(b"binary\x00input")
+
+
+def test_basic_documentation_and_http_authorization_are_distinct():
+    import base64
+
+    import session_worker as worker
+
+    for title in (
+        "# Basic usage",
+        "# Basic installation instructions",
+        "Basic arithmetic operations",
+    ):
+        assert worker.safe_payload(title.encode())
+    for pair in (b"example:fixture", b"fixture:synthetic"):
+        value = base64.b64encode(pair)
+        assert not worker.safe_payload(b"Basic " + value)
+        assert not worker.safe_payload(b"basic " + value.rstrip(b"="))
+    assert not worker.safe_payload(b"Authorization: Basic " + b"fixture")
+
+
+def test_unicode_documentation_preserves_worker_receipt():
+    import session_worker as worker
+
+    answer = "Basic İstanbul documentation"
+    events = [
+        {"type": "item.completed", "item": {"type": "agent_message", "text": answer}},
+        {"type": "turn.completed", "usage": {"input_tokens": 42}},
+    ]
+    reply = worker.receipt_for(
+        "\n".join(map(json.dumps, events)).encode(), "fixture", True
+    )
+    assert reply["answer"] == answer
+    assert reply["usage"]["input_tokens"] == 42

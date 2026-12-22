@@ -982,3 +982,143 @@ def test_local_empty_outputs_cannot_prepare_or_launch(project):
     project.manifest.write_text(json.dumps(project.spec))
     project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
     assert not project.calls.exists()
+
+
+DESTINATIONS = [("local", "--allow-local", "spark-qwen"), ("glm", "--allow-zai", "ZAI")]
+PRIVATE_SCOPE = ("--manifest", "scope.json", "--data", "private", "--private-approved")
+
+
+@pytest.mark.parametrize(("mode", "flag", "provider"), DESTINATIONS)
+def test_authorized_private_assignment(project, mode, flag, provider):
+    spec = local_scope(project)
+    project.cli(mode)
+    project.source.write_text("# internal implementation\ndef f(): return 0\n")
+    project.cli("prepare", *PRIVATE_SCOPE[:-1], data=json.dumps(spec), ok=False)
+    assert not project.manifest.exists()
+    prepared = project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec))
+    assert prepared["action"] == "prepared"
+    assert json.loads(project.manifest.read_bytes())["provider"] == provider
+    assert not project.calls.exists()
+    project.cli("work", *PRIVATE_SCOPE[:-1], flag, ok=False)
+    project.cli("work", *PRIVATE_SCOPE, ok=False)
+    other = "--allow-zai" if mode == "local" else "--allow-local"
+    project.cli("work", *PRIVATE_SCOPE, other, ok=False)
+    project.cli("glm" if mode == "local" else "local")
+    project.cli("work", *PRIVATE_SCOPE, other, ok=False)
+    assert not project.calls.exists()
+    project.cli(mode)
+    project.script([EDIT] if mode == "local" else SUCCESS)
+    result = project.cli("work", *PRIVATE_SCOPE, flag)
+    assert result["action"] == "handoff"
+    assert result["requested"]["provider"] == provider
+    assert result["checks"]["rounding"]["passed"]
+    assert "internal implementation" in project.calls.read_text()
+    project.cli("work", *PRIVATE_SCOPE, "--verify", other, ok=False)
+    assert (
+        project.cli("work", *PRIVATE_SCOPE, "--verify")["patch_sha256"]
+        == result["patch_sha256"]
+    )
+    assert project.source.read_text().startswith("# internal")
+
+
+@pytest.mark.parametrize(("mode", "flag", "provider"), DESTINATIONS)
+def test_authorized_private_text(project, mode, flag, provider):
+    local_scope(project)
+    project.cli(mode)
+    project.script(["summary"])
+    packet = "Internal design notes. Test log: calc.py:45 expected 7, received 8."
+    args = ("run", "--data", "private", flag)
+    project.cli(*args, data=packet, ok=False)
+    assert not project.calls.exists()
+    result = project.cli(*args, "--private-approved", data=packet)
+    assert result["selection"]["provider"] == provider
+    assert packet in project.calls.read_text()
+    assert result["answer"] == '"summary"'
+
+
+@pytest.mark.parametrize(("mode", "flag", "provider"), DESTINATIONS)
+def test_draft_blocks_sensitive_content_before_start(project, mode, flag, provider):
+    local_scope(project)
+    project.cli(mode)
+    message = "error: password=" + "synthetic-marker"
+    result = project.cli(
+        "run", "--data", "private", flag, "--private-approved", data=message, ok=False
+    )
+    assert result["action"] == "hold" and "synthetic-marker" not in str(result)
+    assert not project.calls.exists()
+
+
+@pytest.mark.parametrize(("mode", "flag", "provider"), DESTINATIONS)
+@pytest.mark.parametrize("location", ["objective", "file", "feedback", "reply"])
+def test_private_content_cannot_cross_boundary(project, mode, flag, provider, location):
+    spec = local_scope(project)
+    project.cli(mode)
+    marker = "fixture-canary"
+    unsafe = "test output: password=" + marker
+    objective = unsafe if location == "objective" else "fix the calculation"
+    if location == "file":
+        project.source.write_text(unsafe)
+    if location == "feedback":
+        spec["checks"]["rounding"]["feedback"] = [unsafe]
+    if location in ("file", "feedback"):
+        result = project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec), ok=False)
+        assert not project.manifest.exists()
+        project.spec.update(
+            data="private",
+            provider=provider,
+            checks={
+                "rounding": project.entry(project.checker)
+                | {"feedback": spec["checks"]["rounding"].get("feedback", [])}
+            },
+        )
+        project.spec["inputs"]["calc"] = project.entry(project.source)
+        project.manifest.write_text(json.dumps(project.spec))
+    else:
+        project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec))
+    project.script([dict(EDIT, text=unsafe)])
+    result = project.cli("work", *PRIVATE_SCOPE, flag, data=objective, ok=False)
+    assert result["action"] == "hold" and marker not in str(result)
+    if location == "reply":
+        assert len(project.calls.read_text().splitlines()) == 1
+        assert marker not in project.calls.read_text()
+        assert result["usage"]["input_tokens"] == 42
+    else:
+        assert not project.calls.exists()
+    for path in (project.home / "delegation").iterdir():
+        assert marker not in path.read_text()
+
+
+@pytest.mark.parametrize(("mode", "flag", "provider"), DESTINATIONS)
+def test_private_worker_unavailable_does_not_fall_back(project, mode, flag, provider):
+    spec = local_scope(project)
+    project.cli(mode)
+    project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec))
+    project.script([READ], "sys.exit(1)")
+    result = project.cli("work", *PRIVATE_SCOPE, flag, ok=False)
+    assert result["action"] == "hold" and result["requested"]["provider"] == provider
+    assert len(project.calls.read_text().splitlines()) == 1
+    assert project.cli("status")["mode"] == mode
+
+
+def test_private_input_cannot_be_relabelled_or_bypass_protected_paths(project):
+    spec = local_scope(project)
+    spec["inputs"]["calc"]["path"] = ".env"
+    project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec), ok=False)
+    assert not project.manifest.exists()
+    spec["inputs"]["calc"]["path"] = "source.py"
+    project.cli("prepare", *PRIVATE_SCOPE, data=json.dumps(spec))
+    project.cli("work", *SCOPE_ARGS, "--allow-local", ok=False)
+    project.cli("work", *SCOPE_ARGS, "--allow-local", "--private-approved", ok=False)
+    assert not project.calls.exists()
+
+
+@pytest.mark.parametrize("data", ["synthetic", "public", "private"])
+def test_worker_output_screening_retains_metering(project, data):
+    local_scope(project)
+    marker = "canary-example"
+    project.script(["api_key=" + marker])
+    flags = ["--private-approved"] if data == "private" else []
+    result = project.cli("run", "--allow-local", "--data", data, *flags, ok=False)
+    assert result["reason"] == "Output screening failed"
+    assert marker not in str(result) and "answer" not in result
+    assert project.cli("stats")["local"]["input_tokens"] == 42

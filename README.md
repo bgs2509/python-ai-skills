@@ -47,8 +47,12 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 Send `$session-mode local` for Spark or `$session-mode glm` for GLM Flash. For eligible,
 authorized assignments the current model delegates the edit and check cycle through one
-[supervised assignment](shared/codex-qwen.md#supervised-assignments). The pilot accepts
-synthetic or authorized public files and pinned Python checks on Linux with Bubblewrap.
+[supervised assignment](shared/codex-qwen.md#supervised-assignments). Both modes support
+synthetic, authorized public and [approved private inputs](shared/codex-qwen.md#private-assignments).
+GLM sends data to external ZAI. Spark uses a separate network endpoint.
+The controller requires Linux with Bubblewrap for isolated Python checks and
+`/usr/bin/gitleaks` with `detect --pipe` for screening. The scanner supplements
+manual exclusion of credentials. A failed scan or provider call stops the assignment.
 The controller returns a private patch for review. The current model retains application,
 verification and Git authority. Text-only work keeps the existing draft path.
 Use `$session-mode status`, `$session-mode stats`, `$session-mode pause` (next task)

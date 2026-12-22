@@ -123,6 +123,8 @@ def git_base() -> str | None:
 def validate_scope(spec: Json, route: Json, data: str, policy: Policy) -> None:
     expected = {key: route[key] for key in ("skill", "operation", "risk")}
     expected.update(format=1, data=data, policy_digest=policy.digest)
+    if data == "private":
+        expected["provider"] = route["selection"]["provider"]
     required = expected.keys() | {"base_revision", "inputs", "outputs", "checks"}
     require(
         required <= spec.keys() <= required | {"limits", "plan_revision"},
@@ -162,6 +164,8 @@ def prepare(args: argparse.Namespace, route: Json, policy: Policy) -> Json:
     )
     spec.update({key: route[key] for key in ("skill", "operation", "risk")})
     spec.update(format=1, data=args.data, policy_digest=policy.digest)
+    if args.data == "private":
+        spec["provider"] = route["selection"]["provider"]
     snapshot = Snapshot(path, route, args.data, policy, draft=spec)
     encoded = io.encode(spec)
     require(len(encoded) <= LIMIT, "Manifest too large")
@@ -224,6 +228,14 @@ class Snapshot:
         self.paths: dict[str, str] = {}
         self.inputs = self.load("inputs")
         self.checkers = self.load("checks")
+        # Reject sensitive input before even the first request for a file alias.
+        contents = [value for value in self.inputs.values() if value is not None]
+        require(
+            worker.safe_payload(
+                io.encode(self.spec) + b"\n" + "\n".join(contents).encode()
+            ),
+            "Input screening failed",
+        )
 
     def load(self, group: str) -> dict[str, str | None]:
         result = {}
@@ -433,6 +445,7 @@ class Candidate:
                 b"Use the actual writable alias. Read missing dependencies first."
             )
         expect(len(packet) <= LIMIT, "budget.packet")
+        expect(worker.safe_payload(packet), "screening.blocked")
         return packet
 
     def change(self, request: Json) -> None:
@@ -659,6 +672,7 @@ class Assignment:
         if "answer" not in result:
             codes = {
                 "Rejected worker output": "worker.rejected_output",
+                "Output screening failed": "screening.blocked",
                 "Incomplete worker answer": "worker.no_answer",
             }
             raise WorkHold(codes.get(result.get("reason"), "worker.unavailable"))

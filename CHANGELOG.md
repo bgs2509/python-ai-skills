@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Enable [approved private assignments](shared/codex-qwen.md#private-assignments) for Spark and GLM with provider-bound manifests, local credential screening and fail-closed delivery.
 - Add opt-in [Spark session delegation](shared/codex-qwen.md#local-preparation), scoped manifest preparation, automatic isolated checks and separate local worker accounting. See the [synthetic comparison](docs/reports/20261222-local-session-report.md).
 - Require project files to be saved and verified in their owning project across all clients.
 - Add [read-only session accounting](shared/codex-qwen.md#local-session-accounting) for GPT, subagents and GLM. Compare independently accepted tasks with matched settings and checks.
