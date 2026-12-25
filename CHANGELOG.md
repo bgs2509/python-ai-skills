@@ -6,6 +6,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Record the [automatic delegation evaluation](docs/reports/20261226-auto-evaluation.md) and [release audit](docs/reports/20261226-auto-audit.md) for the personal opt-in rollout.
 - Route plain requests and skill phases through [automatic session delegation](shared/codex-qwen.md#automatic-routing) with revocable profile defaults, provider-bound work, structured edits, small pinned dependencies and independent outcome feedback.
 - Report weekly usage observations separately from GPT tokens and conserve optional work near the weekly limit. Reuse valid check evidence without skipping mandatory Git or project gates.
 - Enable [approved private assignments](shared/codex-qwen.md#private-assignments) for Spark and GLM with provider-bound manifests, local credential screening and fail-closed delivery.
