@@ -546,3 +546,28 @@ def test_comparison_rejects_lost_local_group(tmp_path):
     assert not cli(tmp_path, packet)["comparable"]
     packet["supervised"]["after"]["format"] = 2
     assert not cli(tmp_path, packet)["comparable"]
+
+
+def test_weekly_observation_and_comparison_ignore_reset_or_missing_data(tmp_path):
+    import time
+
+    reset = int(time.time()) + 3600
+    data = json.loads(event(usage(42)))
+    data["payload"]["rate_limits"] = {
+        "limit_id": "codex",
+        "secondary": {"window_minutes": 10080, "used_percent": 85, "resets_at": reset},
+    }
+    path = rollout(tmp_path, ROOT, json.dumps(data) + "\n")
+    metadata(tmp_path, {ROOT: (path, "openai")})
+    observed = cli(tmp_path)["weekly"]
+    assert observed == {"used_percent": 85, "resets_at": reset}
+    sample = pair()
+    before = sample["control"]["before"]
+    after = sample["control"]["after"]
+    before["weekly"] = observed
+    after["weekly"] = dict(observed, used_percent=87)
+    result = monitor.compare(BytesIO(json.dumps(sample).encode()))
+    assert result["control_weekly_points"] == 2
+    assert result["supervised_weekly_points"] is None
+    after["weekly"]["resets_at"] += 1
+    assert monitor.weekly_delta(sample["control"]) is None

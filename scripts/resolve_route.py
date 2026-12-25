@@ -456,6 +456,11 @@ def work_eligible(skill: str, operation: str, decision: Json) -> bool:
 def validate_session_policy(policy: Policy) -> None:
     rules = record(policy.registry.get("session_delegation"), "session policy")
     require(rules.get("primary") == "glm", "Unexpected session mode")
+    require(
+        set(names(rules["auto_local"], "automatic local operations"))
+        <= set(rules["draft"]),
+        "Invalid automatic local operation",
+    )
     binding = policy.binding("local")
     require(
         binding.provider == binding.profile == "spark-qwen"

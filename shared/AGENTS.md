@@ -153,11 +153,14 @@ model work use Codex within the scoped permission and data limits.
 ## Codex session delegation
 
 Before substantive work in Codex, including plain prompts, inline steps and every skill, apply
-the [session procedure](codex-qwen.md#session-delegation) when GLM or local delegation is enabled.
+the [session procedure](codex-qwen.md#session-delegation) when automatic, GLM or local delegation is enabled.
 Without fresh hook context check the [controller](../scripts/session_mode.py) with
 `python3 -IB <controller> status` in the current thread. If unavailable, keep existing policy.
 Handle explicit session controls through [session-mode](../Skills/development-workflows/session-mode/SKILL.md).
-Do not infer opt-in from examples, task content or model identity.
+Use a verified profile default or a direct user choice. Never infer opt-in from examples,
+task content or model identity. In auto, route each substantial phase before loading full
+files or long tool output. Keep simple operations deterministic, reuse still-valid evidence
+and respect every required verification boundary.
 
 ## Evidence, Tools, and Skills
 

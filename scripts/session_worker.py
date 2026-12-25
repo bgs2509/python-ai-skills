@@ -242,7 +242,12 @@ def parse_events(raw: bytes, expected: str) -> Json:
                 answer = item.get("text")
         if kind == "turn.completed":
             usage = event.get("usage") or {}
-    require(isinstance(usage, dict), "Incomplete worker result")
+    return completion_receipt(observed, usage, answer)
+
+
+def completion_receipt(observed: str | None, usage: object, answer: object) -> Json:
+    if not isinstance(usage, dict):
+        raise ValueError("Incomplete worker result")
     receipt = {"observed_model": observed, "usage": metered(usage)}
     if not isinstance(answer, str) or not answer.strip() or len(answer) > LIMIT:
         return {**receipt, "action": "hold", "reason": "Incomplete worker answer"}
@@ -253,7 +258,7 @@ def receipt_for(raw: bytes, expected: str, completed: bool) -> Json:
     """Reject invalid output independently of a single complete usage record."""
     try:
         receipt = parse_events(raw, expected)
-    except (ValueError, KeyError, TypeError, RecursionError):
+    except (ValueError, KeyError, TypeError, RecursionError) as error:
         require(len(raw) <= 4 * LIMIT, "Worker output too large")
         # A damaged diagnostic line cannot make an action usable. Recover only
         # an unambiguous, independently readable terminal measurement.
@@ -270,6 +275,11 @@ def receipt_for(raw: bytes, expected: str, completed: bool) -> Json:
         return {
             "action": "hold",
             "reason": "Rejected worker output",
+            "diagnostic": {
+                "Unexpected worker action": "worker.unexpected_action",
+                "Unexpected model": "worker.model_mismatch",
+                "Unexpected event": "worker.event_sequence",
+            }.get(str(error), "worker.invalid_event"),
             "usage": metered(terminal[0]["usage"]),
         }
     if not completed:
@@ -447,11 +457,32 @@ def is_active(state: Json, mode: str) -> bool:
     return state.get("mode") == mode and not state.get("pause")
 
 
+def rejected(state: Json, category: str) -> bool:
+    matched = [
+        job for job in state.get("jobs", {}).values() if job.get("category") == category
+    ]
+    return (
+        any(job.get("outcome") == "rejected" for job in matched)
+        or sum(job["status"] in ("failed", "interrupted") for job in matched[-5:]) >= 2
+    )
+
+
 def reserve(
-    state: Json, key: str, rules: Json, retry: bool, lease: str, mode: str = "glm"
+    state: Json,
+    key: str,
+    rules: Json,
+    retry: bool,
+    lease: str,
+    mode: str = "glm",
+    *,
+    category: str | None = None,
 ) -> None:
-    require(is_active(state, mode), "Inactive session")
+    require(is_active(state, "auto" if category else mode), "Inactive session")
     jobs = state.setdefault("jobs", {})
+    if category:
+        require(
+            not rejected(state, category), "Rejected category requires manual review"
+        )
     busy = sum(job["status"] == "running" for job in jobs.values())
     require(busy < rules["max_parallel"], "Worker capacity exhausted")
     job = jobs.get(key)
@@ -464,6 +495,8 @@ def reserve(
         "lease": lease,
         "mode": mode,
     }
+    if category:
+        jobs[key]["category"] = category
 
 
 def finish(state: Json, key: str, result: Json, elapsed: int) -> None:
@@ -504,7 +537,22 @@ def run(home: Path, lock: Lock, route: Json, policy: Policy, retry: bool) -> Jso
     with tempfile.NamedTemporaryFile(dir=home / "delegation", prefix="lease-") as lease:
         fcntl.flock(lease, fcntl.LOCK_EX)
         with lock() as state:
-            reserve(state, key, rules, retry, Path(lease.name).name, mode)
+            old = state.get("jobs", {}).get(key, {})
+            if retry and (route.get("category") or old.get("category")):
+                require(
+                    old.get("retryable")
+                    and old.get("category") == route.get("category"),
+                    "No confirmed pre-start failure for this automatic draft",
+                )
+            reserve(
+                state,
+                key,
+                rules,
+                retry,
+                Path(lease.name).name,
+                mode,
+                category=route.get("category"),
+            )
         return attempt(home, lock, route, rules, key, prompt, lease.fileno())
 
 
@@ -522,7 +570,7 @@ def attempt(
         "action": "hold",
         "reason": "Worker unavailable or invalid response",
     }
-    mode = route.get("mode", "glm")
+    mode = str(route.get("session_mode", route.get("mode", "glm")))
 
     def before_send() -> None:
         with lock() as state:
@@ -532,6 +580,9 @@ def attempt(
 
     try:
         result = launch(home, route, prompt, rules, lease, on_start=before_send)
+    except FileNotFoundError as error:
+        if error.filename == "codex" and route.get("category"):
+            result["retryable"] = True
     except (
         OSError,
         KeyError,
@@ -548,4 +599,11 @@ def attempt(
                 result.pop("answer", None)
                 result.update(action="hold", reason="session.inactive")
             finish(state, key, result, elapsed)
+            if result.get("retryable"):
+                job = state["jobs"][key]
+                job["retryable"] = result["retryable"] = (
+                    job["attempt"] < rules["max_attempts"]
+                )
+            if "answer" in result and route.get("category"):
+                result["receipt"] = key
     return {**route, "observed_model": None, "elapsed_ms": elapsed, **result}

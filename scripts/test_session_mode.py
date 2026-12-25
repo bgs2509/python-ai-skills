@@ -649,3 +649,130 @@ def test_unicode_documentation_preserves_worker_receipt():
     )
     assert reply["answer"] == answer
     assert reply["usage"]["input_tokens"] == 42
+
+
+def test_profile_auto_is_revocable_and_explicit_off_wins(client, tmp_path):
+    setup_local(tmp_path)
+    assert client("status")["mode"] == "default"
+    marker = tmp_path / "delegation" / "default-mode"
+    marker.write_text("auto\n")
+    marker.chmod(0o600)
+    event = {
+        "hook_event_name": "SessionStart",
+        "session_id": "fixture-a",
+        "source": "startup",
+    }
+    assert "auto" in str(client("hook", data=json.dumps(event)))
+    assert client("route", "--operation", "extraction")["mode"] == "local"
+    marker.chmod(0o644)
+    assert client("route")["action"] == "inline"
+    marker.chmod(0o600)
+    assert client("status")["mode"] == "auto"
+    client("default")
+    assert client("hook", data=json.dumps(event)) == {}
+    assert client("status")["mode"] == "default"
+    client("auto")
+    assert client("route", "--operation", "fix", "--edit")["command"] == "work"
+    assert (
+        client("route", "--skill", "git-finish", "--edit", fails=True)["action"]
+        == "hold"
+    )
+    assert (
+        client("route", "--operation", "extraction", "--offline", fails=True)["action"]
+        == "hold"
+    )
+    assert client("route", "--override")["action"] == "inline"
+    assert client("route", "--local-only")["mode"] == "local"
+    assert client("route", "--risk", "high")["action"] == "escalate"
+    assert client("route", "--operation", "review")["action"] == "independent"
+
+
+def test_auto_feedback_does_not_count_delivery_as_acceptance(
+    client, tmp_path, monkeypatch
+):
+    setup_profile(tmp_path)
+    fake = tmp_path / "codex"
+    fake.write_text("""#!/usr/bin/python3
+import json
+print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text="answer"))))
+print(json.dumps(dict(type="turn.completed",usage=dict(input_tokens=42,output_tokens=4))))
+""")
+    fake.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    client("auto")
+    reply = client(*RUN, data="public fixture")
+    assert client("stats")["outcomes"] == {"unrated": 1}
+    client("feedback", reply["receipt"], "rejected")
+    assert client("stats")["outcomes"] == {"rejected": 1}
+    client("feedback", reply["receipt"], "accepted", "--verified", fails=True)
+    assert client("route", *RUN[1:5], fails=True)["action"] == "hold"
+    assert client("route", "--operation", "fix")["action"] == "delegate"
+
+
+def test_auto_budget_preserves_controls(client):
+    client("auto")
+    default = client("route", "--operation", "planning", "--risk", "medium")
+    tight = client(
+        "route", "--operation", "planning", "--risk", "medium", "--weekly-used", "85"
+    )
+    assert tight["budget"] == "conserve" and tight["skip_optional_drafts"]
+    assert tight["selection"] == default["selection"]
+    assert tight["control"] == default["control"] == "review"
+    client("route", "--weekly-used", "nan", fails=True)
+
+
+def test_auto_profile_rejects_link_and_preserves_task_pause(client, tmp_path):
+    client("status")
+    marker = tmp_path / "delegation" / "default-mode"
+    target = tmp_path / "other"
+    target.write_text("auto\n")
+    target.chmod(0o600)
+    marker.symlink_to(target)
+    assert client("status")["mode"] == "default"
+    event = dict(hook_event_name="UserPromptSubmit", session_id="fixture-a")
+
+    def submit(prompt):
+        return client("hook", data=json.dumps(dict(event, prompt=prompt)))
+
+    submit("$session-mode auto")
+    submit("$session-mode pause")
+    submit("example")
+    assert client("route")["action"] == "inline"
+    submit("new task")
+    assert client("route")["action"] == "delegate"
+    submit("Выключи режим GLM")
+    assert client("status")["mode"] == "default"
+
+
+def test_auto_uncertain_failure_not_retried_and_second_failure_holds(
+    client, tmp_path, monkeypatch
+):
+    setup_profile(tmp_path)
+    fake = tmp_path / "codex"
+    fake.write_text("#!/bin/sh\necho launch >> launches\nexit 1\n")
+    fake.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    client("auto")
+    client(*RUN, data="first", fails=True)
+    client(*RUN, "--retry", data="first", fails=True)
+    assert client("stats")["workers"]["attempts"] == 1
+    client(*RUN, data="second", fails=True)
+    client(*RUN, data="third", fails=True)
+    assert client("stats")["workers"]["attempts"] == 2
+
+
+def test_auto_offline_only_holds_worker_boundary(client):
+    client("auto")
+    for operation, action in [("command", "inline"), ("review", "independent")]:
+        result = client("route", "--operation", operation, "--offline")
+        assert result["action"] == action
+    client(
+        "run",
+        "--offline",
+        "--allow-zai",
+        "--data",
+        "synthetic",
+        data="fixture",
+        fails=True,
+    )
+    assert not client("stats")["workers"]

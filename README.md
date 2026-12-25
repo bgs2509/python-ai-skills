@@ -45,9 +45,17 @@ The completed Orca/Pi experiment used a separate desktop profile. Its [project m
 
 ## Session delegation in Codex
 
+Use `$session-mode auto` to select an eligible worker before loading full files, for
+ordinary requests and phases of project skills. An owner may enable this in a private
+profile using [automatic routing](shared/codex-qwen.md#automatic-routing).
+Hooks remind the coordinator to route. They never forward raw requests. The main
+model retains decisions and checks. Use `$session-mode default` to opt out even
+when the profile selects auto. Removing the profile marker revokes inherited auto.
+The profile default and permission to send project data are separate decisions.
+
 Send `$session-mode local` for Spark or `$session-mode glm` for GLM Flash. For eligible,
 authorized assignments the current model delegates the edit and check cycle through one
-[supervised assignment](shared/codex-qwen.md#supervised-assignments). Both modes support
+[supervised assignment](shared/codex-qwen.md#supervised-assignments). All modes support
 synthetic, authorized public and [approved private inputs](shared/codex-qwen.md#private-assignments).
 GLM sends data to external ZAI. Spark uses a separate network endpoint.
 The controller requires Linux with Bubblewrap for isolated Python checks and

@@ -5,6 +5,7 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import time
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import closing
@@ -38,7 +39,28 @@ def tokens(row: Json) -> dict[str, int]:
     return values
 
 
-def token_events(stream: BinaryIO) -> Iterator[Json]:
+def percent(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if 0 <= value <= 100 else None
+
+
+def weekly_limit(rates: object) -> Json | None:
+    """A subscription observation is shared across tasks, never a token conversion."""
+    if not isinstance(rates, dict) or rates.get("limit_id") != "codex":
+        return None
+    for name in ("primary", "secondary"):
+        window = rates.get(name)
+        if not isinstance(window, dict) or window.get("window_minutes") != 10080:
+            continue
+        used, reset = percent(window.get("used_percent")), window.get("resets_at")
+        now = time.time()
+        if used is not None and type(reset) is int and now < reset <= now + 604800:
+            return {"used_percent": used, "resets_at": reset}
+    return None
+
+
+def token_events(stream: BinaryIO, budget: Json | None = None) -> Iterator[Json]:
     # Parse complete JSON lines, including escaped event names. Keep only usage.
     for line in stream:
         require(line.endswith(b"\n"), "Truncated history")
@@ -46,13 +68,15 @@ def token_events(stream: BinaryIO) -> Iterator[Json]:
         if text(event["type"], "event type") == "event_msg":
             payload = record(event["payload"], "event")
             if text(payload["type"], "payload type") == "token_count":
+                if budget is not None:
+                    budget["weekly"] = weekly_limit(payload.get("rate_limits"))
                 yield record(payload["info"], "usage")
 
 
-def history(stream: BinaryIO) -> Counter:
-    result = Counter()
+def history(stream: BinaryIO, budget: Json | None = None) -> Counter:
+    result: Counter[str] = Counter()
     previous = None
-    for info in token_events(stream):
+    for info in token_events(stream, budget):
         total = tokens(record(info["total_token_usage"], "total"))
         if total == previous:
             continue
@@ -70,7 +94,9 @@ def history(stream: BinaryIO) -> Counter:
     return result
 
 
-def rollout(home: Path, path: Path, seen: set[Path]) -> Counter:
+def rollout(
+    home: Path, path: Path, seen: set[Path], budget: Json | None = None
+) -> Counter:
     relative = io.absolute(str(path)).relative_to(home / "sessions")
     require(path.match("rollout-*.jsonl") and path not in seen, "Unexpected history")
     require(
@@ -82,7 +108,7 @@ def rollout(home: Path, path: Path, seen: set[Path]) -> Counter:
     with os.fdopen(fd, "rb") as stream:
         meta = os.fstat(fd)
         require(stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1, "Invalid file")
-        return history(stream)
+        return history(stream, budget)
 
 
 def metadata_uri(home: Path) -> str | None:
@@ -165,7 +191,7 @@ def threads(uri: str, root: str) -> tuple[dict[str, tuple | None], bool]:
 
 
 def jobs_summary(jobs: Json, totals: Json) -> Counter:
-    result = Counter()
+    result: Counter[str] = Counter()
     for item in jobs.values():
         job = record(item, "job")
         attempt = count(job["attempt"])
@@ -236,9 +262,8 @@ def worker_summary(jobs: Json, totals: Json) -> Counter:
 
 
 def snapshot(home: Path, root: str | None) -> Json:
-    sums = {name: Counter() for name in GROUPS}
-    unknown = set()
-    seen: set[Path] = set()
+    sums: dict[str, Counter] = {name: Counter() for name in GROUPS}
+    unknown: set[str] = set()
     try:
         # Python 3.11 and 3.12 raise RuntimeError for a symlink loop.
         home = home.resolve(strict=True)
@@ -256,11 +281,29 @@ def snapshot(home: Path, root: str | None) -> Json:
     ):
         linked, repeated = {}, False
         unknown.update(GROUPS)
+    budget = collect(home, root, linked, sums, unknown)
+    report = usage_report(sums, unknown, len(linked), repeated)
+    report["weekly"] = None if "parent" in unknown else budget.get("weekly")
+    return report
+
+
+def collect(
+    home: Path,
+    root: str | None,
+    linked: dict[str, tuple | None],
+    sums: dict[str, Counter],
+    unknown: set[str],
+) -> Json:
+    seen: set[Path] = set()
+    budget: Json = {}
     for thread, row in linked.items():
         group = "parent" if thread == root else "subagents"
         try:
-            require(row and row[1] == "openai", "Unknown thread or provider")
-            sums[group].update(rollout(home, Path(row[0]), seen))
+            if not row or row[1] != "openai":
+                raise ValueError("Unknown thread or provider")
+            sums[group].update(
+                rollout(home, Path(row[0]), seen, budget if thread == root else None)
+            )
         except (OSError, *BAD_DATA):
             unknown.add(group)
         try:
@@ -268,7 +311,7 @@ def snapshot(home: Path, root: str | None) -> Json:
                 sums[name].update(usage)
         except (OSError, *BAD_DATA):
             unknown.update(WORKERS)
-    return usage_report(sums, unknown, len(linked), repeated)
+    return budget
 
 
 def usage_report(
@@ -278,7 +321,7 @@ def usage_report(
         if sums[name]["incomplete"]:
             unknown.add(name + "_usage")
     problems = sorted(unknown) + (["graph"] if repeated else [])
-    report = dict(
+    report: Json = dict(
         format=2,
         complete=not problems,
         problems=problems,
@@ -340,6 +383,17 @@ def interval(arm: Json) -> tuple[int, dict[str, Json]]:
     return gpt, active
 
 
+def weekly_delta(arm: Json) -> float | None:
+    start, end = arm["before"].get("weekly"), arm["after"].get("weekly")
+    if not isinstance(start, dict) or not isinstance(end, dict):
+        return None
+    reset = start.get("resets_at")
+    if type(reset) is not int or reset <= 0 or reset != end.get("resets_at"):
+        return None
+    a, b = percent(start.get("used_percent")), percent(end.get("used_percent"))
+    return b - a if a is not None and b is not None and a <= b else None
+
+
 def compare(stream: BinaryIO) -> Json:
     """Compare complete coordinator-attested intervals, never raw worker shares."""
     try:
@@ -364,6 +418,8 @@ def compare(stream: BinaryIO) -> Json:
     return dict(
         comparable=True,
         accepted_tasks=2,
+        control_weekly_points=weekly_delta(control),
+        supervised_weekly_points=weekly_delta(supervised),
         control_gpt_tokens=baseline,
         supervised_gpt_tokens=cost,
         supervised_glm_tokens=delegated.get("glm", {}).get("net_tokens", 0),

@@ -6,6 +6,8 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- Route plain requests and skill phases through [automatic session delegation](shared/codex-qwen.md#automatic-routing) with revocable profile defaults, provider-bound work, structured edits, small pinned dependencies and independent outcome feedback.
+- Report weekly usage observations separately from GPT tokens and conserve optional work near the weekly limit. Reuse valid check evidence without skipping mandatory Git or project gates.
 - Enable [approved private assignments](shared/codex-qwen.md#private-assignments) for Spark and GLM with provider-bound manifests, local credential screening and fail-closed delivery.
 - Add opt-in [Spark session delegation](shared/codex-qwen.md#local-preparation), scoped manifest preparation, automatic isolated checks and separate local worker accounting. See the [synthetic comparison](docs/reports/20261222-local-session-report.md).
 - Require project files to be saved and verified in their owning project across all clients.

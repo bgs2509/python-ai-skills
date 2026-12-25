@@ -1122,3 +1122,57 @@ def test_worker_output_screening_retains_metering(project, data):
     assert result["reason"] == "Output screening failed"
     assert marker not in str(result) and "answer" not in result
     assert project.cli("stats")["local"]["input_tokens"] == 42
+
+
+@pytest.mark.parametrize("local", [True, False])
+def test_auto_work_binds_recipient_and_requires_verified_outcome(project, local):
+    spec = local_scope(project)
+    project.cli("auto")
+    extra = project.path / "extra.py"
+    extra.write_text("LIMIT = 36\n")
+    spec["inputs"]["helper"] = {"path": "extra.py"}
+    project.checker.write_text(
+        project.checker.read_text().replace("{'calc'}", "{'calc', 'helper'}")
+    )
+    operation = "documentation" if local else "fix"
+    args = (*SCOPE_ARGS, "--operation", operation)
+    grant = "--allow-local" if local else "--allow-zai"
+    project.cli("prepare", *args, data=json.dumps(spec))
+    manifest = json.loads(project.manifest.read_bytes())
+    assert manifest["provider"] == ("spark-qwen" if local else "ZAI")
+    project.script([EDIT], "assert '--output-schema' in sys.argv")
+    project.cli("work", *args, "--allow-zai" if local else "--allow-local", ok=False)
+    assert not project.calls.exists()
+    result = project.cli("work", *args, grant)
+    assert result["action"] == "handoff"
+    assert "LIMIT = 36" in project.calls.read_text()
+    assert result["turns"] == 1
+    feedback = ("feedback", result["receipt"], "accepted")
+    project.cli(*feedback, "--verified", ok=False)
+    assert project.cli("work", *args, "--verify", "--offline")["action"] == "verified"
+    project.cli(*feedback, ok=False)
+    project.cli(*feedback, "--verified")
+    assert project.cli("stats")["outcomes"] == {"accepted": 1}
+    assert project.source.read_text() == "original\n"
+
+
+def test_auto_preload_preserves_packet_budget(project):
+    from session_work import Candidate, LIMIT
+
+    project.spec["inputs"]["helper"] = {"path": "helper.py"}
+    project.source.write_text("a" * (120 * 1024))
+    (project.path / "helper.py").write_text("b" * (8 * 1024))
+    from types import SimpleNamespace
+
+    snapshot = SimpleNamespace(
+        inputs={
+            "calc": project.source.read_text(),
+            "helper": (project.path / "helper.py").read_text(),
+        },
+        spec=project.spec,
+        checkers={"rounding": "fixture"},
+    )
+    candidate = Candidate(snapshot, "fix", automatic=True)
+    candidate.include_dependencies()
+    assert len(candidate.packet(12)) <= LIMIT
+    assert READ | {"file": "helper"} in candidate.next_actions()

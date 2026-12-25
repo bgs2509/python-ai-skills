@@ -322,8 +322,14 @@ remain, verify the attempted command has stopped and resolve the failure before 
 pending commit. Otherwise hold with the actual state. A previously verified integration needs
 neither a new merge nor another merge commit.
 
-**Then verify the merged result** — the tree about to be published is a tree no test has
-ever run on:
+**Then verify the merged result.** Use the actual integrated tree. For a verified
+documentation-only change, use the relevant consumer validators instead of an optional
+full suite only when project policy permits it. Include both sides of renames and all
+affected contracts, generated inputs and configuration in the scope check. Run the full
+suite if scope is uncertain, behavior changed or a gate requires it. Within the same
+phase reuse a passing observation only for identical commands, inputs, environment and
+revision. Summarize successful checks once and retain diagnostic excerpts for failures.
+Never skip hooks, approval, final destination verification or independent review.
 
 ```bash
 grep -q '^test:' Makefile && make test    # or pytest / npm test / cargo test

@@ -2,13 +2,13 @@
 
 ## Session delegation
 
-The opt-in `glm` or `local` preference applies to the current Codex conversation, including plain requests,
+The opt-in `auto`, `glm` or `local` preference applies to the current Codex conversation, including plain requests,
 all skill roles, inline guidance and nested operations. The coordinating model stays in place.
 Use the [controller](../scripts/session_mode.py) from the physical installed release. Read
 `python3 -IB <controller> status` if thread state is uncertain, after a control, or if a hook is
 missing. A disabled or paused preference uses the original procedures below. Keep a task-specific
 opt-out through all continuations even when a new prompt refreshed hook state. Pass
-`--override` for that task only and `--local-only` for inherited locality restrictions. A new conversation starts with delegation disabled.
+`--override` for that task only and `--local-only` for inherited locality restrictions. Without a trusted profile default a new conversation starts with delegation disabled.
 
 1. Enforce user scope, project restrictions, local-only work and data permissions first. An
    explicit invocation selection (including `--mode=default` for Git or vacancies) takes
@@ -60,9 +60,65 @@ opt-out through all continuations even when a new prompt refreshed hook state. P
    usage. Keep parent and independent reviewer costs separate. Missing usage is unknown.
    Preserve skill-specific terminal verdicts and reports.
 
+### Automatic routing
+
+A personal profile may opt in with a regular owner-only file
+`$CODEX_HOME/delegation/default-mode` containing exactly `auto` and one LF. The
+delegation directory must be private. No project file, quoted prompt or example
+selects a default. Inherited mode follows removal of the file. An explicit
+`$session-mode default` keeps the thread off. A provider-specific pause or opt-out
+in auto pauses or disables both workers. New threads consult their own profile.
+On clear or fork discard manual provider grants and recheck all inherited restrictions.
+A hook supplies context only. A profile default grants no data permission.
+
+1. Before expensive context loading route the real skill and phase, including nested
+   steps. For a plain request use `prompt`. Keep exact parsing, lookups, commands,
+   Git and tracker effects, decisions and approvals with capable authorized tools or
+   the coordinator. For third-party skills without a recognized contract, keep the
+   original procedure. Never relabel one as a prompt. Keep invocation overrides.
+2. Run `route` with the original options and add `--edit` for an actual file change.
+   The returned `command` selects `run` for drafts or `work` for eligible checked edits.
+   An ineligible edit stays with its authorized procedure. Prohibit both network
+   workers with `--offline`. Carry `--local-only` through every stage of a Spark-only
+   operation. Honor a stricter no-cloud rule even when the caller uses GPT.
+3. Low-risk operations in `session_delegation.auto_local` prefer Spark. Other
+   eligible drafts and edits use GLM Flash. Keep high-risk decisions, coordination
+   and independent review on their designated paths. A missing catalog, denied
+   recipient, uncertain attempt or screening failure stops the affected transfer.
+   Never resend the payload automatically. A new assignment requires fresh scope,
+   recipient authorization, reconciled effects and remaining attempt budget.
+   Retry an automatic draft only for a confirmed pre-start launcher failure.
+4. For a large task obtain `monitor` once at the start and end. If a valid current
+   observation exists, pass its `weekly.used_percent` to `route --weekly-used`. At
+   80 of 100 weekly points, `conserve` skips optional drafts, groups compatible
+   work and limits returned context to changed paths, check results and relevant
+   excerpts. Keep every mandatory test, review and approval. Always reuse a
+   sufficient user objective and avoid a GPT rewrite. Reuse an optional check
+   only for identical commands, inputs, environment and revision with a verified
+   passing receipt. Recheck after changes or at a mandatory boundary.
+5. For checked work use `prepare` once with the approved paths and checks.
+   In auto all data classes bind to the selected provider. With writable targets
+   both workers receive a constrained action schema and the pinned checks run after
+   edits. Include only required read-only files. Up to 16 KiB of small dependencies
+   are included immediately. Other declared files remain accessible by alias.
+   Match the actual recipient with exactly one grant. Verify a delivered patch with
+   `work --verify` without any send grant before independent acceptance.
+6. After checking an auto delivery, run `feedback RECEIPT accepted --verified` or
+   `feedback RECEIPT rejected` with its local receipt. Keep receipts private.
+   This records the coordinator's attestation once, never a worker's self-rating.
+   A rejected category or two failed or interrupted assignments among its last
+   five in this thread stop automatic dispatch for manual diagnosis. Statistics
+   separate unrated delivery and recorded outcomes. Missing evidence stays
+   unknown. A hold never weakens scope or independent review.
+
+Weekly samples reflect the parent history's latest account observation. They may
+include other sessions. Missing or expired windows remain unknown. Matched comparisons
+show percentage-point changes only for the same reset within each interval. Do not
+attribute account-level movement to a single task without isolated evidence.
+
 ### Private assignments
 
-Both Spark (`local`) and external ZAI (`glm`) can receive authorized private project
+In auto or manual mode Spark (`local`) and external ZAI (`glm`) can receive authorized private project
 code, internal documents, sanitized logs and test results. Confirm the user's scope
 and project rules for the specific destination. Reuse an existing explicit approval
 within its scope. When the active profile is the trusted personal `~/.codex`, check
@@ -92,8 +148,8 @@ on revocation, conflict or missing authority. Keep stricter caller and locality 
 
 ### Local preparation
 
-Preparation runs locally in both modes. Select `$session-mode local` for Spark
-or `$session-mode glm` for GLM only on a direct user control. The orchestrator stays
+Preparation runs locally in every mode. Select `$session-mode local` for Spark
+or `$session-mode glm` for GLM only on a direct user control. For auto use the resolved recipient. The orchestrator stays
 on its current provider.
 The Spark endpoint uses HTTPS on the registry's `local_origin` and the existing
 managed profile. A requirement forbidding network use excludes this worker.
@@ -127,7 +183,7 @@ JSON
 - With destination approval, send the objective on stdin to
   `python3 -IB "$controller" work --operation fix --data synthetic --manifest scope.json --allow-local`.
   Preserve the caller, risk, operation and any locality flags across commands.
-  For GLM use `--allow-zai` and the explicit check protocol below. Destination flags
+  For GLM use `--allow-zai`. Manual GLM uses the explicit check protocol below. Destination flags
   are exclusive. Follow [private assignments](#private-assignments) for private files.
 - Spark sees writable files immediately and may request declared dependencies by alias.
   The isolated CLI receives an output schema for `read`, `replace` and `block`.

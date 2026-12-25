@@ -2,10 +2,10 @@
   "role": "utility",
   "operation": "maintenance",
   "inputs": {"control": ["text", "Explicit user session control."]},
-  "evidence": {"state": ["record", "Observed preference, pause state and requested per-provider usage counters for attempts, model turns and missing usage."]},
+  "evidence": {"state": ["record", "Observed automatic or manual preference, pause state, coordinator outcomes and requested per-provider usage counters for attempts, model turns and missing usage."]},
   "effects": {
     "read": "Inspect the current thread preference and worker counters.",
-    "write": "Change only the requested local thread preference.",
+    "write": "Apply the trusted default to an unset thread or change only the requested local preference.",
     "subprocess": "Run the installed session controller."
   },
   "callers": ["user"],
