@@ -33,6 +33,10 @@
     {
       "kind": "policy",
       "target": "../../../shared/AGENTS.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }

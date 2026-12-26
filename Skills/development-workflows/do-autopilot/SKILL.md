@@ -50,6 +50,9 @@ limits into each assigned change. Delegate bounded planning drafts where eligibl
    still be running. Use the first eligible item in stable plan order. A held predecessor
    holds its dependents. An independently ready item can proceed when ownership and write
    paths are verified.
+   Apply [local code navigation](../../../shared/code-navigation.md) before dispatch when a change
+   affects consumers. After integration refresh the affected Codebase Memory evidence
+   before planning the next change. Keep the Beads readiness check independent.
 3. Before dispatch, confirm current issue state and reserve the actual write paths, including
    authorized derived paths. Claim the issue and register the source ref and worktree through the
    [shared worktree lifecycle](../../../shared/worktree-lifecycle.md#record-a-run). Pin

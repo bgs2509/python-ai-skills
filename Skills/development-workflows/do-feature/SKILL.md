@@ -98,6 +98,9 @@ required by the project. Get separate authority for destructive actions, push an
 
 1. **Start.** Establish the issue, allowed paths, source revision, authority and project check
    baseline. Read the [code principles](../../python-development/code-quality/principles.md).
+   During discovery use [local code navigation](../../../shared/code-navigation.md) to identify
+   callers and tests of changed interfaces. Recheck the affected symbols with Serena
+   after edits and confirm behavior with the required project checks.
 2. **Prepare and obtain approval.** In lite mode record the plan in the issue and hold at
    `lite-plan`. In full mode hold after discovery, design and the implementation plan. Use
    [Inline procedure: plan preparation](../procedures/prepare-plan.md). For one materially

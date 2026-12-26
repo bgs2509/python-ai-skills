@@ -34,6 +34,10 @@ limits into each assigned change. Delegate bounded planning drafts where eligibl
    overlapping scopes and dependency changes. An uncertain path, authority or owner holds
    the affected work. Require disjoint write sets across concurrent assignments, including
    existing reservations. Recheck actual writes against the assignment before integration.
+   Use [local code navigation](../../../shared/code-navigation.md) to check for interface conflicts
+   across disjoint paths. Verify Codebase Memory leads before changing the approved plan.
+   Bind Serena to each worker's own worktree. For complex reviews verify a fresh Graphr
+   snapshot against the actual candidate, including after rebasing.
 3. Before dispatch, surface material forks across the selected queue and obtain the user's
    decisions for affected issues. For one materially unresolved decision [Invoke procedure: decision analysis](../../decision-support/best-research/SKILL.md),
    then [Invoke procedure: recommendation presentation](../../decision-support/best-recommend/SKILL.md).

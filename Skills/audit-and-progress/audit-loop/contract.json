@@ -107,6 +107,10 @@
     {
       "kind": "data",
       "target": "lib/check_round.sh"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ],
   "legacy": [

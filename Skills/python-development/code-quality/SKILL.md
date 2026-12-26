@@ -13,6 +13,10 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 
 For reviews, apply the [Inline procedure: review a change](reference/review.md) to the supplied revision and acceptance criteria.
 
+When a contract changes, apply [local code navigation](../../../shared/code-navigation.md) to
+verify affected callers and implementations against the reviewed revision. Confirm
+suspected dead code with a separate search and tests.
+
 > **SSoT:** the principles are defined only in [principles.md](principles.md) — read it before
 > planning, writing or reviewing code. KISS and YAGNI come first; its excess-code check applies
 > to every diff and every plan. Do not restate principles in other files.

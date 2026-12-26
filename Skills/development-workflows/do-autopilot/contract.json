@@ -72,6 +72,10 @@
     {
       "kind": "data",
       "target": "../../../scripts/select_ready_work.py"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }

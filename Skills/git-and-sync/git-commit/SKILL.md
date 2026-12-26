@@ -21,6 +21,10 @@ Before executing this skill, resolve its installed symlink and follow the [share
 
 ## Phase 1: Collect Data
 
+For ambiguous change groups, consult existing [local code navigation](../../../shared/code-navigation.md)
+evidence only when it matches the staged or working-tree diff under inspection.
+Do not start indexing or expand the approved commit scope during collection.
+
 Verify the checkout root and clear repository-local Git environment overrides. Run read-only inspection with optional locks and configured filesystem monitoring disabled. Collect the following in parallel:
 
 1. `git status --porcelain=v1 -z` — all untracked, modified, staged files, including both paths of a rename

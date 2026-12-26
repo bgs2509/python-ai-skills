@@ -17,6 +17,10 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 
 The [local audit runner](lib/run.sh) runs the selected project checks.
 
+For a permitted code investigation use [local code navigation](../../../shared/code-navigation.md)
+to trace cross-module findings and inspect the relevant tests. Keep the selected audit
+pipeline and its evidence requirements unchanged.
+
 > **Apply only to dev-projects.** Read the project classification in its root instructions.
 
 ## Принципы

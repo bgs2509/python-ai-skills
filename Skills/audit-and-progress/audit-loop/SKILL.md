@@ -21,6 +21,10 @@ reviewer inspects the pinned source. The controller owns acceptance, fixes and u
 
 ## Start and recover
 
+For each revised candidate follow [local code navigation](../../../shared/code-navigation.md) to
+recheck affected callers and discard stale snapshots. Keep independent reviewers within
+their read-only scope. Never reuse a previous verdict on a different revision.
+
 1. Read the project instructions. Confirm authorized paths, effects, project verification
    commands and actual reviewer capabilities. Identify whether the project requires
    pre-commit even if its configuration or installed hook is missing. When assigning a

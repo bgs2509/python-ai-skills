@@ -24,6 +24,10 @@
     {
       "kind": "policy",
       "target": "../code-quality/principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }

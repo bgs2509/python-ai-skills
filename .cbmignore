@@ -1,0 +1,30 @@
+# Only index source, instructions and documentation from this repository.
+/*
+!/AGENTS.md
+!/README.md
+!/CHANGELOG.md
+!/Makefile
+!/Skills/
+!/scripts/
+!/shared/
+!/docs/
+!/claude-home/
+
+# Apply these exclusions at every depth, including allowlisted directories.
+.env*
+*.pem
+*.key
+*.ppk
+id_rsa*
+credentials.*
+.credentials.*
+.aws/
+.netrc
+.npmrc
+*secret*
+*_token*
+.git/
+.beads/
+.claude/
+.codex/
+.venv/

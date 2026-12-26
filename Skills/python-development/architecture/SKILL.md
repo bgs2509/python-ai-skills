@@ -15,6 +15,10 @@ Use the [code principles](../code-quality/principles.md) when weighing changes t
 
 ## Layers and Dependencies
 
+Use [local code navigation](../../../shared/code-navigation.md) to trace dependency direction
+through concrete callers. Verify runtime wiring and configuration before concluding that
+a boundary is unused or can be split.
+
 ```
 api/ → application/ → domain/ ← infrastructure/
 ```

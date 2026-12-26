@@ -86,6 +86,10 @@
     {
       "kind": "data",
       "target": "../../../scripts/run_operation.py"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ],
   "legacy": [

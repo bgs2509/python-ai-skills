@@ -82,6 +82,10 @@
     {
       "kind": "policy",
       "target": "../../../shared/codex-qwen.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ],
   "legacy": [

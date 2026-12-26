@@ -13,6 +13,10 @@ Read the [procedure contract](contract.json) for permitted inputs, callers, effe
 
 Use the [Inline procedure: acceptance evidence and verified execution](verification.md) to select checks and report observed results.
 
+Use [local code navigation](../../../shared/code-navigation.md) to locate candidate tests and
+callers. Check fixtures, subprocess entry points and dynamic registrations directly.
+A graph cannot narrow the required Python test suite.
+
 > Code principles, Testability and DIP included: `../code-quality/principles.md` (KISS and YAGNI first — test code included).
 
 ## Three Levels

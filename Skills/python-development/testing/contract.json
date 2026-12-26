@@ -29,6 +29,10 @@
     {
       "kind": "inline",
       "target": "reference.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }

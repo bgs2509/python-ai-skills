@@ -29,6 +29,10 @@
     {
       "kind": "policy",
       "target": "principles.md"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }

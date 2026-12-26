@@ -29,6 +29,10 @@
     {
       "kind": "data",
       "target": "lib/commit.py"
+    },
+    {
+      "kind": "policy",
+      "target": "../../../shared/code-navigation.md"
     }
   ]
 }
