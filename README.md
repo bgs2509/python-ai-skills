@@ -109,7 +109,8 @@ Recheck unrelated handlers and keep the previous release available.
 
 Use a local Git checkout, Python 3.11 or later, and Linux with a filesystem that
 supports no-replace renames. Run the installer as the account that owns the
-client profile. Launch Codex separately after installation to load the skills.
+client profile. Launch Codex after installation to load the skills. An open client
+may detect updated skill links while keeping its previous MCP tool list.
 
 Install from a trusted, clean checkout of the approved commit outside the
 selected profiles. Verify the installer itself before running it. Run the
@@ -234,6 +235,22 @@ checks or [do-feature](Skills/development-workflows/do-feature/SKILL.md) for
 one shipped change. Use [do-autopilot](Skills/development-workflows/do-autopilot/SKILL.md)
 or [do-multiagent](Skills/development-workflows/do-multiagent/SKILL.md) for
 authorized multi-change work. The workflow retains its approval and verification gates.
+
+### Optional local code navigation
+
+The skills installer updates links only. Configure the following tools separately
+in the client profile if you need them.
+
+- Use Codebase Memory to trace dependencies before assigning parallel work.
+- Use Serena with Pyright to find Python symbols and callers in each worker's checkout.
+- Use Graphr on demand to review a snapshot of a specific Git worktree.
+
+Check the permitted paths before indexing. This repository's [index exclusions](.cbmignore)
+apply to Codebase Memory only. If an open client lacks the tools, follow the
+[local navigation fallback](shared/code-navigation.md#fallback-and-verification).
+Keep the project's required tests and review gates.
+
+### Repository checks
 
 Run `make test-collection` to compare test identities with the main test recipe.
 Run `make ci` for the local history scan, staged-check configuration validation,

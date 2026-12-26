@@ -64,6 +64,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `claude-home/hooks/anti-hallucination.py` / `.sh` and their Stop wiring in `settings.json.template` (bd `python-ai-skills-r1f.2`): the hook never fired — 0 records in `~/.claude/hook-stats/blocks.jsonl` and 0 `hook_blocking_error` records in all session transcripts — because it skipped backticked text, where identifiers are written. The two `claude-home/CLAUDE.md` Anti-Hallucination Protocol rules about this hook are removed; the verification rules (Read/Grep before naming an identifier) stay
 
 ### Changed
+- Document [optional navigation tools](README.md#optional-local-code-navigation) and the fallback for open Codex clients that still have an older MCP tool list.
 - Use [local code navigation](shared/code-navigation.md) across development, review and testing skills. Check callers with Serena and Pyright, coordinate dependencies with Codebase Memory and validate complex worktree snapshots with Graphr when available. Keep scoped search and project checks. Limit this repository's Codebase Memory index to [allowed source and documentation](.cbmignore).
 - Require a best-effort attempt to select a different model from the planner for native Codex reviews. Keep offline identity checks and review verdict requirements intact.
 - Move reusable Git helpers, statistics readers and policy resources to `shared/`. Require explicit archive inputs. Preserve temporary model exclusions in the bounded adapter after provider failures.
